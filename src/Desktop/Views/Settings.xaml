@@ -1,0 +1,146 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels" xmlns:mock="clr-namespace:NeveMedia.Desktop.Mock">
+    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+        <StackPanel>
+            <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource PageTitle}" />
+            <TabControl TabStripPlacement="Left">
+                <TabItem Header="{DynamicResource General}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource General}" Style="{StaticResource SectionTitle}" />
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource UILanguage}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource Vietnamese}" />
+                                    <ComboBoxItem Content="{DynamicResource EnglishLanguage}" IsEnabled="False" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource Theme}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource DarkTheme}" />
+                                    <ComboBoxItem Content="{DynamicResource LightPending}" IsEnabled="False" />
+                                    <ComboBoxItem Content="{DynamicResource AutoPending}" IsEnabled="False" />
+                                </ComboBox>
+                            </StackPanel>
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource AutoCopy}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource TemporaryRetention}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource OneDay}" />
+                                    <ComboBoxItem Content="{DynamicResource TwoDays}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource AlwaysCleanup}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16" />
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="False" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource Startup}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
+                            <TextBlock Text="{DynamicResource SettingsStatic}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource Record}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource Small}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource Countdown}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource ThreeSeconds}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource Player}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource ResumePlayback}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource PlaybackSpeed}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource NormalSpeed}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource Subtitles}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource TranslateTo}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource Vietnamese}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource DisplayMode}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource TwoLines}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource ModelResources}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource Model}" Style="{StaticResource Label}" />
+                                <ComboBox SelectedIndex="0">
+                                    <ComboBoxItem Content="{DynamicResource WhisperModel}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource ModelHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource Storage}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Margin="0,0,0,12">
+                                <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}" />
+                                <TextBox Text="{x:Static mock:SampleData.SaveFolder}" IsReadOnly="True" />
+                            </StackPanel>
+                            <TextBlock Text="{DynamicResource StorageHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                            <ui:Button Content="{DynamicResource Cleanup}" Command="{Binding Shell.DemoCommand}" Margin="0,20,0,0" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource Hotkeys}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource RecordHotkey}" Margin="0,0,0,20" />
+                            <TextBlock Text="{DynamicResource PauseHotkey}" Margin="0,0,0,20" />
+                            <TextBlock Text="{DynamicResource SubtitleHotkey}" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+                <TabItem Header="{DynamicResource AboutUpdate}">
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource AppName}" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{DynamicResource AboutPoC}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </TabItem>
+            </TabControl>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>

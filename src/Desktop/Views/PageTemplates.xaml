@@ -1,0 +1,12 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels" xmlns:mock="clr-namespace:NeveMedia.Desktop.Mock">
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Home.xaml" />
+        <ResourceDictionary Source="Record.xaml" />
+        <ResourceDictionary Source="Result.xaml" />
+        <ResourceDictionary Source="Player.xaml" />
+        <ResourceDictionary Source="Subtitles.xaml" />
+        <ResourceDictionary Source="Editor.xaml" />
+        <ResourceDictionary Source="Settings.xaml" />
+        <ResourceDictionary Source="Recent.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

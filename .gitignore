@@ -3,3 +3,9 @@ obj/
 .vs/
 *.user
 
+
+.dotnet/
+.nuget/
+artifacts/
+TestResults/
+

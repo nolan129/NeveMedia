@@ -11,6 +11,9 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ScreenRecorderLib" Version="7.0.1" />
+    <Compile Include="..\..\contracts\Recorder\*.cs" Link="Protocol\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\contracts\recorder-control-v1.schema.json" LogicalName="recorder-control-v1.schema.json" />
+    <Compile Include="..\Infrastructure.Media\Recorder\*.cs" Link="Finalization\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
 

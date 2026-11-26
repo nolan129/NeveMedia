@@ -1,0 +1,51 @@
+using System.IO;
+using System.Windows;
+using NeveMedia.Desktop.Verification;
+using NeveMedia.Desktop.ViewModels;
+
+namespace NeveMedia.Desktop.Services;
+
+// Small explicit composition root; no additional dependency/restore required.
+internal sealed class CompositionRoot : IDisposable
+{
+    private SingleInstance? instance;
+    private IRecordingController? recording;
+    private MainViewModel? model;
+    private DesktopHost? host;
+    public async Task Start(string[] args)
+    {
+        string output = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../..", "artifacts"));
+        try
+        {
+            if (args.Contains("--self-test") || args.Contains("--render-check"))
+            {
+                await DesktopVerification.Run(output, args.Contains("--render-check"));
+                Application.Current.Shutdown(0); return;
+            }
+            instance = new();
+            if (!instance.IsPrimary)
+            {
+                bool activated = await instance.ActivateExisting();
+                if (!activated) MessageBox.Show(UiText.Get("ActivationFailed"), UiText.Get("AppName"));
+                Application.Current.Shutdown(activated ? 0 : 2); return;
+            }
+            IUserInteraction interaction = new UserInteraction();
+            recording = new FakeRecordingController();
+            model = new(recording, new FakeSharingController(interaction), new WindowsCaptureSourceProvider(), interaction, new RecordingOverlays());
+            MainWindow window = new() { DataContext = model };
+            Application.Current.MainWindow = window;
+            host = new(window, model, interaction);
+            instance.Listen(() => window.Dispatcher.BeginInvoke(interaction.ShowMain));
+            window.Show();
+        }
+        catch (Exception error)
+        {
+            Directory.CreateDirectory(output);
+            File.WriteAllText(Path.Combine(output, "failure.log"), error.ToString());
+            if (!args.Contains("--self-test") && !args.Contains("--render-check"))
+                MessageBox.Show(UiText.Format("OperationError", error.Message), UiText.Get("AppName"));
+            Application.Current.Shutdown(1);
+        }
+    }
+    public void Dispose() { host?.Dispose(); model?.Dispose(); recording?.Dispose(); instance?.Dispose(); }
+}

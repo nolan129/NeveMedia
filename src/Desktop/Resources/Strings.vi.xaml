@@ -1,0 +1,249 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <sys:String x:Key="Record" xml:space="preserve">Quay màn hình</sys:String>
+    <sys:String x:Key="RecordDescription" xml:space="preserve">Ghi màn hình, âm thanh,
+xuất video dung lượng thấp.</sys:String>
+    <sys:String x:Key="HomeRecord" xml:space="preserve">Bắt đầu quay</sys:String>
+    <sys:String x:Key="Player" xml:space="preserve">Phát video</sys:String>
+    <sys:String x:Key="PlayerDescription" xml:space="preserve">Xem video, phát kèm
+phụ đề, dịch bằng AI.</sys:String>
+    <sys:String x:Key="HomePlayer" xml:space="preserve">Mở video</sys:String>
+    <sys:String x:Key="Subtitles" xml:space="preserve">Phụ đề (AI)</sys:String>
+    <sys:String x:Key="SubtitlesDescription" xml:space="preserve">Tạo và dịch phụ đề
+từ video hoặc âm thanh.</sys:String>
+    <sys:String x:Key="HomeSubtitles" xml:space="preserve">Tạo phụ đề</sys:String>
+    <sys:String x:Key="AppName" xml:space="preserve">Media Toolkit</sys:String>
+    <sys:String x:Key="HomeTagline" xml:space="preserve">Quay màn hình · Phát video · Phụ đề AI (dịch &amp; lồng phụ đề) — Tất cả trong một.</sys:String>
+    <sys:String x:Key="ScreenPreview" xml:space="preserve">Màn hình 1 · 1920 × 1080</sys:String>
+    <sys:String x:Key="Screen" xml:space="preserve">Màn hình</sys:String>
+    <sys:String x:Key="WindowPreview" xml:space="preserve">Cửa sổ mẫu · Media Toolkit</sys:String>
+    <sys:String x:Key="Window" xml:space="preserve">Cửa sổ</sys:String>
+    <sys:String x:Key="RegionPreview" xml:space="preserve">Vùng mẫu · 1280 × 720</sys:String>
+    <sys:String x:Key="Region" xml:space="preserve">Vùng chọn</sys:String>
+    <sys:String x:Key="SystemAudio" xml:space="preserve">Âm thanh hệ thống</sys:String>
+    <sys:String x:Key="Microphone" xml:space="preserve">Micro (thu giọng)</sys:String>
+    <sys:String x:Key="FullHD" xml:space="preserve">1920 × 1080 (Full HD)</sys:String>
+    <sys:String x:Key="HD" xml:space="preserve">1280 × 720 (HD)</sys:String>
+    <sys:String x:Key="Resolution" xml:space="preserve">Độ phân giải</sys:String>
+    <sys:String x:Key="FPS30" xml:space="preserve">30</sys:String>
+    <sys:String x:Key="FPS60" xml:space="preserve">60</sys:String>
+    <sys:String x:Key="FPS" xml:space="preserve">FPS (khung hình/giây)</sys:String>
+    <sys:String x:Key="Small" xml:space="preserve">Nhỏ (nén cao, dễ gửi)</sys:String>
+    <sys:String x:Key="Balanced" xml:space="preserve">Cân bằng</sys:String>
+    <sys:String x:Key="High" xml:space="preserve">Cao (ít nén)</sys:String>
+    <sys:String x:Key="QualitySize" xml:space="preserve">Chất lượng / dung lượng</sys:String>
+    <sys:String x:Key="EstimatedSize" xml:space="preserve">Dung lượng ước tính / phút</sys:String>
+    <sys:String x:Key="EstimateHint" xml:space="preserve">Tham khảo cho preset mẫu; chưa đo thực tế.</sys:String>
+    <sys:String x:Key="Cursor" xml:space="preserve">Hiển thị con trỏ chuột</sys:String>
+    <sys:String x:Key="Clicks" xml:space="preserve">Hiệu ứng click chuột</sys:String>
+    <sys:String x:Key="ThreeSeconds" xml:space="preserve">3 giây</sys:String>
+    <sys:String x:Key="NoCountdown" xml:space="preserve">Không đếm ngược</sys:String>
+    <sys:String x:Key="Countdown" xml:space="preserve">Đếm ngược</sys:String>
+    <sys:String x:Key="DefaultDevice" xml:space="preserve">Thiết bị mặc định</sys:String>
+    <sys:String x:Key="AudioDevice" xml:space="preserve">Thiết bị âm thanh</sys:String>
+    <sys:String x:Key="AudioMeter" xml:space="preserve">Mức âm thanh (dữ liệu mẫu)</sys:String>
+    <sys:String x:Key="AllAudio" xml:space="preserve">Toàn bộ hệ thống</sys:String>
+    <sys:String x:Key="AppAudio" xml:space="preserve">Ứng dụng (nâng cao)</sys:String>
+    <sys:String x:Key="ApplicationMode" xml:space="preserve">Chế độ thu</sys:String>
+    <sys:String x:Key="Advanced" xml:space="preserve">Nâng cao ▾</sys:String>
+    <sys:String x:Key="PreviewRecording" xml:space="preserve">Xem thử thanh điều khiển nổi</sys:String>
+    <sys:String x:Key="ViewResult" xml:space="preserve">Xem màn kết quả mẫu</sys:String>
+    <sys:String x:Key="VideoInfo" xml:space="preserve">Thông tin video</sys:String>
+    <sys:String x:Key="DurationLabel" xml:space="preserve">Thời lượng</sys:String>
+    <sys:String x:Key="SizeLabel" xml:space="preserve">Dung lượng</sys:String>
+    <sys:String x:Key="FormatMP4" xml:space="preserve">Định dạng: MP4 (H.264/AAC)</sys:String>
+    <sys:String x:Key="CopyPath" xml:space="preserve">Sao chép đường dẫn</sys:String>
+    <sys:String x:Key="OpenLocation" xml:space="preserve">Mở vị trí bản tạm</sys:String>
+    <sys:String x:Key="KeepLonger" xml:space="preserve">Giữ thêm</sys:String>
+    <sys:String x:Key="DeleteTemporary" xml:space="preserve">Xóa bản tạm</sys:String>
+    <sys:String x:Key="ResultTitle" xml:space="preserve">Quay màn hình  ›  Hoàn tất</sys:String>
+    <sys:String x:Key="VideoPlaceholder" xml:space="preserve">Vùng xem trước video</sys:String>
+    <sys:String x:Key="SampleBadge" xml:space="preserve">dữ liệu mẫu</sys:String>
+    <sys:String x:Key="CopyToShare" xml:space="preserve">Sao chép để gửi</sys:String>
+    <sys:String x:Key="SaveAs" xml:space="preserve">Lưu vào máy…</sys:String>
+    <sys:String x:Key="CopyAndSave" xml:space="preserve">Vừa sao chép vừa lưu</sys:String>
+    <sys:String x:Key="DragToShare" xml:space="preserve">Kéo để gửi</sys:String>
+    <sys:String x:Key="CompressMore" xml:space="preserve">Nén thêm…</sys:String>
+    <sys:String x:Key="Trim" xml:space="preserve">Cắt đoạn…</sys:String>
+    <sys:String x:Key="SentDelete" xml:space="preserve">Đã gửi – xóa bản tạm</sys:String>
+    <sys:String x:Key="RetainLabel" xml:space="preserve">Giữ đến…</sys:String>
+    <sys:String x:Key="RetentionHint" xml:space="preserve">Lưu vào máy nếu muốn giữ lâu dài. Xóa bản tạm cần xác nhận.</sys:String>
+    <sys:String x:Key="LiveSubtitle" xml:space="preserve">Phụ đề &amp; Dịch (Live)</sys:String>
+    <sys:String x:Key="English" xml:space="preserve">Tiếng Anh</sys:String>
+    <sys:String x:Key="Chinese" xml:space="preserve">Tiếng Trung</sys:String>
+    <sys:String x:Key="SourceAuto" xml:space="preserve">Ngôn ngữ gốc (tự nhận)</sys:String>
+    <sys:String x:Key="Vietnamese" xml:space="preserve">Tiếng Việt</sys:String>
+    <sys:String x:Key="TranslateTo" xml:space="preserve">Dịch sang</sys:String>
+    <sys:String x:Key="TwoLines" xml:space="preserve">2 dòng (gốc + dịch)</sys:String>
+    <sys:String x:Key="TranslationOnly" xml:space="preserve">Chỉ bản dịch</sys:String>
+    <sys:String x:Key="DisplayMode" xml:space="preserve">Kiểu hiển thị</sys:String>
+    <sys:String x:Key="Latency" xml:space="preserve">Độ trễ: chưa có số đo</sys:String>
+    <sys:String x:Key="OpenOtherVideo" xml:space="preserve">Mở video khác…</sys:String>
+    <sys:String x:Key="NowPlaying" xml:space="preserve">Đang phát</sys:String>
+    <sys:String x:Key="EditVideo" xml:space="preserve">Nén / Cắt video</sys:String>
+    <sys:String x:Key="CreateSubtitles" xml:space="preserve">Tạo phụ đề</sys:String>
+    <sys:String x:Key="ChooseFile" xml:space="preserve">Chọn file khác…</sys:String>
+    <sys:String x:Key="LiveSource" xml:space="preserve">Nguồn nghe</sys:String>
+    <sys:String x:Key="DesktopSubtitle" xml:space="preserve">Hiện phụ đề trên desktop</sys:String>
+    <sys:String x:Key="LiveHint" xml:space="preserve">Bản trình bày tĩnh; chưa kết nối nguồn nghe.</sys:String>
+    <sys:String x:Key="SourceLanguage" xml:space="preserve">Ngôn ngữ gốc</sys:String>
+    <sys:String x:Key="WhisperModel" xml:space="preserve">Whisper small · mẫu</sys:String>
+    <sys:String x:Key="WhisperMedium" xml:space="preserve">Whisper medium · mẫu</sys:String>
+    <sys:String x:Key="Model" xml:space="preserve">Model</sys:String>
+    <sys:String x:Key="Options" xml:space="preserve">Tùy chọn</sys:String>
+    <sys:String x:Key="ExportFile" xml:space="preserve">Xuất file (SRT/VTT/TXT)</sys:String>
+    <sys:String x:Key="EmbedSubtitle" xml:space="preserve">Nhúng phụ đề bật-tắt được</sys:String>
+    <sys:String x:Key="BurnSubtitle" xml:space="preserve">Gắn chữ vào hình</sys:String>
+    <sys:String x:Key="ExportHint" xml:space="preserve">Video gốc được giữ nguyên.</sys:String>
+    <sys:String x:Key="SubtitleTitle" xml:space="preserve">Tạo phụ đề (từ video / âm thanh)</sys:String>
+    <sys:String x:Key="FromFile" xml:space="preserve">Từ file</sys:String>
+    <sys:String x:Key="Live" xml:space="preserve">Trực tiếp</sys:String>
+    <sys:String x:Key="SampleProgress" xml:space="preserve">Tiến trình mẫu — nhận dạng và dịch</sys:String>
+    <sys:String x:Key="StartSubtitles" xml:space="preserve">Bắt đầu tạo</sys:String>
+    <sys:String x:Key="TargetSize" xml:space="preserve">Dung lượng mục tiêu</sys:String>
+    <sys:String x:Key="TenMB" xml:space="preserve">≤ 10 MB</sys:String>
+    <sys:String x:Key="TwentyMB" xml:space="preserve">≤ 20 MB</sys:String>
+    <sys:String x:Key="FiftyMB" xml:space="preserve">≤ 50 MB</sys:String>
+    <sys:String x:Key="EstimatedQuality" xml:space="preserve">Chất lượng (ước tính)</sys:String>
+    <sys:String x:Key="SmallSend" xml:space="preserve">Nhỏ (dễ gửi)</sys:String>
+    <sys:String x:Key="H264" xml:space="preserve">MP4 (H.264)</sys:String>
+    <sys:String x:Key="Format" xml:space="preserve">Định dạng</sys:String>
+    <sys:String x:Key="KeepOriginal" xml:space="preserve">Giữ nguyên</sys:String>
+    <sys:String x:Key="EstimateOnly" xml:space="preserve">Ước tính (dữ liệu mẫu)</sys:String>
+    <sys:String x:Key="TrimStart" xml:space="preserve">Điểm bắt đầu</sys:String>
+    <sys:String x:Key="TrimEnd" xml:space="preserve">Điểm kết thúc</sys:String>
+    <sys:String x:Key="FastTrim" xml:space="preserve">Cắt nhanh (theo keyframe)</sys:String>
+    <sys:String x:Key="PreciseTrim" xml:space="preserve">Cắt chính xác (mã hóa lại)</sys:String>
+    <sys:String x:Key="TrimHint" xml:space="preserve">Điểm cắt minh họa; không xử lý file.</sys:String>
+    <sys:String x:Key="MKV" xml:space="preserve">MKV</sys:String>
+    <sys:String x:Key="OutputFormat" xml:space="preserve">Định dạng đầu ra</sys:String>
+    <sys:String x:Key="ConversionHint" xml:space="preserve">Chuyển đổi là bản trình bày tĩnh.</sys:String>
+    <sys:String x:Key="EditorTitle" xml:space="preserve">Chỉnh sửa &amp; Xử lý video</sys:String>
+    <sys:String x:Key="CompressVideo" xml:space="preserve">Nén video</sys:String>
+    <sys:String x:Key="TrimVideo" xml:space="preserve">Cắt đoạn</sys:String>
+    <sys:String x:Key="ConvertVideo" xml:space="preserve">Chuyển đổi</sys:String>
+    <sys:String x:Key="CompressExport" xml:space="preserve">Xử lý và xuất…</sys:String>
+    <sys:String x:Key="General" xml:space="preserve">Chung</sys:String>
+    <sys:String x:Key="EnglishLanguage" xml:space="preserve">English (chưa có bản dịch)</sys:String>
+    <sys:String x:Key="UILanguage" xml:space="preserve">Ngôn ngữ giao diện</sys:String>
+    <sys:String x:Key="DarkTheme" xml:space="preserve">Tối</sys:String>
+    <sys:String x:Key="LightPending" xml:space="preserve">Sáng (chưa triển khai)</sys:String>
+    <sys:String x:Key="AutoPending" xml:space="preserve">Tự động (chưa triển khai)</sys:String>
+    <sys:String x:Key="Theme" xml:space="preserve">Giao diện</sys:String>
+    <sys:String x:Key="AutoCopy" xml:space="preserve">Tự sao chép video sau khi quay</sys:String>
+    <sys:String x:Key="OneDay" xml:space="preserve">24 giờ</sys:String>
+    <sys:String x:Key="TwoDays" xml:space="preserve">48 giờ</sys:String>
+    <sys:String x:Key="TemporaryRetention" xml:space="preserve">Giữ file tạm trong</sys:String>
+    <sys:String x:Key="AlwaysCleanup" xml:space="preserve">Tự dọn file tạm luôn bật, theo thời hạn và điều kiện bảo toàn file.</sys:String>
+    <sys:String x:Key="Startup" xml:space="preserve">Khởi động cùng Windows</sys:String>
+    <sys:String x:Key="SettingsStatic" xml:space="preserve">Tùy chọn chỉ dùng để xem bố cục, không lưu vào Windows.</sys:String>
+    <sys:String x:Key="DefaultPreset" xml:space="preserve">Preset mặc định</sys:String>
+    <sys:String x:Key="ResumePlayback" xml:space="preserve">Tiếp tục từ vị trí đã xem</sys:String>
+    <sys:String x:Key="NormalSpeed" xml:space="preserve">1.0×</sys:String>
+    <sys:String x:Key="PlaybackSpeed" xml:space="preserve">Tốc độ phát</sys:String>
+    <sys:String x:Key="ModelHint" xml:space="preserve">Chưa có worker AI trong PoC giao diện.</sys:String>
+    <sys:String x:Key="ModelResources" xml:space="preserve">Model &amp; Tài nguyên</sys:String>
+    <sys:String x:Key="SaveFolder" xml:space="preserve">Thư mục lưu</sys:String>
+    <sys:String x:Key="StorageHint" xml:space="preserve">Đường dẫn mẫu. Bản đã lưu và file gốc không thuộc chính sách tự dọn.</sys:String>
+    <sys:String x:Key="Cleanup" xml:space="preserve">Dọn bản tạm (mẫu)</sys:String>
+    <sys:String x:Key="Storage" xml:space="preserve">Lưu trữ &amp; Dọn dẹp</sys:String>
+    <sys:String x:Key="RecordHotkey" xml:space="preserve">Bắt đầu / Dừng: Ctrl + Alt + R</sys:String>
+    <sys:String x:Key="PauseHotkey" xml:space="preserve">Tạm dừng / Tiếp tục: Ctrl + Alt + P</sys:String>
+    <sys:String x:Key="SubtitleHotkey" xml:space="preserve">Phụ đề: Ctrl + Alt + S</sys:String>
+    <sys:String x:Key="Hotkeys" xml:space="preserve">Phím tắt</sys:String>
+    <sys:String x:Key="AboutPoC" xml:space="preserve">NeveMedia · PoC4 UI · .NET 10 + WPF-UI 4.3.0</sys:String>
+    <sys:String x:Key="AboutUpdate" xml:space="preserve">Giới thiệu &amp; Cập nhật</sys:String>
+    <sys:String x:Key="Settings" xml:space="preserve">Cài đặt</sys:String>
+    <sys:String x:Key="AllFiles" xml:space="preserve">Tất cả (5)</sys:String>
+    <sys:String x:Key="SavedFiles" xml:space="preserve">Đã lưu (2)</sys:String>
+    <sys:String x:Key="TemporaryFiles" xml:space="preserve">Bản tạm (2)</sys:String>
+    <sys:String x:Key="OpenedFiles" xml:space="preserve">Đã mở (1)</sys:String>
+    <sys:String x:Key="FileName" xml:space="preserve">Tên file</sys:String>
+    <sys:String x:Key="Kind" xml:space="preserve">Loại</sys:String>
+    <sys:String x:Key="Time" xml:space="preserve">Thời gian</sys:String>
+    <sys:String x:Key="Status" xml:space="preserve">Trạng thái</sys:String>
+    <sys:String x:Key="Expiry" xml:space="preserve">Hết hạn</sys:String>
+    <sys:String x:Key="PreviewFile" xml:space="preserve">Mở màn phát mẫu</sys:String>
+    <sys:String x:Key="Recent" xml:space="preserve">File gần đây</sys:String>
+    <sys:String x:Key="RecentDeleteHint" xml:space="preserve">Với Đã lưu / Đã mở, xóa chỉ gỡ khỏi danh sách; xóa file thật cần xác nhận riêng.</sys:String>
+    <sys:String x:Key="DeleteSelected" xml:space="preserve">Xóa đã chọn</sys:String>
+    <sys:String x:Key="CleanupSamples" xml:space="preserve">Dọn bản tạm (2) — dữ liệu mẫu</sys:String>
+    <sys:String x:Key="PoCBadge" xml:space="preserve">PoC4 · Khung giao diện</sys:String>
+    <sys:String x:Key="FloatingTitle" xml:space="preserve">Thanh điều khiển quay — dữ liệu mẫu</sys:String>
+    <sys:String x:Key="StopPreview" xml:space="preserve">Dừng xem thử → Kết quả</sys:String>
+    <sys:String x:Key="AnnotatePending" xml:space="preserve">Vẽ chú thích — M4</sys:String>
+    <sys:String x:Key="ShowMain" xml:space="preserve">Mở cửa sổ ứng dụng</sys:String>
+    <sys:String x:Key="Cancel" xml:space="preserve">Hủy</sys:String>
+    <sys:String x:Key="Home" xml:space="preserve">Trang chủ</sys:String>
+    <sys:String x:Key="Resume" xml:space="preserve">Tiếp tục</sys:String>
+    <sys:String x:Key="Pause" xml:space="preserve">Tạm dừng</sys:String>
+    <sys:String x:Key="DemoNotice" xml:space="preserve">dữ liệu mẫu · PoC giao diện — không quay, sao chép hoặc xử lý video.</sys:String>
+    <sys:String x:Key="StaticActionNotice" xml:space="preserve">Chỉ xem giao diện: thao tác này chưa kết nối nghiệp vụ; không có file nào được thay đổi.</sys:String>
+    <sys:String x:Key="FakeNotice">CHẾ ĐỘ MÔ PHỎNG · Không quay thật, không ghi file, không thay clipboard.</sys:String>
+    <sys:String x:Key="RecordingFakeNotice">Đang mô phỏng quay · Ctrl+Alt+R: dừng · Ctrl+Alt+P: tạm dừng/tiếp tục.</sys:String>
+    <sys:String x:Key="ResultFakeNotice">Kết quả mô phỏng · thông tin file và chia sẻ chỉ dùng kiểm tra giao diện.</sys:String>
+    <sys:String x:Key="MonitorFormat">Màn hình {0} · {1} × {2}</sys:String>
+    <sys:String x:Key="FakeScreen">Màn hình mẫu · 1920 × 1080</sys:String>
+    <sys:String x:Key="FakeWindow">Cửa sổ mẫu · 900 × 600</sys:String>
+    <sys:String x:Key="SourceMissing">Nguồn không còn khả dụng. Làm mới và chọn lại nguồn.</sys:String>
+    <sys:String x:Key="RefreshSources">Làm mới nguồn</sys:String>
+    <sys:String x:Key="RegionHint">Kéo để chọn vùng trên màn hình này · Esc để hủy. Vùng không đi qua monitor khác.</sys:String>
+    <sys:String x:Key="RegionDimensions">{0} × {1} pixel · ({2}, {3}) · Thả để chọn · Esc hủy</sys:String>
+    <sys:String x:Key="RegionMonitorHint">Chọn màn hình ở trên, sau đó Bắt đầu để kéo chọn vùng. M1 giới hạn trong một monitor.</sys:String>
+    <sys:String x:Key="CountdownHint">Chuẩn bị quay · Esc để hủy khi cửa sổ này có focus</sys:String>
+    <sys:String x:Key="FiveSeconds">5 giây</sys:String>
+    <sys:String x:Key="PresetTiny">Rất nhỏ</sys:String>
+    <sys:String x:Key="PresetQuick">Gửi nhanh</sys:String>
+    <sys:String x:Key="PresetText">Rõ chữ</sys:String>
+    <sys:String x:Key="PresetMotion">Chuyển động</sys:String>
+    <sys:String x:Key="PresetCustom">Tùy chỉnh</sys:String>
+    <sys:String x:Key="QualityTiny">Rất nhỏ · 500 kbps</sys:String>
+    <sys:String x:Key="QualityQuick">Nhỏ, dễ gửi · 1.000 kbps</sys:String>
+    <sys:String x:Key="QualityText">Rõ chữ · 1.600 kbps</sys:String>
+    <sys:String x:Key="QualityMotion">Chuyển động · 3.000 kbps</sys:String>
+    <sys:String x:Key="EstimateFormat">≈ {0:N2} MB / phút · ước tính</sys:String>
+    <sys:String x:Key="BitrateEstimateHint">Theo bitrate danh nghĩa, MB thập phân; chưa cộng overhead. VBR thực tế có thể khác.</sys:String>
+    <sys:String x:Key="EncoderProbeHint">24/60 FPS cần kiểm tra encoder trước khi bật.</sys:String>
+    <sys:String x:Key="FakeDevice">Thiết bị thử nghiệm (mô phỏng)</sys:String>
+    <sys:String x:Key="OutputDevice">Thiết bị âm thanh hệ thống</sys:String>
+    <sys:String x:Key="MicrophoneDevice">Thiết bị microphone</sys:String>
+    <sys:String x:Key="AudioModePending">Thu theo ứng dụng sẽ nối cùng backend thật; hiện chỉ mô phỏng hệ thống/mic.</sys:String>
+    <sys:String x:Key="StartRecording">Bắt đầu quay</sys:String>
+    <sys:String x:Key="StopRecording">Dừng quay</sys:String>
+    <sys:String x:Key="Recording">Đang quay (mô phỏng)</sys:String>
+    <sys:String x:Key="Paused">Đang tạm dừng</sys:String>
+    <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
+    <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
+    <sys:String x:Key="ReadyToRecord">Sẵn sàng quay</sys:String>
+    <sys:String x:Key="CanceledNotice">Đã hủy mô phỏng. Không có file nào bị thay đổi.</sys:String>
+    <sys:String x:Key="ConfirmCancel">Hủy phiên quay hiện tại? Kết quả phiên này sẽ không được giữ.</sys:String>
+    <sys:String x:Key="ConfirmDeleteTemporary">Xóa bản tạm này? Nếu nơi nhận còn đang tải lên hoặc dùng file, hãy chọn Không và giữ thêm. Bản đã lưu và file gốc không bị xóa.</sys:String>
+    <sys:String x:Key="ConfirmExit">Dừng phiên quay và thoát hoàn toàn? App sẽ hoàn tất kết quả trước khi thoát.</sys:String>
+    <sys:String x:Key="Copied">Đã sao chép video. Dán vào nơi hỗ trợ nhận file.</sys:String>
+    <sys:String x:Key="FakeCopied">Mô phỏng: Đã sao chép video. Dán vào nơi hỗ trợ nhận file. (Clipboard thật chưa thay đổi.)</sys:String>
+    <sys:String x:Key="Saved">Đã lưu video vào máy.</sys:String>
+    <sys:String x:Key="FakeSaved">Mô phỏng lưu thành công · Không tạo file ở đường dẫn đã chọn.</sys:String>
+    <sys:String x:Key="FakeSaveTitle">Mô phỏng Lưu vào máy · Không tạo file</sys:String>
+    <sys:String x:Key="Mp4Filter">Video MP4 (*.mp4)|*.mp4</sys:String>
+    <sys:String x:Key="PathCopied">Đã sao chép đường dẫn bản tạm.</sys:String>
+    <sys:String x:Key="FakePathCopied">Mô phỏng sao chép đường dẫn · Clipboard thật chưa thay đổi.</sys:String>
+    <sys:String x:Key="FakeOpenLocation">File mô phỏng không có vị trí thật trên đĩa.</sys:String>
+    <sys:String x:Key="FakeDrag">Mô phỏng kéo để gửi · Không đưa file giả sang ứng dụng khác.</sys:String>
+    <sys:String x:Key="DragHint">Giữ chuột và kéo vùng này sang nơi hỗ trợ nhận file.</sys:String>
+    <sys:String x:Key="DragKeyboardHint">Dùng Sao chép để gửi hoặc Lưu vào máy nếu không kéo được.</sys:String>
+    <sys:String x:Key="Extended">Đã giữ thêm 24 giờ.</sys:String>
+    <sys:String x:Key="TemporaryDeleted">Đã xóa bản tạm (mô phỏng).</sys:String>
+    <sys:String x:Key="KeepUntilFormat">Giữ đến {0:HH:mm · dd/MM/yyyy}</sys:String>
+    <sys:String x:Key="SizeFormat">{0:N2} MB</sys:String>
+    <sys:String x:Key="SimulatedSizeFormat">≈ {0:N2} MB (mô phỏng)</sys:String>
+    <sys:String x:Key="PlayerPending">Xem trước video sẽ có ở đợt B</sys:String>
+    <sys:String x:Key="M2">M2</sys:String>
+    <sys:String x:Key="MoreActions">Thao tác khác</sys:String>
+    <sys:String x:Key="OpenApp">Mở</sys:String>
+    <sys:String x:Key="ExitCompletely">Thoát hoàn toàn</sys:String>
+    <sys:String x:Key="TrayRecording">Media Toolkit · Đang quay mô phỏng</sys:String>
+    <sys:String x:Key="TrayHidden">Cửa sổ đã thu nhỏ xuống khay hệ thống; phiên quay vẫn tiếp tục.</sys:String>
+    <sys:String x:Key="HotkeyConflict">Không đăng ký được {0} (mã {1}). Có thể phím đang được ứng dụng khác dùng; các nút trong app vẫn hoạt động.</sys:String>
+    <sys:String x:Key="CaptureExclusionFallback">Không xác nhận được loại thanh điều khiển khỏi capture (mã {0}). Hãy kéo thanh ra ngoài vùng quay; không bảo đảm thanh sẽ bị ẩn.</sys:String>
+    <sys:String x:Key="OperationError">Không thực hiện được: {0}</sys:String>
+    <sys:String x:Key="ActivationFailed">Không thể kích hoạt phiên đang chạy. Hãy mở từ khay hệ thống rồi thử lại.</sys:String>
+</ResourceDictionary>

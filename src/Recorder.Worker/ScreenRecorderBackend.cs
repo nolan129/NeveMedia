@@ -1,0 +1,198 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using NeveMedia.Infrastructure.Media.Recorder;
+using NeveMedia.Recorder.Protocol;
+using ScreenRecorderLib;
+using NativeRecorder = ScreenRecorderLib.Recorder;
+
+namespace NeveMedia.Recorder.Worker;
+
+internal sealed class ScreenRecorderBackend : IRecorderBackend
+{
+    private NativeRecorder? recorder;
+    private FileStream? output;
+    private StartCaptureRequest? request;
+    private readonly ConcurrentQueue<RecorderNotice> notices = new();
+    private TaskCompletionSource completion = NewSignal(), recording = NewSignal(), paused = NewSignal();
+    private readonly Stopwatch clock = new();
+    private readonly object clockLock = new();
+    private string state = "Idle";
+    private Exception? failure;
+    private bool stopping;
+    private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public RecorderSnapshot Snapshot
+    {
+        get
+        {
+            if (failure is not null) throw new IOException("Native recorder failed", failure);
+            lock (clockLock) return new(state, clock.ElapsedTicks * 1_000_000 / Stopwatch.Frequency);
+        }
+    }
+    public IReadOnlyList<RecorderNotice> DrainNotices()
+    {
+        var result = new List<RecorderNotice>();
+        while (notices.TryDequeue(out var item)) result.Add(item);
+        return result;
+    }
+    public object ProbeSources() => new
+    {
+        monitors = NativeRecorder.GetDisplays().Select(d => new { d.DeviceName }),
+        windows = NativeRecorder.GetWindows().Select(w => new { windowHandle = w.Handle.ToInt64(), w.Title, w.Pid }),
+        systemDevices = NativeRecorder.GetSystemAudioLoopbackDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice }),
+        microphoneDevices = NativeRecorder.GetSystemAudioCaptureDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice })
+    };
+
+    public async Task StartAsync(StartCaptureRequest capture, CancellationToken ct)
+    {
+        capture.Validate();
+        VerifySessionPaths(capture);
+        if (recorder is not null) throw new InvalidOperationException("Recorder already created");
+        request = capture;
+        RecordingSourceBase source;
+        ScreenRect? crop = null;
+        if (capture.Source.Kind == CaptureSourceKind.Window)
+        {
+            if (!GetWindowRect(new IntPtr(capture.Source.WindowHandle!.Value), out var rect) || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
+                throw new InvalidOperationException("Window is unavailable");
+            source = new WindowRecordingSource(new IntPtr(capture.Source.WindowHandle.Value)) { IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor };
+        }
+        else
+        {
+            if (!NativeRecorder.GetDisplays().Any(d => d.DeviceName == capture.Source.MonitorDeviceName)) throw new InvalidOperationException("Monitor unavailable");
+            source = new DisplayRecordingSource(capture.Source.MonitorDeviceName!)
+            { RecorderApi = RecorderApi.WindowsGraphicsCapture, IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor };
+            if (capture.Source.Kind == CaptureSourceKind.Region)
+            {
+                NativeRect monitor = GetMonitorRect(capture.Source.MonitorDeviceName!);
+                var r = capture.Source.Region!;
+                long right = (long)r.X + r.Width, bottom = (long)r.Y + r.Height;
+                if (r.X < monitor.Left || r.Y < monitor.Top || right > monitor.Right || bottom > monitor.Bottom)
+                    throw new InvalidOperationException("Region must be inside the selected monitor in physical desktop pixels");
+                crop = new ScreenRect(r.X - monitor.Left, r.Y - monitor.Top, right - monitor.Left, bottom - monitor.Top);
+            }
+        }
+        var dimensions = NativeRecorder.GetOutputDimensionsForRecordingSources(new[] { source }).CombinedOutputSize;
+        int width = crop is null ? checked((int)dimensions.Width) : capture.Source.Region!.Width;
+        int height = crop is null ? checked((int)dimensions.Height) : capture.Source.Region!.Height;
+        var fit = capture.Profile.Fit(width, height);
+        var options = new RecorderOptions
+        {
+            SourceOptions = new SourceOptions { RecordingSources = [source] },
+            OutputOptions = new OutputOptions { RecorderMode = RecorderMode.Video, OutputFrameSize = new ScreenSize(fit.Width, fit.Height), Stretch = StretchMode.Uniform },
+            VideoEncoderOptions = new VideoEncoderOptions
+            {
+                Encoder = new H264VideoEncoder { BitrateMode = H264BitrateControlMode.CBR, EncoderProfile = H264Profile.Main },
+                Bitrate = capture.Profile.VideoBitrate, Framerate = capture.Profile.Fps, IsFixedFramerate = true,
+                IsHardwareEncodingEnabled = true, IsFragmentedMp4Enabled = true, IsThrottlingDisabled = false
+            },
+            // Native API forwards this enum as AAC bytes/sec, including 8000 (64 kbps).
+            AudioOptions = new AudioOptions { IsAudioEnabled = capture.Audio.Mode != CaptureAudioMode.Off,
+                Bitrate = (AudioBitrate)(capture.Profile.AudioBitrate / 8), Channels = AudioChannels.Stereo },
+            MouseOptions = new MouseOptions { IsMousePointerEnabled = capture.IncludeCursor, IsMouseClicksDetected = false },
+            SnapshotOptions = new SnapshotOptions { SnapshotsWithVideo = false },
+            LogOptions = new LogOptions { IsLogEnabled = false }
+        };
+        if (crop is not null) options.OutputOptions.SourceRect = crop;
+        if (capture.Audio.Mode is CaptureAudioMode.System or CaptureAudioMode.SystemAndMicrophone)
+        {
+            var device = NativeRecorder.GetSystemAudioLoopbackDevices().FirstOrDefault(d => capture.Audio.SystemDeviceId is { } id ? d.DeviceName == id : d.IsDefaultDevice)
+                ?? throw new InvalidOperationException("Selected system audio device is unavailable");
+            options.AudioOptions.AudioSources.Add(device);
+        }
+        if (capture.Audio.Mode is CaptureAudioMode.Microphone or CaptureAudioMode.SystemAndMicrophone)
+        {
+            var device = NativeRecorder.GetSystemAudioCaptureDevices().FirstOrDefault(d => capture.Audio.MicrophoneDeviceId is { } id ? d.DeviceName == id : d.IsDefaultDevice)
+                ?? throw new InvalidOperationException("Selected microphone is unavailable");
+            options.AudioOptions.AudioSources.Add(device);
+        }
+        recorder = NativeRecorder.CreateRecorder(options);
+        recorder.OnStatusChanged += (_, e) =>
+        {
+            lock (clockLock)
+            {
+                if (e.Status == RecorderStatus.Recording) { state = "Recording"; clock.Start(); recording.TrySetResult(); }
+                if (e.Status == RecorderStatus.Paused) { state = "Paused"; clock.Stop(); paused.TrySetResult(); }
+                if (e.Status == RecorderStatus.Finishing) { state = "Finalizing"; clock.Stop(); }
+            }
+        };
+        recorder.OnRecordingFailed += (_, e) =>
+        {
+            failure = new IOException(e.Error);
+            lock (clockLock) { clock.Stop(); state = "Failed"; }
+            completion.TrySetException(failure); recording.TrySetException(failure); paused.TrySetException(failure);
+        };
+        recorder.OnRecordingComplete += (_, _) => completion.TrySetResult();
+        output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        recorder.Record(output);
+        await recording.Task.WaitAsync(ct);
+    }
+
+    public async Task PauseAsync(CancellationToken ct)
+    {
+        paused = NewSignal(); recorder!.Pause(); await paused.Task.WaitAsync(ct);
+    }
+    public async Task ResumeAsync(CancellationToken ct)
+    {
+        recording = NewSignal(); recorder!.Resume(); await recording.Task.WaitAsync(ct);
+    }
+    private async Task FinishCaptureAsync(CancellationToken ct)
+    {
+        if (recorder is null) return;
+        if (!stopping) { stopping = true; lock (clockLock) clock.Stop(); recorder.Stop(); }
+        await completion.Task.WaitAsync(ct);
+        recorder.Dispose(); recorder = null;
+        if (output is not null) { await output.FlushAsync(ct); await output.DisposeAsync(); output = null; }
+    }
+    public async Task<RecorderArtifact> StopAsync(CancellationToken ct)
+    {
+        await FinishCaptureAsync(ct);
+        var result = await RecordingFinalizer.FinalizeAsync(request!, ct);
+        foreach (var notice in result.Notices) notices.Enqueue(notice);
+        state = "Ready";
+        return result.Artifact;
+    }
+    public async Task CancelAsync(CancellationToken ct)
+    {
+        await FinishCaptureAsync(ct);
+        if (state != "Ready") state = "Cancelled";
+    }
+    public ValueTask DisposeAsync()
+    {
+        recorder?.Dispose(); output?.Dispose(); return ValueTask.CompletedTask;
+    }
+
+    private static void VerifySessionPaths(StartCaptureRequest request)
+    {
+        if (!Directory.Exists(request.SessionDirectory)) throw new DirectoryNotFoundException("Host must create the session directory");
+        for (var dir = new DirectoryInfo(request.SessionDirectory); dir is not null; dir = dir.Parent)
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Session path cannot traverse reparse points");
+        if (File.Exists(request.PartialPath) || File.Exists(request.OutputPath)) throw new IOException("Output paths must be unused");
+    }
+    private static NativeRect GetMonitorRect(string deviceName)
+    {
+        NativeRect? found = null;
+        MonitorEnum callback = (IntPtr monitor, IntPtr dc, ref NativeRect bounds, IntPtr data) =>
+        {
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = "" };
+            if (GetMonitorInfo(monitor, ref info) && info.Device == deviceName) found = info.Monitor;
+            return true;
+        };
+        if (!EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+        return found ?? throw new InvalidOperationException("Monitor geometry unavailable");
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MonitorInfo
+    {
+        public int Size; public NativeRect Monitor, Work; public uint Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+    }
+    private delegate bool MonitorEnum(IntPtr monitor, IntPtr dc, ref NativeRect rect, IntPtr data);
+    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnum callback, IntPtr data);
+}
+

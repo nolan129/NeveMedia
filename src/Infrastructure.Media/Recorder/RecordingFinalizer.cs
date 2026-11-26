@@ -1,0 +1,83 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
+using NeveMedia.Recorder.Protocol;
+
+namespace NeveMedia.Infrastructure.Media.Recorder;
+
+public static class RecordingFinalizer
+{
+    public static async Task<(RecorderArtifact Artifact, IReadOnlyList<RecorderNotice> Notices)> FinalizeAsync(
+        StartCaptureRequest request, CancellationToken ct, Func<string, string?>? findTool = null)
+    {
+        findTool ??= FindOnPath;
+        var notices = new List<RecorderNotice>();
+        _ = Mp4Probe.Read(request.PartialPath);
+        if (File.Exists(request.OutputPath)) throw new IOException("Refusing to overwrite output artifact");
+        string? ffmpeg = findTool("ffmpeg.exe");
+        if (ffmpeg is not null)
+            await RunAsync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", request.PartialPath,
+                "-map", "0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", request.OutputPath], ct);
+        else
+        {
+            notices.Add(new("FfmpegUnavailable", "FFmpeg not found in PATH; published MP4 retains fragmentation", request.PartialPath));
+            await using var input = new FileStream(request.PartialPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+            await using var output = new FileStream(request.OutputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+            await input.CopyToAsync(output, ct);
+            await output.FlushAsync(ct);
+        }
+        ct.ThrowIfCancellationRequested();
+        var info = Mp4Probe.Read(request.OutputPath);
+        string? ffprobe = findTool("ffprobe.exe");
+        long duration = info.DurationUs;
+        if (ffprobe is not null)
+        {
+            string result = await RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", request.OutputPath], ct);
+            using var json = JsonDocument.Parse(result);
+            if (!json.RootElement.GetProperty("streams").EnumerateArray().Any(s => s.GetProperty("codec_type").GetString() == "video"))
+                throw new InvalidDataException("ffprobe found no video stream");
+            string? seconds = json.RootElement.GetProperty("format").GetProperty("duration").GetString();
+            if (!decimal.TryParse(seconds, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed) || parsed <= 0)
+                throw new InvalidDataException("ffprobe duration is invalid");
+            duration = checked((long)(parsed * 1_000_000));
+        }
+        else notices.Add(new("FfprobeUnavailable", "Duration and size verified by bounded ISO BMFF parser", request.PartialPath));
+        return (new(request.ArtifactId, request.OutputPath, duration, info.SizeBytes, info.Fragmented), notices);
+    }
+
+    public static string? FindOnPath(string fileName)
+    {
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            string path = directory.Trim().Trim('"');
+            if (!Path.IsPathFullyQualified(path)) continue;
+            string candidate = Path.Combine(path, fileName);
+            if (File.Exists(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static async Task<string> RunAsync(string executable, string[] arguments, CancellationToken ct)
+    {
+        var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (string argument in arguments) info.ArgumentList.Add(argument);
+        using var process = Process.Start(info) ?? throw new IOException("Cannot start media tool");
+        using var kill = ct.Register(() => { if (!process.HasExited) process.Kill(entireProcessTree: true); });
+        Task<string> output = ReadBoundedAsync(process.StandardOutput, ct);
+        Task<string> error = ReadBoundedAsync(process.StandardError, ct);
+        await process.WaitForExitAsync(ct);
+        await Task.WhenAll(output, error);
+        if (process.ExitCode != 0) throw new IOException(Path.GetFileName(executable) + " failed: " + await error);
+        return await output;
+    }
+
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken ct)
+    {
+        char[] buffer = new char[4096];
+        var text = new System.Text.StringBuilder();
+        int count;
+        while ((count = await reader.ReadAsync(buffer.AsMemory(), ct)) > 0)
+            if (text.Length < 65536) text.Append(buffer, 0, Math.Min(count, 65536 - text.Length));
+        return text.ToString();
+    }
+}

@@ -1,0 +1,69 @@
+using System.Windows.Input;
+using NeveMedia.Desktop.Services;
+
+namespace NeveMedia.Desktop.ViewModels;
+
+public sealed class RecordViewModel : PageViewModel
+{
+    private readonly ICaptureSourceProvider sources;
+    private bool applyingPreset, systemAudio = true, microphone, cursor = true;
+    private int sourceIndex, presetIndex = 1, resolutionIndex = 1, fpsIndex = 1, qualityIndex = 1, countdownIndex = 1;
+    private CaptureSource? selectedSource;
+    private IReadOnlyList<CaptureSource> availableSources = [];
+    private static readonly (int Width, int Height)[] Sizes = [(854, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
+    private static readonly int[] Bitrates = [500, 1000, 1600, 3000];
+    public RecordViewModel(MainViewModel shell, ICaptureSourceProvider sources) : base(shell)
+    {
+        this.sources = sources;
+        RefreshSourcesCommand = new RelayCommand(_ => RefreshSources(), _ => Shell.CanConfigure);
+        RefreshSources(true);
+    }
+    public string[] Presets { get; } = [UiText.Get("PresetTiny"), UiText.Get("PresetQuick"), UiText.Get("PresetText"), UiText.Get("PresetMotion"), UiText.Get("PresetCustom")];
+    public string[] Resolutions { get; } = ["854 × 480", "1280 × 720", "1920 × 1080", "2560 × 1440", "3840 × 2160"];
+    public string[] FrameRates { get; } = ["15", "30"];
+    public string[] Qualities { get; } = [UiText.Get("QualityTiny"), UiText.Get("QualityQuick"), UiText.Get("QualityText"), UiText.Get("QualityMotion")];
+    public string[] Countdowns { get; } = [UiText.Get("NoCountdown"), UiText.Get("ThreeSeconds"), UiText.Get("FiveSeconds")];
+    public string[] AudioDevices { get; } = [UiText.Get("DefaultDevice"), UiText.Get("FakeDevice")];
+    public int OutputDeviceIndex { get; set; }
+    public int MicrophoneDeviceIndex { get; set; }
+    public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
+    public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); CommandManager.InvalidateRequerySuggested(); } } }
+    public string SourceDescription => SelectedSource?.Label ?? UiText.Get("SourceMissing");
+    public int SourceIndex { get => sourceIndex; set { if (value is < 0 or > 2 || !Shell.CanConfigure) return; if (Set(ref sourceIndex, value)) RefreshSources(true); } }
+    public ICommand RefreshSourcesCommand { get; }
+    public void RefreshSources(bool selectFirst = false)
+    {
+        string? id = SelectedSource?.Id;
+        AvailableSources = SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens();
+        SelectedSource = selectFirst ? AvailableSources.FirstOrDefault() : AvailableSources.FirstOrDefault(s => s.Id == id);
+    }
+    public bool SourceStillAvailable() => SelectedSource is { } current && (SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens())
+        .Any(s => s.Id == current.Id && s.Bounds == current.Bounds);
+    public int PresetIndex
+    {
+        get => presetIndex;
+        set
+        {
+            if (value is < 0 or > 4 || !Set(ref presetIndex, value) || value == 4) return;
+            applyingPreset = true;
+            (ResolutionIndex, FpsIndex, QualityIndex) = value switch { 0 => (0, 0, 0), 2 => (2, 0, 2), 3 => (2, 1, 3), _ => (1, 1, 1) };
+            applyingPreset = false; Changed(nameof(Estimate));
+        }
+    }
+    private void Customize() { if (!applyingPreset) PresetIndex = 4; Changed(nameof(Estimate)); }
+    public int ResolutionIndex { get => resolutionIndex; set { if (value >= 0 && value < Sizes.Length && Set(ref resolutionIndex, value)) Customize(); } }
+    public int FpsIndex { get => fpsIndex; set { if ((value is 0 or 1) && Set(ref fpsIndex, value)) Customize(); } }
+    public int QualityIndex { get => qualityIndex; set { if (value >= 0 && value < Bitrates.Length && Set(ref qualityIndex, value)) Customize(); } }
+    public int CountdownIndex { get => countdownIndex; set { if (value is >= 0 and <= 2) Set(ref countdownIndex, value); } }
+    public int CountdownSeconds => CountdownIndex switch { 1 => 3, 2 => 5, _ => 0 };
+    public bool SystemAudio { get => systemAudio; set { if (Set(ref systemAudio, value)) Changed(nameof(Estimate)); } }
+    public bool Microphone { get => microphone; set { if (Set(ref microphone, value)) Changed(nameof(Estimate)); } }
+    public bool Cursor { get => cursor; set => Set(ref cursor, value); }
+    public int VideoKbps => Bitrates[qualityIndex];
+    public int AudioKbps => qualityIndex == 3 ? 96 : 64;
+    public long EstimatedBytesPerMinute => RecordingMath.EstimateBytes(VideoKbps, SystemAudio || Microphone ? AudioKbps : 0, 60_000_000);
+    public string Estimate => UiText.Format("EstimateFormat", EstimatedBytesPerMinute / 1_000_000m);
+    public RecordingRequest CreateRequest(CaptureSource source, PixelRect? region) => new(Guid.NewGuid().ToString(), source, region,
+        Sizes[resolutionIndex].Width, Sizes[resolutionIndex].Height, fpsIndex == 0 ? 15 : 30, VideoKbps, AudioKbps,
+        SystemAudio, Microphone, Cursor, OutputDeviceIndex == 1 ? "fake-output" : "default", MicrophoneDeviceIndex == 1 ? "fake-input" : "default");
+}

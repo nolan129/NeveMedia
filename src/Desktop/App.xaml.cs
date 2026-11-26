@@ -1,13 +1,19 @@
-﻿using System.Configuration;
-using System.Data;
 using System.Windows;
+using NeveMedia.Desktop.Services;
 
 namespace NeveMedia.Desktop;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
+    private readonly CompositionRoot root = new();
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        await root.Start(e.Args);
+    }
+    protected override void OnExit(ExitEventArgs e)
+    {
+        root.Dispose();
+        base.OnExit(e);
+    }
 }
-

@@ -1,0 +1,67 @@
+namespace NeveMedia.Desktop.Services;
+
+public enum RecordingState { Idle, Recording, Paused, Finalizing, Ready, Canceled }
+public enum CaptureKind { Screen, Window, Region }
+public readonly record struct PixelRect(int X, int Y, int Width, int Height)
+{
+    public int Right => checked(X + Width);
+    public int Bottom => checked(Y + Height);
+}
+public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, PixelRect Bounds, uint Dpi = 96)
+{
+    public override string ToString() => Label;
+}
+public sealed record RecordingRequest(string SessionId, CaptureSource Source, PixelRect? Region,
+    int MaxWidth, int MaxHeight, int Fps, int VideoKbps, int AudioKbps,
+    bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceId, string MicrophoneDeviceId);
+public sealed record RecordingArtifact(string Id, string Path, long DurationMicroseconds,
+    long Bytes, int Width, int Height, bool IsSimulated);
+public sealed record RecordingSnapshot(RecordingState State, long DurationMicroseconds,
+    double SystemAudioLevel = 0, double MicrophoneLevel = 0);
+
+// All methods run on the UI dispatcher; adapters marshal worker notifications onto it.
+public interface IRecordingController : IDisposable
+{
+    RecordingSnapshot Snapshot { get; }
+    event EventHandler<RecordingSnapshot>? Changed;
+    Task Start(RecordingRequest request, CancellationToken cancellationToken = default);
+    Task Pause();
+    Task Resume();
+    Task<RecordingArtifact?> Stop();
+    Task Cancel();
+}
+public sealed record RetentionInfo(DateTimeOffset KeepUntil, bool IsTemporary, bool IsDeleted = false);
+public sealed record ShareReceipt(bool Completed, bool IsSimulated, string? Destination = null);
+public sealed record ShareDragPayload(IReadOnlyList<string> Paths, bool IsSimulated);
+public interface ISharingController
+{
+    RetentionInfo GetRetention(RecordingArtifact artifact);
+    Task<ShareReceipt> CopyForSend(RecordingArtifact artifact);
+    Task<ShareReceipt> SaveAs(RecordingArtifact artifact);
+    ShareDragPayload DragPayload(RecordingArtifact artifact);
+    Task DeleteTemporary(RecordingArtifact artifact);
+    Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact);
+    Task<ShareReceipt> CopyPath(RecordingArtifact artifact);
+    Task<ShareReceipt> OpenLocation(RecordingArtifact artifact);
+}
+public interface ICaptureSourceProvider
+{
+    IReadOnlyList<CaptureSource> GetScreens();
+    IReadOnlyList<CaptureSource> GetWindows();
+}
+public interface IUserInteraction
+{
+    bool Confirm(string messageKey);
+    string? ChooseSavePath();
+    void ShowMain();
+}
+public interface IRecordingOverlays
+{
+    Task<PixelRect?> SelectRegion(CaptureSource monitor, CancellationToken cancellationToken);
+    Task<bool> Countdown(int seconds, CaptureSource monitor, CancellationToken cancellationToken);
+}
+public interface IDragPayloadProvider
+{
+    ShareDragPayload? PrepareDrag();
+    void ReportDragFailure(Exception error);
+}

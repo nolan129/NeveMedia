@@ -1,0 +1,60 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels">
+    <DataTemplate DataType="{x:Type vm:RecordViewModel}">
+        <StackPanel>
+            <TextBlock Text="{DynamicResource Record}" Style="{StaticResource PageTitle}" />
+            <StackPanel IsEnabled="{Binding Shell.CanConfigure}">
+                <TabControl SelectedIndex="{Binding SourceIndex}" Margin="0,0,0,10">
+                    <TabItem Header="{DynamicResource Screen}" /><TabItem Header="{DynamicResource Window}" /><TabItem Header="{DynamicResource Region}" />
+                </TabControl>
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="20" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <Border Style="{StaticResource Card}" Height="158">
+                            <StackPanel VerticalAlignment="Center">
+                                <ui:SymbolIcon Symbol="Desktop24" FontSize="66" Foreground="{StaticResource AccentBrush}" />
+                                <TextBlock Text="{Binding SourceDescription}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <DockPanel Margin="0,8,0,10">
+                            <ui:Button DockPanel.Dock="Right" Command="{Binding RefreshSourcesCommand}" ToolTip="{DynamicResource RefreshSources}" AutomationProperties.Name="{DynamicResource RefreshSources}" Padding="8" Margin="6,0,0,0"><ui:SymbolIcon Symbol="ArrowClockwise24" /></ui:Button>
+                            <ComboBox ItemsSource="{Binding AvailableSources}" SelectedItem="{Binding SelectedSource}" DisplayMemberPath="Label" AutomationProperties.Name="{DynamicResource Screen}" />
+                        </DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding SystemAudio}" AutomationProperties.Name="{DynamicResource SystemAudio}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource SystemAudio}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Microphone}" AutomationProperties.Name="{DynamicResource Microphone}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Microphone}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Cursor}" AutomationProperties.Name="{DynamicResource Cursor}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" /></DockPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding Presets}" SelectedIndex="{Binding PresetIndex}" AutomationProperties.Name="{DynamicResource DefaultPreset}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource Resolution}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding Resolutions}" SelectedIndex="{Binding ResolutionIndex}" AutomationProperties.Name="{DynamicResource Resolution}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource FPS}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding FrameRates}" SelectedIndex="{Binding FpsIndex}" AutomationProperties.Name="{DynamicResource FPS}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource QualitySize}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding Qualities}" SelectedIndex="{Binding QualityIndex}" AutomationProperties.Name="{DynamicResource QualitySize}" Margin="0,0,0,10" />
+                        <TextBlock Text="{Binding Estimate}" Foreground="{StaticResource AccentBrush}" ToolTip="{DynamicResource BitrateEstimateHint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="{DynamicResource RegionMonitorHint}" Style="{StaticResource Muted}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                <Expander Header="{DynamicResource Advanced}" Margin="0,10,0,10">
+                    <Border Style="{StaticResource Card}"><StackPanel>
+                        <TextBlock Text="{DynamicResource Countdown}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding Countdowns}" SelectedIndex="{Binding CountdownIndex}" AutomationProperties.Name="{DynamicResource Countdown}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource OutputDevice}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding OutputDeviceIndex}" IsEnabled="{Binding SystemAudio}" AutomationProperties.Name="{DynamicResource OutputDevice}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource MicrophoneDevice}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding MicrophoneDeviceIndex}" IsEnabled="{Binding Microphone}" AutomationProperties.Name="{DynamicResource MicrophoneDevice}" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource AudioMeter}" Style="{StaticResource Label}" /><ProgressBar Value="{Binding Shell.SystemAudioLevel}" Height="5" Maximum="100" Margin="0,0,0,6" /><ProgressBar Value="{Binding Shell.MicrophoneLevel}" Height="5" Maximum="100" Margin="0,0,0,10" />
+                        <TextBlock Text="{DynamicResource ApplicationMode}" Style="{StaticResource Label}" /><ComboBox SelectedIndex="0" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="{DynamicResource AudioModePending}"><ComboBoxItem Content="{DynamicResource AllAudio}" /><ComboBoxItem Content="{DynamicResource AppAudio}" /></ComboBox>
+                        <TextBlock Text="{DynamicResource EncoderProbeHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel></Border>
+                </Expander>
+            </StackPanel>
+            <TextBlock Text="{Binding Shell.ActivityLabel}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,2,0,8" AutomationProperties.LiveSetting="Polite" />
+            <WrapPanel HorizontalAlignment="Center">
+                <ui:Button Content="{DynamicResource StartRecording}" Command="{Binding Shell.StartCommand}" Appearance="Primary" MinWidth="240" Margin="0,0,8,0"><ui:Button.Icon><ui:SymbolIcon Symbol="Record24" /></ui:Button.Icon></ui:Button>
+                <ui:Button Content="{DynamicResource Cancel}" Command="{Binding Shell.CancelCommand}" />
+            </WrapPanel>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>

@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\NeveMedia.Application.csproj" />
+    <Compile Include="..\..\contracts\Recorder\*.cs" Link="Recorder\Protocol\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\contracts\recorder-control-v1.schema.json" LogicalName="recorder-control-v1.schema.json" />
   </ItemGroup>
 
   <PropertyGroup>
