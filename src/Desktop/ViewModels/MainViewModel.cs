@@ -36,7 +36,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Record = new(this, sources); Result = new(this, sharing, interaction, integration?.AcquirePreviewLease);
         pages = new() { ["home"] = new HomeViewModel(this), ["record"] = Record, ["result"] = Result,
             ["player"] = new PlayerViewModel(this), ["subtitles"] = new SubtitlesViewModel(this),
-            ["editor"] = new EditorViewModel(this), ["recent"] = new RecentViewModel(this, integration?.Store), ["settings"] = Settings };
+            ["editor"] = new EditorViewModel(this), ["recent"] = new RecentViewModel(this, integration?.Store, sharing, interaction, integration?.CleanupNow), ["settings"] = Settings };
         currentPage = pages["home"]; Navigation[0].IsSelected = true;
         NavigateCommand = new RelayCommand(p => Navigate(p as string ?? "home"));
         DemoCommand = new RelayCommand(_ => Report("StaticActionNotice"));
@@ -119,6 +119,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     var edit = await overlays.EditRegion(source, null, token);
                     if (edit is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
                     Record.SetRegion(source, edit.Region); region = edit.Region;
+                    if (!edit.StartRequested) return;   // 'Xong' only keeps the region; recording starts on 'Bắt đầu quay'
                 }
                 source = source with { Kind = CaptureKind.Region };
             }

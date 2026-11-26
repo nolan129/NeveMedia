@@ -1,6 +1,6 @@
 # PROJECT_STATE
 
-Cập nhật: 2026-11-26 (cuối phiên)
+Cập nhật: 2026-11-27 00:xx (sau đợt D)
 
 ## Đã xong
 - Đặc tả v1.1, git, AGENTS.md, file trạng thái, khung solution .NET 10. M0 (PoC1-5) + ADR; anh đã kiểm tay PoC2/3/4: đạt.
@@ -18,3 +18,7 @@ Cập nhật: 2026-11-26 (cuối phiên)
 - Màn 09 File gần đây dữ liệu thật đầy đủ (LibraryViewModel mới có khung), màn 06/07 là M2/M3.
 - Đợt C: nghiệm thu ACC-01..18, MED-01..08 trên máy thật, đóng gói portable, compatibility matrix.
 - Tồn: AudioMeter/AudioGap native, DPI/đa màn hình, polish UI.
+
+## Cập nhật sau đợt D
+- Test hiện tại (Claude tự chạy): lõi 214, recorder 46, Windows 195, Desktop 99 checks + 192 render checks; build 0 lỗi 0 cảnh báo.
+- Đã có thêm: Prepare khi đếm ngược, viền khi quay, chọn vùng trước/chỉnh sau, nhớ vùng, tùy chọn viền, màn 09 dữ liệu thật.

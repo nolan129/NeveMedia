@@ -27,6 +27,7 @@ internal sealed class DesktopHost : IDisposable
         tray.DoubleClick += (_, _) => window.Dispatcher.Invoke(interaction.ShowMain);
         window.SourceInitialized += Initialized; window.Closing += Closing;
         model.PropertyChanged += ModelChanged;
+        model.Settings.PropertyChanged += BorderSettingChanged;
     }
     private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
     private void Closing(object? sender, CancelEventArgs e)
@@ -42,14 +43,22 @@ internal sealed class DesktopHost : IDisposable
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(MainViewModel.State) or nameof(MainViewModel.IsStarting))) return;
-        bool borderVisible = model.IsRecordingActive || model.IsStarting;
-        if (borderVisible && model.ActiveRequest is { } active) { border.Show(active); border.SetPaused(model.State == RecordingState.Paused); }
-        else if (!borderVisible) border.Hide();
+        UpdateBorder();
         tray.Text = UiText.Get(model.IsRecordingActive ? "TrayRecording" : "AppName");
         bool showBar = model.IsRecordingActive || model.IsStarting;
         if (showBar && floating is null) ShowFloating();
         else if (!showBar && model.State != RecordingState.Finalizing && floating is not null)
         { floating.Close(); floating = null; }
+    }
+    private void BorderSettingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.ShowRecordingBorder)) UpdateBorder();
+    }
+    private void UpdateBorder()
+    {
+        bool visible = model.Settings.ShowRecordingBorder && (model.IsRecordingActive || model.IsStarting);
+        if (visible && model.ActiveRequest is { } active) { border.Show(active); border.SetPaused(model.State == RecordingState.Paused); }
+        else border.Hide();
     }
     private void ShowFloating()
     {
@@ -83,6 +92,8 @@ internal sealed class DesktopHost : IDisposable
     {
         exiting = true;
         model.PropertyChanged -= ModelChanged; window.Closing -= Closing; window.SourceInitialized -= Initialized;
+        model.Settings.PropertyChanged -= BorderSettingChanged;
+        model.Settings.FlushOverlayWrites();
         hotkeys?.Dispose(); border.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }
 }

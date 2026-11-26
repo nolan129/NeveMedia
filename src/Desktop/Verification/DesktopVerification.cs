@@ -46,6 +46,7 @@ internal static class DesktopVerification
         Interaction interaction = new(); Overlays overlays = new();
         FakeSharingController sharing = new(interaction);
         using MainViewModel model = new(recorder, sharing, new FakeCaptureSourceProvider(), interaction, overlays);
+        await OverlayVerification.Run(output, model, render, Check);
         var settings = model.Record;
         Check(model.Navigation.Count == 6, "exactly six navigation destinations");
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");
@@ -190,6 +191,7 @@ internal static class DesktopVerification
             floating.Close(); await recorder.Cancel();
             await VerifyHotkeys(window, model, check);
             await VerifyOverlays(window, check);
+            await OverlayVerification.RenderBorders(output, window, model, check);
             await VerifyTray(model, recorder, check);
             listener.Flush();
             check(new FileInfo(bindings).Length == 0, "zero WPF binding warnings");

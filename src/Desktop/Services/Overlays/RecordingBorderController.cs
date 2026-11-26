@@ -5,6 +5,7 @@ internal sealed class RecordingBorderController : IDisposable
 {
     private RecordingBorderWindow? window;
     private RecordingRequest? shownFor;
+    internal RecordingBorderWindow? CurrentWindow => window;
 
     public void Show(RecordingRequest request)
     {
@@ -21,8 +22,9 @@ internal sealed class RecordingBorderController : IDisposable
             if (NativeMethods.GetWindowRect(handle, out var r)) rect = new(r.Left, r.Top, Math.Max(2, r.Right - r.Left), Math.Max(2, r.Bottom - r.Top));
             name = name.Length > 40 ? name[..40] + "…" : name;
         }
-        window = new RecordingBorderWindow(rect, UiText.Format("BorderRecordingFormat", name), handle);
-        window.Show();
+        window = new RecordingBorderWindow(rect, UiText.Format("BorderRecordingFormat", name), handle, request.Source.Dpi);
+        try { window.Show(); }
+        catch { Hide(); throw; }
     }
 
     public void SetPaused(bool paused) => window?.SetPaused(paused);

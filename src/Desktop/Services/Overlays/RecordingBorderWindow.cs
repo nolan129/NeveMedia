@@ -12,17 +12,20 @@ namespace NeveMedia.Desktop.Services;
 /// </summary>
 internal sealed class RecordingBorderWindow : Window
 {
-    private const int Thickness = 4;
     private readonly Border frame = new() { BorderThickness = new(3), Background = Brushes.Transparent, IsHitTestVisible = false };
     private readonly TextBlock label = new() { Foreground = Brushes.White, FontSize = 12, Margin = new(8, 2, 8, 2) };
     private readonly Border tag = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new(0, 0, 6, 0) };
     private readonly nint windowTarget;
     private readonly DispatcherTimer? follow;
-    private PixelRect rect; private bool excluded; private bool paused;
+    private PixelRect rect; private bool excluded; private bool closed;
+    private readonly string recordingText;
+    internal PixelRect Rectangle => rect;
+    internal Color FrameColor => ((SolidColorBrush)frame.BorderBrush).Color;
 
-    public RecordingBorderWindow(PixelRect rectangle, string text, nint windowHandle = 0)
+    public RecordingBorderWindow(PixelRect rectangle, string text, nint windowHandle = 0, uint dpi = 96)
     {
-        rect = rectangle; windowTarget = windowHandle; label.Text = text;
+        rect = rectangle; windowTarget = windowHandle; label.Text = recordingText = text;
+        Width = rectangle.Width / RegionGeometry.ScaleOf(dpi); Height = rectangle.Height / RegionGeometry.ScaleOf(dpi);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
         tag.Child = label; var grid = new Grid(); grid.Children.Add(frame); grid.Children.Add(tag); Content = grid;
@@ -35,6 +38,9 @@ internal sealed class RecordingBorderWindow : Window
             excluded = NativeMethods.SetWindowDisplayAffinity(h, 0x11) && NativeMethods.GetWindowDisplayAffinity(h, out uint a) && a == 0x11;
             Place();
         };
+        Loaded += (_, _) => Place();
+        Closed += (_, _) => closed = true;
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!closed) Place(); }));
         if (windowHandle != 0)
         {
             follow = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
@@ -48,11 +54,10 @@ internal sealed class RecordingBorderWindow : Window
 
     public void SetPaused(bool value)
     {
-        paused = value;
         var color = value ? Color.FromRgb(0xF5, 0xA6, 0x23) : Color.FromRgb(0xE5, 0x39, 0x35);
         var brush = new SolidColorBrush(color); brush.Freeze();
         frame.BorderBrush = brush; tag.Background = brush;
-        label.Text = value ? label.Text.Replace("Đang quay", "Tạm dừng") : label.Text.Replace("Tạm dừng", "Đang quay");
+        label.Text = value ? recordingText.Replace("Đang quay", "Tạm dừng") : recordingText;
     }
 
     public void Update(PixelRect value) { rect = value; Place(); }
@@ -69,7 +74,11 @@ internal sealed class RecordingBorderWindow : Window
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == 0) return;
-        int pad = excluded ? 0 : Thickness;      // not excluded -> stay outside the recorded rectangle
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        int pad = excluded ? 0 : (int)Math.Ceiling(3 * scale);
+        frame.BorderThickness = new(excluded ? 3 : pad / scale);
+        tag.Visibility = excluded ? Visibility.Visible : Visibility.Collapsed;
+        Width = (rect.Width + 2 * pad) / scale; Height = (rect.Height + 2 * pad) / scale;
         NativeMethods.SetWindowPos(h, new(-1), rect.X - pad, rect.Y - pad, rect.Width + 2 * pad, rect.Height + 2 * pad, 0x0010 | 0x0040);
     }
 }

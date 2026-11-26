@@ -6,6 +6,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 
 namespace NeveMedia.Desktop.Services;
 
@@ -22,28 +23,33 @@ internal sealed class RegionEditorWindow : Window
     private readonly Rectangle[] handles = new Rectangle[8];
     private readonly TextBox width = Box("W"), height = Box("H"), left = Box("X"), top = Box("Y");
     private readonly TextBlock hint;
-    private readonly TaskCompletionSource<RegionEdit?> done = new();
+    private readonly TaskCompletionSource<RegionEdit?> done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private PixelRect? region;
     private RegionHandle dragHandle; private PixelRect dragOrigin; private Point dragStart; private bool creating;
     private double scale = 1;
-    private bool updatingBoxes;
+    private bool updatingBoxes, closed;
 
     private static readonly RegionHandle[] HandleOrder = [RegionHandle.NW, RegionHandle.N, RegionHandle.NE, RegionHandle.E, RegionHandle.SE, RegionHandle.S, RegionHandle.SW, RegionHandle.W];
     private static object Res(string key) => System.Windows.Application.Current.FindResource(key);
-    private static TextBox Box(string name) => new() { Width = 64, Margin = new(4, 0, 10, 0), ToolTip = name, VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 5 };
+    private static TextBox Box(string name) => new() { Width = 82, Margin = new(4, 0, 10, 0), ToolTip = name, VerticalContentAlignment = VerticalAlignment.Center, MaxLength = 11 };
 
     public RegionEditorWindow(CaptureSource monitor, PixelRect? initial)
     {
         this.monitor = monitor;
+        scale = RegionGeometry.ScaleOf(monitor.Dpi);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
         Background = (Brush)Res("SelectionScrimBrush"); Topmost = true; ShowInTaskbar = false; Title = UiText.Get("Region");
-        Width = monitor.Bounds.Width; Height = monitor.Bounds.Height;
+        Width = monitor.Bounds.Width / scale; Height = monitor.Bounds.Height / scale;
         SourceInitialized += (_, _) =>
         {
-            var r = monitor.Bounds;
-            if (!NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, new(-1), r.X, r.Y, r.Width, r.Height, 0x0040)) throw new Win32Exception();
             scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-            Render();
+            Place();
+        };
+        Loaded += (_, _) => Place();
+        DpiChanged += (_, e) =>
+        {
+            scale = e.NewDpi.DpiScaleX;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!closed) Place(); }));
         };
         selection = new() { Stroke = (Brush)Res("AccentBrush"), StrokeThickness = 2, Fill = (Brush)Res("SelectionFillBrush"), Visibility = Visibility.Collapsed };
         canvas.Children.Add(selection);
@@ -64,6 +70,16 @@ internal sealed class RegionEditorWindow : Window
             fields.Children.Add(box);
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { ApplyBoxes(); e.Handled = true; } };
             box.LostFocus += (_, _) => ApplyBoxes();
+            box.PreviewTextInput += (_, e) =>
+            {
+                string candidate = box.Text.Remove(box.SelectionStart, box.SelectionLength).Insert(box.SelectionStart, e.Text);
+                e.Handled = !ValidNumberText(candidate, box == left || box == top);
+            };
+            DataObject.AddPastingHandler(box, (_, e) =>
+            {
+                if (e.DataObject.GetData(DataFormats.UnicodeText) is not string text ||
+                    !ValidNumberText(box.Text.Remove(box.SelectionStart, box.SelectionLength).Insert(box.SelectionStart, text), box == left || box == top)) e.CancelCommand();
+            });
         }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(12, 0, 0, 0) };
         buttons.Children.Add(start); buttons.Children.Add(ok); buttons.Children.Add(cancel);
@@ -77,13 +93,15 @@ internal sealed class RegionEditorWindow : Window
         region = initial is { } r0 ? RegionGeometry.Fit(monitor.Bounds, r0) : null;
         canvas.MouseLeftButtonDown += OnDown; canvas.MouseMove += OnMove; canvas.MouseLeftButtonUp += OnUp;
         PreviewKeyDown += OnKey;
-        Closed += (_, _) => done.TrySetResult(null);
+        Closed += (_, _) => { closed = true; canvas.ReleaseMouseCapture(); done.TrySetResult(null); };
+        Render();
     }
 
     public Task<RegionEdit?> Result => done.Task;
-    public void Cancel() { done.TrySetResult(null); if (IsLoaded || IsVisible) Close(); }
-    private void Finish(bool start)
+    public void Cancel() { if (closed) return; done.TrySetResult(null); Close(); }
+    internal void Finish(bool start)
     {
+        if (closed || done.Task.IsCompleted) return;
         ApplyBoxes();
         if (region is not { } r) return;
         done.TrySetResult(new RegionEdit(RegionGeometry.MakeEven(r), start)); Close();
@@ -91,7 +109,19 @@ internal sealed class RegionEditorWindow : Window
 
     private (double L, double T, double R, double B) ToDip(PixelRect r) =>
         ((r.X - monitor.Bounds.X) / scale, (r.Y - monitor.Bounds.Y) / scale, (r.Right - monitor.Bounds.X) / scale, (r.Bottom - monitor.Bounds.Y) / scale);
-    private int PxDelta(double dip) => (int)Math.Round(dip * scale);
+    internal int PxDelta(double dip) => (int)Math.Round(dip * scale, MidpointRounding.AwayFromZero);
+    internal PixelRect? CurrentRegion => region;
+    internal static bool ValidNumberText(string text, bool signed) => text.Length == 0 ||
+        (signed && text == "-") || int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value) &&
+        (signed || value >= 0) && !text.Contains('+') && text.All(c => c is >= '0' and <= '9' || signed && c == '-');
+
+    private void Place()
+    {
+        var r = monitor.Bounds;
+        Width = r.Width / scale; Height = r.Height / scale;
+        if (!NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, new(-1), r.X, r.Y, r.Width, r.Height, 0x0040)) throw new Win32Exception();
+        Render();
+    }
 
     private void Render()
     {
@@ -107,10 +137,12 @@ internal sealed class RegionEditorWindow : Window
         updatingBoxes = false;
     }
 
-    private void ApplyBoxes()
+    internal void ApplyBoxes()
     {
         if (updatingBoxes || region is null) return;
-        if (!int.TryParse(width.Text, out int w) || !int.TryParse(height.Text, out int h) || !int.TryParse(left.Text, out int x) || !int.TryParse(top.Text, out int y)) { Render(); return; }
+        if (!ValidNumberText(width.Text, false) || !ValidNumberText(height.Text, false) ||
+            !ValidNumberText(left.Text, true) || !ValidNumberText(top.Text, true) ||
+            !int.TryParse(width.Text, out int w) || !int.TryParse(height.Text, out int h) || !int.TryParse(left.Text, out int x) || !int.TryParse(top.Text, out int y)) { Render(); return; }
         region = RegionGeometry.Fit(monitor.Bounds, new(x, y, w, h)); Render();
     }
 
@@ -175,11 +207,16 @@ internal sealed class RegionEditorWindow : Window
 
     private void OnKey(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && IsActive) { Cancel(); e.Handled = true; return; }
-        if (Keyboard.FocusedElement is TextBox || region is not { } r) return;
-        int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
-        (int dx, int dy) = e.Key switch { Key.Left => (-step, 0), Key.Right => (step, 0), Key.Up => (0, -step), Key.Down => (0, step), _ => (0, 0) };
-        if (dx == 0 && dy == 0) return;
-        region = RegionGeometry.Move(monitor.Bounds, r, dx, dy); Render(); e.Handled = true;
+        e.Handled = HandleEditorKey(e.Key, Keyboard.Modifiers, Keyboard.FocusedElement is TextBox);
+    }
+    internal bool HandleEditorKey(Key key, ModifierKeys modifiers = ModifierKeys.None, bool editingText = false)
+    {
+        if (closed) return false;
+        if (key == Key.Escape) { Cancel(); return true; }
+        if (editingText || region is not { } r) return false;
+        int step = modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
+        (int dx, int dy) = key switch { Key.Left => (-step, 0), Key.Right => (step, 0), Key.Up => (0, -step), Key.Down => (0, step), _ => (0, 0) };
+        if (dx == 0 && dy == 0) return false;
+        region = RegionGeometry.Move(monitor.Bounds, r, dx, dy); Render(); return true;
     }
 }

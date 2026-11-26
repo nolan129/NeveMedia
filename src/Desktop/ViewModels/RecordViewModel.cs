@@ -10,6 +10,7 @@ public sealed class RecordViewModel : PageViewModel
     private int sourceIndex, presetIndex = 1, resolutionIndex = 1, fpsIndex = 1, qualityIndex = 1, countdownIndex = 1;
     private CaptureSource? selectedSource;
     private IReadOnlyList<CaptureSource> availableSources = [];
+    private bool sourceInventoryReady;
     private static readonly (int Width, int Height)[] Sizes = [(854, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
     private static readonly int[] Bitrates = [500, 1000, 1600, 3000];
     public RecordViewModel(MainViewModel shell, ICaptureSourceProvider sources) : base(shell)
@@ -29,10 +30,15 @@ public sealed class RecordViewModel : PageViewModel
     public int MicrophoneDeviceIndex { get; set; }
     public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
     public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); Changed(nameof(RegionSummary)); CommandManager.InvalidateRequerySuggested(); } } }
-        private readonly Dictionary<string, PixelRect> regions = new();
     public bool IsRegionTab => SourceIndex == 2;
-    public PixelRect? RegionFor(CaptureSource? source) => source is not null && regions.TryGetValue(source.Id, out var remembered) ? RegionGeometry.Restore(source.Bounds, remembered) : null;
-    public void SetRegion(CaptureSource source, PixelRect region) { regions[source.Id] = region; Changed(nameof(RegionSummary)); }
+    public PixelRect? RegionFor(CaptureSource? source) => source is not null ? Shell.Settings.RegionFor(source) : null;
+    public void SetRegion(CaptureSource source, PixelRect region) { Shell.Settings.RememberRegion(source, region); NotifyRegionChanged(); }
+    internal void NotifyRegionChanged() => Changed(nameof(RegionSummary));
+    internal void RestoreRememberedRegions()
+    {
+        if (sourceInventoryReady) Shell.Settings.KeepRegionsFor(sources.GetScreens());
+        NotifyRegionChanged();
+    }
     public string RegionSummary => RegionFor(SelectedSource) is { } r
         ? UiText.Format("RegionSummaryFormat", r.Width, r.Height, r.X, r.Y) : UiText.Get("RegionNotChosen");
     public string SourceDescription => SelectedSource?.Label ?? UiText.Get("SourceMissing");
@@ -58,8 +64,10 @@ public sealed class RecordViewModel : PageViewModel
     }
     private void ApplySources(bool selectFirst)
     {
+        sourceInventoryReady = true;
         string? id = SelectedSource?.Id;
         AvailableSources = SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens();
+        if (SourceIndex != 1) Shell.Settings.KeepRegionsFor(AvailableSources);
         SelectedSource = selectFirst ? AvailableSources.FirstOrDefault() : AvailableSources.FirstOrDefault(s => s.Id == id);
     }
     public bool SourceStillAvailable() => SelectedSource is { } current && (SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens())

@@ -40,6 +40,10 @@
                 <TabItem Header="{DynamicResource Record}">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
+                            <DockPanel Margin="0,5,0,12">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
                                 <ComboBox ItemsSource="{Binding Shell.Record.Presets}" SelectedIndex="{Binding Shell.Record.PresetIndex}" IsEnabled="{Binding Shell.CanConfigure}" />

@@ -35,9 +35,13 @@ public sealed class RecordingController : IRecordingController
             throw new InvalidOperationException("Một phiên quay đang hoạt động.");
         // Validate the entire UI request before reserving capacity or launching a process.
         var validationDirectory = Path.Combine(Path.GetTempPath(), "NeveMedia-validation");
-        RecorderBackend.Map(request, new(validationDirectory, Path.Combine(validationDirectory, "capture.partial"),
-            Path.Combine(validationDirectory, "video.mp4"), Guid.NewGuid().ToString()));
-        if (!File.Exists(WorkerPath)) throw new FileNotFoundException("Thiếu Recorder worker bên cạnh ứng dụng.", WorkerPath);
+        try
+        {
+            RecorderBackend.Map(request, new(validationDirectory, Path.Combine(validationDirectory, "capture.partial"),
+                Path.Combine(validationDirectory, "video.mp4"), Guid.NewGuid().ToString()));
+            if (!File.Exists(WorkerPath)) throw new FileNotFoundException("Thiếu Recorder worker bên cạnh ứng dụng.", WorkerPath);
+        }
+        catch { await CancelPrepare(); throw; }
         starting = true;
         try
         {
@@ -51,40 +55,54 @@ public sealed class RecordingController : IRecordingController
             long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
             await Task.Run(() => service.StartAsync(new(request.SessionId, request.Source.Id, "custom", bytesPerSecond), cancellationToken));
         }
+        catch
+        {   // cancelled/failed start must not leave an idle worker or a half-built service behind (recovery files are kept by DisposeAsync)
+            await CancelPrepare();
+            if (service is { } failed) { Detach(failed); service = null; try { await failed.DisposeAsync(); } catch { } }
+            throw;
+        }
         finally { starting = false; }
     }
     // Warm-up while the countdown runs: open storage and launch+handshake the worker WITHOUT recording.
-    private sealed record Prepared(RecordingRequest Request, RecorderProcessHost Host, Task Connect);
+    // Prepare has no await before it publishes `prepared`, so overlapping calls on the UI thread cannot interleave.
+    private sealed record Prepared(RecordingRequest Request, RecorderProcessHost Host, Task Connect, CancellationTokenSource Cts);
     private Prepared? prepared;
-    public async Task Prepare(RecordingRequest request, CancellationToken cancellationToken = default)
+    public Task Prepare(RecordingRequest request, CancellationToken cancellationToken = default)
     {
         dispatcher.VerifyAccess(); ObjectDisposedException.ThrowIf(disposed, this);
-        await CancelPrepare();
-        if (!File.Exists(WorkerPath)) return;                     // Start reports the real error
-        _ = RecordingStorage.Current;                              // lazy: SQLite open + roots registry
+        var old = prepared; prepared = null;
+        if (old is not null) _ = DisposePreparedAsync(old);          // replaced: release the previous worker in the background
+        if (!File.Exists(WorkerPath)) return Task.CompletedTask;     // Start reports the real error
+        _ = RecordingStorage.Current;                                 // lazy: SQLite open + roots registry
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var host = new RecorderProcessHost(new(WorkerPath));
-        var connect = Task.Run(() => host.ConnectAsync(request.SessionId));
-        prepared = new(request, host, connect);
+        var connect = Task.Run(() => host.ConnectAsync(request.SessionId, cts.Token));
+        prepared = new(request, host, connect, cts);
+        return Task.CompletedTask;
     }
-    public async Task CancelPrepare()
+    public Task CancelPrepare()
     {
         var old = prepared; prepared = null;
-        if (old is null) return;
-        try { await old.Connect; } catch { /* worker failed to start; nothing to keep */ }
-        await Task.Run(async () => await old.Host.DisposeAsync());
+        return old is null ? Task.CompletedTask : DisposePreparedAsync(old);
+    }
+    private static async Task DisposePreparedAsync(Prepared warm)
+    {
+        try { warm.Cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { await warm.Connect; } catch { /* handshake cancelled or worker failed to start */ }
+        await Task.Run(async () => await warm.Host.DisposeAsync());
+        warm.Cts.Dispose();
     }
     private async Task<RecorderProcessHost> TakePreparedHostAsync(RecordingRequest request)
     {
         var warm = prepared; prepared = null;
         if (warm is not null && warm.Request == request)
         {
-            try { await warm.Connect; return warm.Host; }
-            catch { await Task.Run(async () => await warm.Host.DisposeAsync()); }   // fall back to a cold launch
+            try { await warm.Connect; warm.Cts.Dispose(); return warm.Host; }
+            catch { await DisposePreparedAsync(warm); }              // fall back to a cold launch
         }
-        else if (warm is not null) await Task.Run(async () => await warm.Host.DisposeAsync());
+        else if (warm is not null) await DisposePreparedAsync(warm);
         return new RecorderProcessHost(new(WorkerPath));
-    }
-    public Task Pause() => service is { } active ? Task.Run(active.PauseAsync) : Task.CompletedTask;
+    }    public Task Pause() => service is { } active ? Task.Run(active.PauseAsync) : Task.CompletedTask;
     public Task Resume() => service is { } active ? Task.Run(active.ResumeAsync) : Task.CompletedTask;
     public Task<RecordingArtifact?> Stop()
     {

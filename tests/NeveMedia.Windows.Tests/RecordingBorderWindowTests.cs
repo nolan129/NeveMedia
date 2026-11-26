@@ -5,6 +5,27 @@ namespace NeveMedia.Tests;
 
 public class RecordingBorderWindowTests
 {
+    [Theory]
+    [InlineData(120u)] [InlineData(144u)]
+    public void Border_layout_and_pause_can_be_verified_without_showing_a_window(uint dpi) => OnSta(() =>
+    {
+        var rect = new PixelRect(-1600, -200, 640, 360);
+        var window = new RecordingBorderWindow(rect, "Đang quay · negative monitor", dpi: dpi);
+        try
+        {
+            Assert.Equal(rect.Width / RegionGeometry.ScaleOf(dpi), window.Width);
+            Assert.Equal(rect.Height / RegionGeometry.ScaleOf(dpi), window.Height);
+            Assert.Equal(rect, window.Rectangle);
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), window.FrameColor);
+            window.SetPaused(true);
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23), window.FrameColor);
+            window.SetPaused(false);
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), window.FrameColor);
+        }
+        finally { window.Close(); }
+        return 0;
+    });
+
     private static T OnSta<T>(Func<T> work)
     {
         T result = default!; Exception? error = null;

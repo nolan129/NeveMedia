@@ -1,5 +1,7 @@
 using NeveMedia.Application.Sharing;
 using NeveMedia.Desktop.Services;
+using NeveMedia.Application;
+using NeveMedia.Desktop.Services.Recording;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -12,10 +14,15 @@ public sealed class SettingsViewModel : PageViewModel
     private bool startupEnabled;
     private string saveDirectory = "";
     private Task pending = Task.CompletedTask;
+    private Task overlayPending = Task.CompletedTask;
+    private OverlayPreferences overlay = new();
+    private OverlayPreferences durableOverlay = new();
+    private readonly IArtifactStore? overlayStore;
     public SettingsViewModel(MainViewModel shell, MainRecordingPreferences? preferences = null,
-        Func<string?>? chooseFolder = null, Func<Task>? cleanupNow = null) : base(shell)
+        Func<string?>? chooseFolder = null, Func<Task>? cleanupNow = null, IArtifactStore? overlayStore = null) : base(shell)
     {
         this.preferences = preferences;
+        this.overlayStore = overlayStore;
         ChooseFolderCommand = new(async () =>
         {
             if (preferences is null || chooseFolder is null) return;
@@ -34,6 +41,58 @@ public sealed class SettingsViewModel : PageViewModel
     public AfterRecordingAction Action => (AfterRecordingAction)actionIndex;
     public bool CanEdit => preferences is not null && !Shell.IsBusy;
     public bool IsWorking => operations > 0;
+    // Border visibility remains editable during recording, independently of capture options.
+    public bool CanEditBorder => preferences is not null || Shell.IsSimulated;
+    public bool ShowRecordingBorder
+    {
+        get => overlay.ShowBorder;
+        set
+        {
+            if (value == overlay.ShowBorder || !CanEditBorder) return;
+            overlay = overlay with { ShowBorder = value }; Changed(); SaveOverlay();
+        }
+    }
+    internal PixelRect? RegionFor(CaptureSource source) => overlay.Restore(source);
+    internal void RememberRegion(CaptureSource source, PixelRect region)
+    {
+        var saved = new RememberedRegion(source.Id, source.NativeTarget, RegionGeometry.Fit(source.Bounds, region), source.Bounds);
+        overlay = overlay with { Regions = (overlay.Regions ?? []).Where(r => r is not null && !OverlayPreferences.Matches(r, source)).Append(saved).ToArray() };
+        SaveOverlay();
+    }
+    internal void KeepRegionsFor(IReadOnlyList<CaptureSource> monitors)
+    {
+        var kept = (overlay.Regions ?? []).Where(r => r is not null && monitors.Any(m => OverlayPreferences.Matches(r, m))).ToArray();
+        if (kept.Length == (overlay.Regions?.Length ?? 0)) return;
+        overlay = overlay with { Regions = kept }; SaveOverlay();
+    }
+    private async Task<IArtifactStore?> GetOverlayStore() => overlayStore ??
+        (preferences is null ? null : (await RecordingStorage.Current).Store);
+    private void SaveOverlay()
+    {
+        var snapshot = overlay;
+        var previous = overlayPending;
+        overlayPending = Task.Run(Persist);
+        async Task Persist()
+        {
+            await previous;
+            try
+            {
+                if (await GetOverlayStore() is { } store) await snapshot.Save(store);
+                durableOverlay = snapshot;
+            }
+            catch (Exception error)
+            {
+                // Never wait for the UI dispatcher: shutdown flushes these writes before disposing storage.
+                var restored = durableOverlay;
+                _ = System.Windows.Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    Shell.ReportError(error);
+                    if (!ReferenceEquals(overlay, snapshot)) return;
+                    overlay = restored; Changed(nameof(ShowRecordingBorder)); Shell.Record.NotifyRegionChanged();
+                }));
+            }
+        }
+    }
     public int ActionIndex
     {
         get => actionIndex;
@@ -85,6 +144,12 @@ public sealed class SettingsViewModel : PageViewModel
     }
     public async Task InitializeAsync()
     {
+        if (await GetOverlayStore() is { } store)
+        {
+            overlay = durableOverlay = await Task.Run(() => OverlayPreferences.Load(store));
+            Changed(nameof(ShowRecordingBorder));
+            Shell.Record.RestoreRememberedRegions();
+        }
         if (preferences is null) return;
         await Task.Run(preferences.InitializeStorage);
         Apply(await Task.Run(preferences.Load));
@@ -127,5 +192,6 @@ public sealed class SettingsViewModel : PageViewModel
     {
         Changed(nameof(IsWorking)); Changed(nameof(CanEdit)); Shell.SharingActivityChanged();
     }
-    public Task FlushAsync() => pending;
+    public Task FlushAsync() => Task.WhenAll(pending, overlayPending);
+    internal void FlushOverlayWrites() => overlayPending.GetAwaiter().GetResult();
 }

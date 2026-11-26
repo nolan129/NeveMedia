@@ -76,4 +76,44 @@ public class RegionGeometryTests
 
     [Theory] [InlineData(96u, 1.0)] [InlineData(144u, 1.5)] [InlineData(192u, 2.0)] [InlineData(0u, 1.0)]
     public void ScaleOf_converts_dpi(uint dpi, double expected) => Assert.Equal(expected, RegionGeometry.ScaleOf(dpi));
-}
+
+    [Theory] [InlineData(120u, 1.25)] [InlineData(144u, 1.5)]
+    public void Restore_remains_physical_pixels_independently_of_dpi(uint dpi, double scale)
+    {
+        var bounds = new PixelRect(-1600, -900, 1600, 900);
+        var remembered = new PixelRect(-1700, -1000, 2001, 999);
+        Assert.Equal(new PixelRect(-1600, -900, 1600, 900), RegionGeometry.Restore(bounds, remembered));
+        Assert.Equal(scale, RegionGeometry.ScaleOf(dpi));
+    }
+
+    [Fact] public void Restore_discards_unusable_monitor_bounds()
+    {
+        Assert.Null(RegionGeometry.Restore(new(-100, 0, 0, 900), new PixelRect(-80, 20, 200, 200)));
+        Assert.Null(RegionGeometry.Restore(new(-100, 0, 900, 1), new PixelRect(-80, 20, 200, 200)));
+    }
+
+    [Theory]
+    [InlineData(RegionHandle.W, 1)] [InlineData(RegionHandle.W, 3)] [InlineData(RegionHandle.NW, 1)] [InlineData(RegionHandle.SW, 5)]
+    public void Resize_with_odd_delta_keeps_the_opposite_edge_fixed_on_left_handles(RegionHandle h, int dx)
+    {
+        var start = new PixelRect(100, 100, 400, 300);
+        var r = RegionGeometry.Resize(Screen, start, h, dx, 0);
+        Assert.Equal(start.Right, r.Right);                       // anchor (right) edge never moves
+        Assert.Equal(0, r.Width % 2);
+    }
+
+    [Theory]
+    [InlineData(RegionHandle.E, 1)] [InlineData(RegionHandle.SE, 3)] [InlineData(RegionHandle.NE, 5)]
+    public void Resize_with_odd_delta_keeps_the_left_edge_fixed_on_right_handles(RegionHandle h, int dx)
+    {
+        var start = new PixelRect(100, 100, 400, 300);
+        var r = RegionGeometry.Resize(Screen, start, h, dx, 0);
+        Assert.Equal(start.X, r.X); Assert.Equal(0, r.Width % 2);
+    }
+
+    [Fact] public void Resize_with_odd_vertical_delta_keeps_the_bottom_edge_fixed_on_top_handles()
+    {
+        var start = new PixelRect(100, 100, 400, 300);
+        var r = RegionGeometry.Resize(Screen, start, RegionHandle.N, 0, 3);
+        Assert.Equal(start.Bottom, r.Bottom); Assert.Equal(0, r.Height % 2);
+    }}

@@ -12,3 +12,10 @@
 - Đã xong: viền khi quay (click-through, loại khỏi capture bằng WDA_EXCLUDEFROMCAPTURE; chưa có tùy chọn bật/tắt trong Cài đặt), chọn vùng kiểu chọn-trước/chỉnh-sau (8 tay nắm, di chuyển, phím mũi tên, nhập W/H/X/Y).
 - Chưa làm: tùy chọn 'Hiện viền khi quay' trong Cài đặt; lưu vùng gần nhất qua lần mở lại app (mới nhớ trong phiên); test render overlay chỉnh vùng.
 - Codex reset 23:17 +07:00 (đã đặt hẹn giờ): giao Codex rà soát/test, đợt C (nghiệm thu ACC/MED), màn 09 File gần đây.
+
+## Đợt D (2026-11-26 23:19-00:xx, Codex sau reset)
+- D1 xong: màn 09 File gần đây dữ liệu thật (tab/đếm/phân trang/tìm kiếm, Hết hạn, Missing, xóa khỏi danh sách, Thùng rác, ImportedReference). 39 test logic.
+- D2 xong: công tắc 'Hiện viền khi quay', nhớ vùng quay qua lần mở lại app, test/render overlay, sửa lỗi overlay (hủy trước Show, Close lặp, DPI, kéo nhanh, ô số), viền dự phòng nằm ngoài vùng quay.
+- D3 (rà soát chỉ-đọc) 6 phát hiện: Claude đã sửa 1-4 (RecordingController: Prepare chồng nhau/Start lỗi/hủy handshake; 'Xong' ở chọn vùng) và 6 (resize làm chẵn); 5 do D2 sửa. Chưa có test tự động cho vòng đời Prepare/Start (cần worker/Dispatcher giả) — việc cho đợt sau.
+- Tồn: người kiểm tay: quay video không chứa viền, kéo nhanh/phím thật, đổi màn hình khác DPI, Thùng rác/Explorer của màn 09.
+- Tiếp: đợt C nghiệm thu ACC/MED + compatibility matrix + đóng gói portable; M2 (nén/cắt, H.265, process audio).

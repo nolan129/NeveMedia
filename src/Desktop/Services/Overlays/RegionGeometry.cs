@@ -32,6 +32,11 @@ public static class RegionGeometry
         if (handle is RegionHandle.E or RegionHandle.NE or RegionHandle.SE) right = Math.Clamp(right + dx, left + min, bounds.Right);
         if (handle is RegionHandle.N or RegionHandle.NW or RegionHandle.NE) top = Math.Clamp(top + dy, bounds.Y, bottom - min);
         if (handle is RegionHandle.S or RegionHandle.SW or RegionHandle.SE) bottom = Math.Clamp(bottom + dy, top + min, bounds.Bottom);
+        // Make dimensions even by moving only the edge being dragged; the opposite (anchor) edge must not shift.
+        bool horizontal = handle is RegionHandle.W or RegionHandle.NW or RegionHandle.SW or RegionHandle.E or RegionHandle.NE or RegionHandle.SE;
+        bool vertical = handle is RegionHandle.N or RegionHandle.NW or RegionHandle.NE or RegionHandle.S or RegionHandle.SW or RegionHandle.SE;
+        if (horizontal && ((right - left) & 1) != 0) { if (handle is RegionHandle.W or RegionHandle.NW or RegionHandle.SW) left++; else right--; }
+        if (vertical && ((bottom - top) & 1) != 0) { if (handle is RegionHandle.N or RegionHandle.NW or RegionHandle.NE) top++; else bottom--; }
         return MakeEven(new(left, top, right - left, bottom - top));
     }
 
