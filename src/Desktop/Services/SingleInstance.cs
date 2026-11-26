@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Buffers.Binary;
 using System.IO;
 using System.IO.Pipes;
 using System.Security.Cryptography;
@@ -15,6 +16,9 @@ internal sealed class SingleInstance : IDisposable
     private Task? listener;
     public bool IsPrimary { get; }
     internal string PipeName => pipeName;
+    internal const int MaxPathCharacters = 32767;
+    internal const int MaxPathBytes = 128 * 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     public SingleInstance(string? testScope = null)
     {
         using var identity = WindowsIdentity.GetCurrent();
@@ -25,7 +29,11 @@ internal sealed class SingleInstance : IDisposable
         try { IsPrimary = mutex.WaitOne(0); }
         catch (AbandonedMutexException) { IsPrimary = true; }
     }
-    public void Listen(Action activate) => listener = Task.Run(async () =>
+    public void Listen(Action activate) => Listen(_ => activate());
+    public void Listen(Action<string?> activate)
+    {
+        if (!IsPrimary || listener is not null) throw new InvalidOperationException("Only the primary may start one activation listener.");
+        listener = Task.Run(async () =>
     {
         while (!lifetime.IsCancellationRequested)
         {
@@ -36,22 +44,24 @@ internal sealed class SingleInstance : IDisposable
                 await server.WaitForConnectionAsync(lifetime.Token);
                 using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 readTimeout.CancelAfter(TimeSpan.FromSeconds(2));
-                byte[] command = new byte[8];
-                await server.ReadExactlyAsync(command, readTimeout.Token);
-                if (command.AsSpan().SequenceEqual("activate"u8))
-                {
-                    activate();
-                    await server.WriteAsync(new byte[] { 1 }, readTimeout.Token);
-                    await server.FlushAsync(readTimeout.Token);
-                }
+                var path = await ReadRequestAsync(server, readTimeout.Token);
+                activate(path);
+                await server.WriteAsync(new byte[] { 1 }, readTimeout.Token);
+                await server.FlushAsync(readTimeout.Token);
             }
             catch (OperationCanceledException) { if (lifetime.IsCancellationRequested) return; }
             catch (IOException) { if (lifetime.IsCancellationRequested) return; }
+            catch (InvalidDataException) { if (lifetime.IsCancellationRequested) return; }
+            catch (ArgumentException) { if (lifetime.IsCancellationRequested) return; }
+            catch (UnauthorizedAccessException) { if (lifetime.IsCancellationRequested) return; }
         }
     }, lifetime.Token);
+    }
 
-    public async Task<bool> ActivateExisting()
+    public Task<bool> ActivateExisting() => ActivateExisting(null);
+    public async Task<bool> ActivateExisting(string? filePath)
     {
+        var request = EncodeRequest(filePath);
         // Also covers simultaneous startup before the primary has bound its pipe.
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
         while (!timeout.IsCancellationRequested)
@@ -63,7 +73,7 @@ internal sealed class SingleInstance : IDisposable
                 // Transfer the launched secondary's foreground permission to the actual pipe owner.
                 if (NativeMethods.GetNamedPipeServerProcessId(client.SafePipeHandle, out uint processId))
                     NativeMethods.AllowSetForegroundWindow(processId);
-                await client.WriteAsync("activate"u8.ToArray(), timeout.Token);
+                await client.WriteAsync(request, timeout.Token);
                 await client.FlushAsync(timeout.Token);
                 byte[] acknowledgment = new byte[1];
                 await client.ReadExactlyAsync(acknowledgment, timeout.Token);
@@ -77,6 +87,40 @@ internal sealed class SingleInstance : IDisposable
             }
         }
         return false;
+    }
+
+    internal static string ValidateFilePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Length > MaxPathCharacters || path.Contains('\0') ||
+            !Path.IsPathFullyQualified(path)) throw new ArgumentException("Cần đường dẫn file tuyệt đối, trong giới hạn Windows.", nameof(path));
+        var full = Path.GetFullPath(path);
+        if (full.Length > MaxPathCharacters || !File.Exists(full)) throw new FileNotFoundException("File cần mở không còn tồn tại.", full);
+        return full;
+    }
+    internal static byte[] EncodeRequest(string? filePath)
+    {
+        if (filePath is null) return "activate"u8.ToArray();
+        var bytes = StrictUtf8.GetBytes(ValidateFilePath(filePath));
+        if (bytes.Length > MaxPathBytes) throw new ArgumentException("Activation payload is too long.", nameof(filePath));
+        var request = new byte[12 + bytes.Length];
+        "openfile"u8.CopyTo(request);
+        BinaryPrimitives.WriteInt32LittleEndian(request.AsSpan(8), bytes.Length);
+        bytes.CopyTo(request, 12);
+        return request;
+    }
+    internal static async Task<string?> ReadRequestAsync(Stream stream, CancellationToken cancellationToken = default)
+    {
+        var header = new byte[8];
+        await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
+        if (header.AsSpan().SequenceEqual("activate"u8)) return null;
+        if (!header.AsSpan().SequenceEqual("openfile"u8)) throw new InvalidDataException("Unknown activation command.");
+        var size = new byte[4];
+        await stream.ReadExactlyAsync(size, cancellationToken).ConfigureAwait(false);
+        var length = BinaryPrimitives.ReadInt32LittleEndian(size);
+        if (length is <= 0 or > MaxPathBytes) throw new InvalidDataException("Activation path outside payload bounds.");
+        var payload = new byte[length];
+        await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
+        return ValidateFilePath(StrictUtf8.GetString(payload));
     }
     public void Dispose()
     {

@@ -1,0 +1,237 @@
+using System.Buffers.Binary;
+using System.Text;
+using NeveMedia.Application.Sharing;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Domain;
+
+namespace NeveMedia.Windows.Tests;
+
+public sealed class DesktopIntegrationTests
+{
+    private static RecordingArtifact Artifact() => new(EntityId.New(), @"C:\Videos\ready.mp4", 1_000_000, 200, 1280, 720, false);
+    [Fact]
+    public async Task CopyAndSavePublishesSavedIdentityInOrder()
+    {
+        var original = Artifact(); var saved = Artifact();
+        var sharing = new ScriptedSharing { SaveReceipt = new(true, false, saved.Path, saved) };
+        var receipt = await new ResultActions(sharing, new Interaction()).CopyAndSave(original);
+        Assert.True(receipt.Completed); Assert.Same(saved, sharing.Copied);
+        Assert.Equal(["save", "copy"], sharing.Calls);
+    }
+    [Fact]
+    public async Task CancelSaveLeavesClipboardUntouched()
+    {
+        var sharing = new ScriptedSharing { SaveReceipt = new(false, false) };
+        Assert.False((await new ResultActions(sharing, new Interaction()).CopyAndSave(Artifact())).Completed);
+        Assert.Equal(["save"], sharing.Calls); Assert.Null(sharing.Copied);
+    }
+    [Fact]
+    public async Task SuccessfulSaveWithoutSavedIdentityCannotCopyOriginalByMistake()
+    {
+        var sharing = new ScriptedSharing { SaveReceipt = new(true, false, @"C:\saved.mp4") };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ResultActions(sharing, new Interaction()).CopyAndSave(Artifact()));
+        Assert.Equal(["save"], sharing.Calls);
+    }
+    [Fact]
+    public async Task ClipboardFailureAfterSavePropagatesWithoutAnotherSave()
+    {
+        var saved = Artifact(); var sharing = new ScriptedSharing { SaveReceipt = new(true, false, saved.Path, saved), FailCopy = true };
+        await Assert.ThrowsAsync<IOException>(() => new ResultActions(sharing, new Interaction()).CopyAndSave(Artifact()));
+        Assert.Equal(["save", "copy"], sharing.Calls); Assert.Same(saved, sharing.Copied);
+    }
+    [Theory]
+    [InlineData(24)] [InlineData(168)]
+    public async Task ExtensionUsesNewContract(int hours)
+    {
+        var sharing = new ScriptedSharing();
+        await new ResultActions(sharing, new Interaction()).Extend(Artifact(), TimeSpan.FromHours(hours));
+        Assert.Equal(TimeSpan.FromHours(hours), sharing.Extension);
+    }
+    [Fact]
+    public void InvalidExtensionNeverReachesController()
+    {
+        var sharing = new ScriptedSharing();
+        Assert.Throws<ArgumentOutOfRangeException>(() => { _ = new ResultActions(sharing, new Interaction()).Extend(Artifact(), TimeSpan.FromHours(1)); });
+        Assert.Null(sharing.Extension);
+    }
+    [Fact]
+    public async Task RejectedDeleteNeitherClosesPreviewNorDeletes()
+    {
+        var sharing = new ScriptedSharing(); var ui = new Interaction(); var closed = false;
+        Assert.False(await new ResultActions(sharing, ui).Delete(Artifact(), () => closed = true));
+        Assert.False(closed); Assert.Empty(sharing.Calls); Assert.Equal("ConfirmDeleteTemporary", ui.LastConfirmation);
+    }
+    [Fact]
+    public async Task ConfirmedDeleteClosesDecoderAndLeaseBeforeCleanup()
+    {
+        var sharing = new ScriptedSharing(); var ui = new Interaction { Answer = true };
+        Assert.True(await new ResultActions(sharing, ui).Delete(Artifact(), () => sharing.Calls.Add("close-preview")));
+        Assert.Equal(["close-preview", "delete"], sharing.Calls);
+    }
+    [Fact]
+    public async Task DeferredDeletionIsNotReportedAsDeleted()
+    {
+        var sharing = new ScriptedSharing { FailDelete = true };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new ResultActions(sharing, new Interaction { Answer = true }).Delete(Artifact(), () => { }));
+        Assert.Equal(["delete"], sharing.Calls);
+    }
+    [Fact]
+    public async Task LeavingPreviewWhileLeaseIsBeingAcquiredDisposesLateLease()
+    {
+        var pending = new TaskCompletionSource<IDisposable>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var lifetime = new ResultPreviewLease(_ => pending.Task);
+        var opening = lifetime.Open(Artifact()); lifetime.Dispose();
+        var lease = new CountingLease(); pending.SetResult(lease);
+        Assert.False(await opening); Assert.False(lifetime.IsHeld); Assert.Equal(1, lease.Releases);
+    }
+    [Fact]
+    public async Task NewPreviewSupersedesOldAcquireAndReleasesExactlyOnce()
+    {
+        var old = new TaskCompletionSource<IDisposable>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var latest = new CountingLease(); var stale = new CountingLease(); var count = 0;
+        using var lifetime = new ResultPreviewLease(_ => ++count == 1 ? old.Task : Task.FromResult<IDisposable>(latest));
+        var first = lifetime.Open(Artifact()); Assert.True(await lifetime.Open(Artifact()));
+        old.SetResult(stale); Assert.False(await first); Assert.Equal(1, stale.Releases);
+        lifetime.Dispose(); lifetime.Dispose(); Assert.Equal(1, latest.Releases);
+    }
+    [Fact]
+    public async Task ManualAndAutomaticReadyDeliveryRunAfterActionOnce()
+    {
+        var gate = new RecordingCompletionGate(); var artifact = Artifact(); var calls = 0;
+        var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task Complete(RecordingArtifact _) { Interlocked.Increment(ref calls); return finish.Task; }
+        var manual = gate.Run(artifact, Complete); var automatic = gate.Run(artifact, Complete);
+        Assert.Same(manual, automatic); finish.SetResult(); await Task.WhenAll(manual, automatic);
+        Assert.Equal(1, calls);
+    }
+    [Fact]
+    public async Task SeparateReadyArtifactsHaveSeparateCompletionActions()
+    {
+        var gate = new RecordingCompletionGate(); var calls = 0;
+        Task Complete(RecordingArtifact _) { Interlocked.Increment(ref calls); return Task.CompletedTask; }
+        await Task.WhenAll(gate.Run(Artifact(), Complete), gate.Run(Artifact(), Complete)); Assert.Equal(2, calls);
+    }
+    [Fact]
+    public async Task RecordingDefaultsNeverOptIntoClipboardAutomatically()
+    {
+        using var f = new SharingFixture(); var prefs = new MainRecordingPreferences(f.Store, f.Sharing);
+        Assert.Equal(AfterRecordingAction.ShowResult, (await prefs.Load()).Action);
+        await f.Store.ExecuteAsync(s => { s.SetSetting(MainRecordingPreferences.ActionSetting, "999"); return Task.FromResult(true); });
+        Assert.Equal(AfterRecordingAction.ShowResult, (await prefs.Load()).Action);
+    }
+    [Fact]
+    public async Task RecordingActionAndDirectorySurvivePreferenceReload()
+    {
+        using var f = new SharingFixture(); var prefs = new MainRecordingPreferences(f.Store, f.Sharing);
+        await prefs.SetDirectory(f.Root); await prefs.SetAction(AfterRecordingAction.AutoCopyAndSave);
+        var loaded = await new MainRecordingPreferences(f.Store, f.Sharing).Load();
+        Assert.Equal(AfterRecordingAction.AutoCopyAndSave, loaded.Action); Assert.Equal(f.Root, loaded.SaveDirectory);
+    }
+    [Fact]
+    public async Task AutoSaveCannotBeEnabledWithoutDirectory()
+    {
+        using var f = new SharingFixture(); var prefs = new MainRecordingPreferences(f.Store, f.Sharing);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => prefs.SetAction(AfterRecordingAction.AutoSave));
+        Assert.Equal(AfterRecordingAction.ShowResult, (await prefs.Load()).Action);
+    }
+    [Fact]
+    public async Task LegacyActivateFrameStillWorks()
+    { Assert.Null(await SingleInstance.ReadRequestAsync(new MemoryStream(SingleInstance.EncodeRequest(null)))); }
+    [Fact]
+    public async Task UnicodeAbsoluteFileActivationRoundTrips()
+    {
+        using var f = new SharingFixture(); await File.WriteAllTextAsync(f.SavePath, "video");
+        var frame = SingleInstance.EncodeRequest(f.SavePath);
+        Assert.Equal(f.SavePath, await SingleInstance.ReadRequestAsync(new MemoryStream(frame)));
+    }
+    [Theory]
+    [InlineData(-1)] [InlineData(0)] [InlineData(131073)]
+    public async Task ActivationRejectsUnboundedPayloadBeforeReadingIt(int size)
+    {
+        var frame = new byte[12]; "openfile"u8.CopyTo(frame); BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(8), size);
+        await Assert.ThrowsAsync<InvalidDataException>(() => SingleInstance.ReadRequestAsync(new MemoryStream(frame)));
+    }
+    [Fact]
+    public async Task ActivationRejectsUnknownCommand()
+    { await Assert.ThrowsAsync<InvalidDataException>(() => SingleInstance.ReadRequestAsync(new MemoryStream("notvalid"u8.ToArray()))); }
+    [Fact]
+    public async Task ActivationRevalidatesFileExistenceOnReceiver()
+    {
+        using var f = new SharingFixture(); await File.WriteAllTextAsync(f.SavePath, "video");
+        var frame = SingleInstance.EncodeRequest(f.SavePath); File.Delete(f.SavePath);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => SingleInstance.ReadRequestAsync(new MemoryStream(frame)));
+    }
+    [Fact]
+    public void ActivationRejectsRelativeOrExcessivelyLongPath()
+    {
+        Assert.Throws<ArgumentException>(() => SingleInstance.EncodeRequest("video.mp4"));
+        Assert.Throws<ArgumentException>(() => SingleInstance.EncodeRequest("C:\\" + new string('a', 32768)));
+    }
+    [Fact]
+    public async Task ActivationRejectsInvalidUtf8()
+    {
+        var frame = new byte[13]; "openfile"u8.CopyTo(frame);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(8), 1); frame[12] = 0xff;
+        await Assert.ThrowsAsync<DecoderFallbackException>(() => SingleInstance.ReadRequestAsync(new MemoryStream(frame)));
+    }
+    [Fact]
+    public async Task SecondInstanceForwardsPathAfterMalformedClient()
+    {
+        using var f = new SharingFixture(); await File.WriteAllTextAsync(f.SavePath, "video");
+        var scope = Guid.NewGuid().ToString();
+        var ready = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var activated = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stop = new ManualResetEventSlim();
+        var primaryTask = Task.Run(() =>
+        {
+            using var primary = new SingleInstance(scope);
+            Assert.True(primary.IsPrimary); primary.Listen(path => activated.TrySetResult(path));
+            ready.SetResult(primary.PipeName); stop.Wait();
+        });
+        try
+        {
+            var pipe = await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            using var secondary = await Task.Run(() => new SingleInstance(scope));
+            Assert.False(secondary.IsPrimary);
+            using (var malformed = new System.IO.Pipes.NamedPipeClientStream(".", pipe,
+                System.IO.Pipes.PipeDirection.Out, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly))
+            {
+                await malformed.ConnectAsync(2000); await malformed.WriteAsync("notvalid"u8.ToArray());
+            }
+            Assert.True(await secondary.ActivateExisting(f.SavePath));
+            Assert.Equal(f.SavePath, await activated.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        }
+        finally { stop.Set(); await primaryTask.WaitAsync(TimeSpan.FromSeconds(10)); }
+    }
+    private sealed class CountingLease : IDisposable { public int Releases; public void Dispose() => Releases++; }
+    private sealed class Interaction : IUserInteraction
+    {
+        public bool Answer; public string? LastConfirmation;
+        public bool Confirm(string messageKey) { LastConfirmation = messageKey; return Answer; }
+        public string? ChooseSavePath() => null;
+        public void ShowMain() { }
+    }
+    private sealed class ScriptedSharing : ISharingController
+    {
+        public List<string> Calls { get; } = [];
+        public ShareReceipt SaveReceipt { get; init; } = new(false, false);
+        public RecordingArtifact? Copied; public TimeSpan? Extension; public bool FailCopy, FailDelete;
+        public RetentionInfo GetRetention(RecordingArtifact artifact) => new(DateTimeOffset.UtcNow.AddDays(1), true);
+        public Task<ShareReceipt> CopyForSend(RecordingArtifact artifact)
+        {
+            Calls.Add("copy"); Copied = artifact;
+            if (FailCopy) throw new IOException("Clipboard busy; saved artifact remains.");
+            return Task.FromResult(new ShareReceipt(true, false));
+        }
+        public Task<ShareReceipt> SaveAs(RecordingArtifact artifact) { Calls.Add("save"); return Task.FromResult(SaveReceipt); }
+        public ShareDragPayload DragPayload(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task DeleteTemporary(RecordingArtifact artifact)
+        { Calls.Add("delete"); if (FailDelete) throw new InvalidOperationException("ForeignReference"); return Task.CompletedTask; }
+        public Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact) => ExtendRetention(artifact, TimeSpan.FromHours(24));
+        public Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact, TimeSpan extension)
+        { Extension = extension; return Task.FromResult(new RetentionInfo(DateTimeOffset.UtcNow + extension, true)); }
+        public Task<ShareReceipt> CopyPath(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task<ShareReceipt> OpenLocation(RecordingArtifact artifact) => throw new NotSupportedException();
+    }
+}

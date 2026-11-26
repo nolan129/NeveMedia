@@ -23,6 +23,7 @@ public sealed record RecordingSnapshot(RecordingState State, long DurationMicros
 // All methods run on the UI dispatcher; adapters marshal worker notifications onto it.
 public interface IRecordingController : IDisposable
 {
+    bool AudioMeterAvailable => false;
     RecordingSnapshot Snapshot { get; }
     event EventHandler<RecordingSnapshot>? Changed;
     Task Start(RecordingRequest request, CancellationToken cancellationToken = default);

@@ -34,14 +34,20 @@ public static class DragBehavior
         try
         {
             payload = provider.PrepareDrag();
-            if (payload is null || payload.IsSimulated || payload.Paths.Count == 0) return;
+            if (payload is null || payload.IsSimulated) return;
+            if (payload.Paths.Count != 1) throw new InvalidOperationException("Chỉ kéo một video đã hoàn tất.");
             if (payload.Paths.Any(p => !Path.IsPathFullyQualified(p) || !File.Exists(p))) throw new IOException(UiText.Get("SourceMissing"));
             StringCollection files = []; files.AddRange(payload.Paths.ToArray());
             DataObject data = new(); data.SetFileDropList(files);
+            data.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(1u)), false);
             // Completion only means the OLE operation ended; never infer sent/uploaded or delete.
             DragDrop.DoDragDrop(target, data, DragDropEffects.Copy);
         }
         catch (Exception error) { provider.ReportDragFailure(error); }
-        finally { payload?.Lifetime?.Dispose(); }
+        finally
+        {
+            try { payload?.Lifetime?.Dispose(); }
+            catch (Exception error) { provider.ReportDragFailure(error); }
+        }
     }
 }

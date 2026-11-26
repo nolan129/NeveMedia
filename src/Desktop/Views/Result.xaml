@@ -20,6 +20,7 @@
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Orientation="Horizontal"><ui:SymbolIcon Symbol="Share24" Margin="0,0,8,0" /><TextBlock Text="{DynamicResource DragToShare}" /></StackPanel>
                 </Border>
             </UniformGrid>
+            <ui:Button Content="{DynamicResource CopyAndSave}" Command="{Binding CopyAndSaveCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
             <UniformGrid Columns="3" Margin="-4,0,-4,0">
                 <ui:Button Content="{DynamicResource CompressMore}" IsEnabled="False" ToolTip="{DynamicResource M2}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ResultAction}" />
                 <ui:Button Content="{DynamicResource Trim}" IsEnabled="False" ToolTip="{DynamicResource M2}" ToolTipService.ShowOnDisabled="True" Style="{StaticResource ResultAction}" />
@@ -28,7 +29,9 @@
             <Border Style="{StaticResource Card}" Padding="12" Margin="0,16,0,0"><DockPanel>
                 <ui:DropDownButton DockPanel.Dock="Right" Content="⋯" AutomationProperties.Name="{DynamicResource MoreActions}" VerticalAlignment="Top" Margin="8,0,0,0">
                     <ui:DropDownButton.Flyout><ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                        <MenuItem Header="{DynamicResource CopyPath}" Command="{Binding CopyPathCommand}" /><MenuItem Header="{DynamicResource OpenLocation}" Command="{Binding OpenLocationCommand}" /><Separator /><MenuItem Header="{DynamicResource KeepLonger}" Command="{Binding ExtendCommand}" /><MenuItem Header="{DynamicResource DeleteTemporary}" Command="{Binding DeleteCommand}" />
+                        <MenuItem Header="{DynamicResource CopyPath}" Command="{Binding CopyPathCommand}" /><MenuItem Header="{DynamicResource OpenLocation}" Command="{Binding OpenLocationCommand}" /><Separator />
+                        <MenuItem Header="{DynamicResource Keep24Hours}" Command="{Binding ExtendCommand}" /><MenuItem Header="{DynamicResource Keep7Days}" Command="{Binding ExtendSevenDaysCommand}" />
+                        <MenuItem Header="{DynamicResource DeleteTemporary}" Command="{Binding DeleteCommand}" />
                     </ContextMenu></ui:DropDownButton.Flyout>
                 </ui:DropDownButton>
                 <StackPanel><TextBlock Text="{Binding KeepUntil}" /><TextBlock Text="{DynamicResource RetentionHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" /></StackPanel>

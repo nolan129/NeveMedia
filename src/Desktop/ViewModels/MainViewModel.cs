@@ -1,6 +1,6 @@
 using System.Windows.Input;
-using NeveMedia.Desktop.Mock;
 using NeveMedia.Desktop.Services;
+using NeveMedia.Application.Sharing;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -17,21 +17,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly IRecordingController recording;
     private readonly IUserInteraction interaction;
     private readonly IRecordingOverlays overlays;
+    private readonly MainIntegration? integration;
+    private readonly RecordingCompletionGate completions = new();
     private readonly Dictionary<string, PageViewModel> pages;
     private CancellationTokenSource? preparation;
     private PageViewModel currentPage;
-    private string notice = UiText.Get("FakeNotice"), platformNotice = "";
-    private bool preparing;
+    private string notice, platformNotice = "";
+    private bool preparing, completing;
     public MainViewModel(IRecordingController recording, ISharingController sharing, ICaptureSourceProvider sources,
-        IUserInteraction interaction, IRecordingOverlays overlays)
+        IUserInteraction interaction, IRecordingOverlays overlays, MainIntegration? integration = null)
     {
         this.recording = recording; this.interaction = interaction; this.overlays = overlays;
+        this.integration = integration;
+        notice = UiText.Get(IsSimulated ? "FakeNotice" : "ReadyToRecord");
         Navigation = [new("home", "Home"), new("record", "Record"), new("player", "Player"),
             new("subtitles", "Subtitles"), new("recent", "Recent"), new("settings", "Settings")];
-        Record = new(this, sources); Result = new(this, sharing, interaction);
+        Settings = new(this, integration?.Preferences, integration?.ChooseFolder);
+        Record = new(this, sources); Result = new(this, sharing, interaction, integration?.AcquirePreviewLease);
         pages = new() { ["home"] = new HomeViewModel(this), ["record"] = Record, ["result"] = Result,
             ["player"] = new PlayerViewModel(this), ["subtitles"] = new SubtitlesViewModel(this),
-            ["editor"] = new EditorViewModel(this), ["recent"] = new RecentViewModel(this), ["settings"] = new SettingsViewModel(this) };
+            ["editor"] = new EditorViewModel(this), ["recent"] = new RecentViewModel(this, integration?.Store), ["settings"] = Settings };
         currentPage = pages["home"]; Navigation[0].IsSelected = true;
         NavigateCommand = new RelayCommand(p => Navigate(p as string ?? "home"));
         DemoCommand = new RelayCommand(_ => Report("StaticActionNotice"));
@@ -45,6 +50,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
     public RecordViewModel Record { get; }
     public ResultViewModel Result { get; }
+    public SettingsViewModel Settings { get; }
+    public bool IsSimulated => recording is FakeRecordingController;
+    public bool AudioMeterAvailable => IsSimulated || recording.AudioMeterAvailable;
     public IReadOnlyList<NavigationItem> Navigation { get; }
     public PageViewModel CurrentPage { get => currentPage; private set => Set(ref currentPage, value); }
     public string Notice { get => notice; private set => Set(ref notice, value); }
@@ -52,7 +60,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool HasPlatformNotice => PlatformNotice.Length > 0;
     public RecordingState State => recording.Snapshot.State;
     public bool IsRecordingActive => State is RecordingState.Recording or RecordingState.Paused;
-    public bool IsBusy => preparing || IsRecordingActive || State == RecordingState.Finalizing;
+    public bool IsBusy => preparing || completing || Result.IsWorking || IsRecordingActive || State == RecordingState.Finalizing;
     public bool IsPreparing => preparing;
     public void CancelPreparation() => preparation?.Cancel();
     public bool CanConfigure => !IsBusy;
@@ -83,7 +91,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void NotifyRecording()
     {
         foreach (string name in new[] { nameof(State), nameof(IsRecordingActive), nameof(IsBusy), nameof(CanConfigure), nameof(Duration),
-            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(ActivityLabel) }) Changed(name);
+            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(ActivityLabel), nameof(AudioMeterAvailable) }) Changed(name);
         CommandManager.InvalidateRequerySuggested();
     }
     private async Task Start()
@@ -99,16 +107,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (Record.SourceIndex == 2)
             {
                 region = await overlays.SelectRegion(source, token);
-                if (region is null) { Report("CanceledNotice"); return; }
+                if (region is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
                 source = source with { Kind = CaptureKind.Region };
             }
-            if (!await overlays.Countdown(Record.CountdownSeconds, source, token)) { Report("CanceledNotice"); return; }
+            if (!await overlays.Countdown(Record.CountdownSeconds, source, token)) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
             token.ThrowIfCancellationRequested();
             if (!Record.SourceStillAvailable()) { Report("SourceMissing"); return; }
+            Navigate("record");
             await recording.Start(Record.CreateRequest(source, region), token);
-            Report("RecordingFakeNotice");
+            Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { Report("CanceledNotice"); }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); }
         finally { preparing = false; preparation.Dispose(); preparation = null; NotifyRecording(); }
     }
     private async Task PauseOrResume()
@@ -120,14 +129,41 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (!IsRecordingActive) return;
         var artifact = await recording.Stop();
-        if (artifact is not null) { Result.Load(artifact); Navigate("result"); Report("ResultFakeNotice"); interaction.ShowMain(); }
+        if (artifact is not null) await HandleReady(artifact);
+    }
+    public Task HandleReady(RecordingArtifact artifact) => completions.Run(artifact, CompleteReady);
+    private async Task CompleteReady(RecordingArtifact artifact)
+    {
+        if (State != RecordingState.Ready) { ReportError(new InvalidOperationException("Chỉ xử lý kết quả sau Ready.")); return; }
+        completing = true; NotifyRecording();
+        try
+        {
+            Result.Load(artifact); Navigate("result"); interaction.ShowMain();
+            Report(artifact.IsSimulated ? "ResultFakeNotice" : "ResultReadyNotice");
+            if (!artifact.IsSimulated && integration is not null)
+            {
+                await Settings.FlushAsync();
+                var result = await integration.AfterRecording(artifact, Settings.Action);
+                if (result.Copied) Report("Copied");
+                else if (result.SavedArtifact is not null) Report("Saved");
+                Result.RefreshRetention();
+            }
+        }
+        catch (Exception error) { ReportError(error); }
+        finally { completing = false; NotifyRecording(); }
+    }
+    internal void SharingActivityChanged() => NotifyRecording();
+    public void OpenMedia(string path)
+    {
+        if (integration is null) { Navigate("player"); return; }
+        integration.OpenFile(SingleInstance.ValidateFilePath(path));
     }
     private async Task Cancel()
     {
         if (!interaction.Confirm("ConfirmCancel")) return;
         if (preparing) preparation?.Cancel();
         else await recording.Cancel();
-        Report("CanceledNotice");
+        Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice");
     }
     public void Navigate(string key)
     {
@@ -135,11 +171,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         { ((EditorViewModel)pages["editor"]).TabIndex = key == "editor:trim" ? 1 : 0; key = "editor"; }
         if (key == "result" && Result.Artifact is null) key = "record";
         if (!pages.TryGetValue(key, out var page)) return;
+        if (CurrentPage == Result && page != Result) Result.Leave();
         CurrentPage = page;
+        if (page == Result) Result.Enter();
+        if (page is RecentViewModel recent) _ = recent.RefreshFiles();
         string section = key switch { "result" => "record", "editor" => "player", _ => key };
         foreach (var item in Navigation) item.IsSelected = item.Key == section;
     }
-    public void Dispose() { preparation?.Cancel(); recording.Changed -= RecordingChanged; }
+    public void Dispose() { preparation?.Cancel(); recording.Changed -= RecordingChanged; Result.Leave(); }
 }
 
 public abstract class PageViewModel(MainViewModel shell) : ObservableObject { public MainViewModel Shell { get; } = shell; }
@@ -147,16 +186,5 @@ public sealed class HomeViewModel(MainViewModel shell) : PageViewModel(shell);
 public sealed class PlayerViewModel(MainViewModel shell) : PageViewModel(shell);
 public sealed class EditorViewModel(MainViewModel shell) : PageViewModel(shell)
 { private int tabIndex; public int TabIndex { get => tabIndex; set => Set(ref tabIndex, value); } }
-public sealed class SettingsViewModel(MainViewModel shell) : PageViewModel(shell);
 public sealed class SubtitlesViewModel(MainViewModel shell) : PageViewModel(shell)
 { private int tabIndex; public int TabIndex { get => tabIndex; set => Set(ref tabIndex, value); } }
-public sealed class RecentViewModel : PageViewModel
-{
-    private int filterIndex;
-    public RecentViewModel(MainViewModel shell) : base(shell) => OpenCommand = new RelayCommand(_ => Shell.Navigate("player"));
-    public int FilterIndex { get => filterIndex; set { if (Set(ref filterIndex, value)) Changed(nameof(Files)); } }
-    public IReadOnlyList<RecentFile> Files => filterIndex switch {
-        1 => SampleData.Files.Where(f => f.Status == "Đã lưu").ToArray(), 2 => SampleData.Files.Where(f => f.Status == "Bản tạm").ToArray(),
-        3 => SampleData.Files.Where(f => f.Status == "Đã mở").ToArray(), _ => SampleData.Files };
-    public ICommand OpenCommand { get; }
-}

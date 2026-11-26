@@ -40,7 +40,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="Countdown" xml:space="preserve">Đếm ngược</sys:String>
     <sys:String x:Key="DefaultDevice" xml:space="preserve">Thiết bị mặc định</sys:String>
     <sys:String x:Key="AudioDevice" xml:space="preserve">Thiết bị âm thanh</sys:String>
-    <sys:String x:Key="AudioMeter" xml:space="preserve">Mức âm thanh (dữ liệu mẫu)</sys:String>
+    <sys:String x:Key="AudioMeter" xml:space="preserve">Mức âm thanh</sys:String>
     <sys:String x:Key="AllAudio" xml:space="preserve">Toàn bộ hệ thống</sys:String>
     <sys:String x:Key="AppAudio" xml:space="preserve">Ứng dụng (nâng cao)</sys:String>
     <sys:String x:Key="ApplicationMode" xml:space="preserve">Chế độ thu</sys:String>
@@ -153,16 +153,16 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="AboutPoC" xml:space="preserve">NeveMedia · PoC4 UI · .NET 10 + WPF-UI 4.3.0</sys:String>
     <sys:String x:Key="AboutUpdate" xml:space="preserve">Giới thiệu &amp; Cập nhật</sys:String>
     <sys:String x:Key="Settings" xml:space="preserve">Cài đặt</sys:String>
-    <sys:String x:Key="AllFiles" xml:space="preserve">Tất cả (5)</sys:String>
-    <sys:String x:Key="SavedFiles" xml:space="preserve">Đã lưu (2)</sys:String>
-    <sys:String x:Key="TemporaryFiles" xml:space="preserve">Bản tạm (2)</sys:String>
-    <sys:String x:Key="OpenedFiles" xml:space="preserve">Đã mở (1)</sys:String>
+    <sys:String x:Key="AllFiles" xml:space="preserve">Tất cả</sys:String>
+    <sys:String x:Key="SavedFiles" xml:space="preserve">Đã lưu</sys:String>
+    <sys:String x:Key="TemporaryFiles" xml:space="preserve">Bản tạm</sys:String>
+    <sys:String x:Key="OpenedFiles" xml:space="preserve">Đã mở</sys:String>
     <sys:String x:Key="FileName" xml:space="preserve">Tên file</sys:String>
     <sys:String x:Key="Kind" xml:space="preserve">Loại</sys:String>
     <sys:String x:Key="Time" xml:space="preserve">Thời gian</sys:String>
     <sys:String x:Key="Status" xml:space="preserve">Trạng thái</sys:String>
     <sys:String x:Key="Expiry" xml:space="preserve">Hết hạn</sys:String>
-    <sys:String x:Key="PreviewFile" xml:space="preserve">Mở màn phát mẫu</sys:String>
+    <sys:String x:Key="PreviewFile" xml:space="preserve">Mở video</sys:String>
     <sys:String x:Key="Recent" xml:space="preserve">File gần đây</sys:String>
     <sys:String x:Key="RecentDeleteHint" xml:space="preserve">Với Đã lưu / Đã mở, xóa chỉ gỡ khỏi danh sách; xóa file thật cần xác nhận riêng.</sys:String>
     <sys:String x:Key="DeleteSelected" xml:space="preserve">Xóa đã chọn</sys:String>
@@ -206,10 +206,10 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="FakeDevice">Thiết bị thử nghiệm (mô phỏng)</sys:String>
     <sys:String x:Key="OutputDevice">Thiết bị âm thanh hệ thống</sys:String>
     <sys:String x:Key="MicrophoneDevice">Thiết bị microphone</sys:String>
-    <sys:String x:Key="AudioModePending">Thu theo ứng dụng sẽ nối cùng backend thật; hiện chỉ mô phỏng hệ thống/mic.</sys:String>
+    <sys:String x:Key="AudioModePending">Thu theo ứng dụng chưa được hỗ trợ; chọn âm thanh hệ thống hoặc microphone.</sys:String>
     <sys:String x:Key="StartRecording">Bắt đầu quay</sys:String>
     <sys:String x:Key="StopRecording">Dừng quay</sys:String>
-    <sys:String x:Key="Recording">Đang quay (mô phỏng)</sys:String>
+    <sys:String x:Key="Recording">Đang quay</sys:String>
     <sys:String x:Key="Paused">Đang tạm dừng</sys:String>
     <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
     <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
@@ -231,7 +231,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="DragHint">Giữ chuột và kéo vùng này sang nơi hỗ trợ nhận file.</sys:String>
     <sys:String x:Key="DragKeyboardHint">Dùng Sao chép để gửi hoặc Lưu vào máy nếu không kéo được.</sys:String>
     <sys:String x:Key="Extended">Đã giữ thêm 24 giờ.</sys:String>
-    <sys:String x:Key="TemporaryDeleted">Đã xóa bản tạm (mô phỏng).</sys:String>
+    <sys:String x:Key="TemporaryDeleted">Đã xóa bản tạm.</sys:String>
     <sys:String x:Key="KeepUntilFormat">Giữ đến {0:HH:mm · dd/MM/yyyy}</sys:String>
     <sys:String x:Key="SizeFormat">{0:N2} MB</sys:String>
     <sys:String x:Key="SimulatedSizeFormat">≈ {0:N2} MB (mô phỏng)</sys:String>
@@ -240,7 +240,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="MoreActions">Thao tác khác</sys:String>
     <sys:String x:Key="OpenApp">Mở</sys:String>
     <sys:String x:Key="ExitCompletely">Thoát hoàn toàn</sys:String>
-    <sys:String x:Key="TrayRecording">Media Toolkit · Đang quay mô phỏng</sys:String>
+    <sys:String x:Key="TrayRecording">Media Toolkit · Đang quay</sys:String>
     <sys:String x:Key="TrayHidden">Cửa sổ đã thu nhỏ xuống khay hệ thống; phiên quay vẫn tiếp tục.</sys:String>
     <sys:String x:Key="HotkeyConflict">Không đăng ký được {0} (mã {1}). Có thể phím đang được ứng dụng khác dùng; các nút trong app vẫn hoạt động.</sys:String>
     <sys:String x:Key="CaptureExclusionFallback">Không xác nhận được loại thanh điều khiển khỏi capture (mã {0}). Hãy kéo thanh ra ngoài vùng quay; không bảo đảm thanh sẽ bị ẩn.</sys:String>
@@ -281,4 +281,16 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="PlayerUnavailable">Player chưa sẵn sàng.</sys:String>
     <sys:String x:Key="PlayerMissingDll">Chưa có libmpv x64. Xem Services/Player/README.md để cài libmpv-2.dll, rồi mở lại màn này.</sys:String>
     <sys:String x:Key="PlayerError">Không phát được: {0}</sys:String>
+    <sys:String x:Key="AfterRecordingLabel">Sau khi quay</sys:String>
+    <sys:String x:Key="AfterShowResult">Hiện kết quả</sys:String>
+    <sys:String x:Key="AfterAutoCopy">Tự sao chép video</sys:String>
+    <sys:String x:Key="AfterAutoSave">Tự lưu vào thư mục đã chọn</sys:String>
+    <sys:String x:Key="AfterAutoCopyAndSave">Tự lưu rồi sao chép bản đã lưu</sys:String>
+    <sys:String x:Key="SaveFolderConfigured">Đã chọn thư mục lưu video tự động.</sys:String>
+    <sys:String x:Key="Keep24Hours">Giữ thêm 24 giờ</sys:String>
+    <sys:String x:Key="Keep7Days">Giữ thêm 7 ngày</sys:String>
+    <sys:String x:Key="RecordingNotice">Đang quay · Ctrl+Alt+R: dừng · Ctrl+Alt+P: tạm dừng/tiếp tục.</sys:String>
+    <sys:String x:Key="ResultReadyNotice">Video đã hoàn tất. Có thể sao chép, lưu hoặc kéo để gửi.</sys:String>
+    <sys:String x:Key="RecordingCanceledNotice">Đã hủy. Dữ liệu chưa hoàn tất được giữ để kiểm tra hoặc khôi phục.</sys:String>
+    <sys:String x:Key="PermanentlySaved">Đã lưu lâu dài · Không tự dọn</sys:String>
 </ResourceDictionary>
