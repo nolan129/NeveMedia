@@ -9,3 +9,6 @@ obj/
 artifacts/
 TestResults/
 
+poc/RecorderDriver/bin/
+poc/RecorderDriver/obj/
+

@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Application\NeveMedia.Application.csproj" />
+    <ProjectReference Include="..\Infrastructure.Storage\NeveMedia.Infrastructure.Storage.csproj" />
+    <ProjectReference Include="..\Infrastructure.Media\NeveMedia.Infrastructure.Media.csproj" />
+    <ProjectReference Include="..\Infrastructure.Windows\NeveMedia.Infrastructure.Windows.csproj" />
   </ItemGroup>
 
   <ItemGroup>
