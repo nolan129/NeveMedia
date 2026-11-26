@@ -4,5 +4,9 @@ namespace NeveMedia.Desktop.Views;
 
 public partial class FloatingRecorderWindow : Window
 {
-    public FloatingRecorderWindow() => InitializeComponent();
+    public FloatingRecorderWindow()
+    {
+        InitializeComponent();
+        Closed += (_, _) => (DataContext as IDisposable)?.Dispose();
+    }
 }

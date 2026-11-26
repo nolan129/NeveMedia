@@ -46,7 +46,7 @@ public sealed class RecordingController : IRecordingController
             var storage = await RecordingStorage.Current;
             service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
                 new RecorderBackend(request, new RecorderProcessHost(new(WorkerPath))), new RecordingOutputProbe(),
-                new RecordingDisk(), ProcessLivenessProbe.Current);
+                new RecordingDisk(), ProcessLivenessProbe.Current, readyRetention: storage.ReadyRetention);
             service.Changed += OnChanged; service.Completed += OnCompleted;
             long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
             await Task.Run(() => service.StartAsync(new(request.SessionId, request.Source.Id, "custom", bytesPerSecond), cancellationToken));

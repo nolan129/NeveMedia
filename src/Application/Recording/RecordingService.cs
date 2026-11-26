@@ -22,6 +22,7 @@ public sealed class RecordingService : IAsyncDisposable
     private readonly object closeLock = new();
     private readonly CancellationTokenSource lifetime = new();
     private readonly TimeSpan pollingInterval;
+    private readonly TimeSpan readyRetention;
     private Task<MediaArtifact?>? stop;
     private Task? events, monitoring;
     private RecordingSession? session;
@@ -39,12 +40,16 @@ public sealed class RecordingService : IAsyncDisposable
 
     public RecordingService(IArtifactStore store, IArtifactLeaseManager leases, JobAdmissionService admission,
         ICacheRoots roots, IClock clock, QuotaPolicy quota, IRecordingBackend backend,
-        IRecordingOutputProbe probe, IRecordingDisk disk, ProcessIdentity owner, TimeSpan? pollingInterval = null)
+        IRecordingOutputProbe probe, IRecordingDisk disk, ProcessIdentity owner, TimeSpan? pollingInterval = null,
+        TimeSpan? readyRetention = null)
     {
         this.store = store; this.leases = leases; this.admission = admission; this.roots = roots;
         this.clock = clock; this.quota = quota; this.backend = backend; this.probe = probe;
         this.disk = disk; this.owner = owner;
         this.pollingInterval = pollingInterval ?? TimeSpan.FromSeconds(1);
+        this.readyRetention = readyRetention ?? RetentionPolicy.ReadyRetention;
+        if (this.readyRetention != TimeSpan.FromHours(24) && this.readyRetention != TimeSpan.FromHours(48) &&
+            this.readyRetention != TimeSpan.FromDays(7)) throw new ArgumentOutOfRangeException(nameof(readyRetention));
     }
 
     public async Task StartAsync(RecordingPlan plan, CancellationToken ct = default)
@@ -185,6 +190,8 @@ public sealed class RecordingService : IAsyncDisposable
                     Path = output.Path, Bytes = info.Bytes, DurationUs = info.DurationUs,
                     Streams = [new("video", "h264", info.Width, info.Height)], IntegrityStatus = IntegrityStatus.Verified
                 }).TransitionTo(ArtifactState.Ready));
+                if (clock.UtcNow + readyRetention > artifact.RetainUntilUtc)
+                    artifact = artifact with { RetainUntilUtc = clock.UtcNow + readyRetention };
                 long sourceBytes = disk.LengthIfPresent(Paths.PartialPath);
                 if (sourceBytes > 0)
                     retainedSource = new(EntityId.New(), 1, Paths.PartialPath, ArtifactOwnership.ManagedTemporary, clock.UtcNow, ArtifactState.Recoverable)

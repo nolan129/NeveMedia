@@ -32,7 +32,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         notice = UiText.Get(IsSimulated ? "FakeNotice" : "ReadyToRecord");
         Navigation = [new("home", "Home"), new("record", "Record"), new("player", "Player"),
             new("subtitles", "Subtitles"), new("recent", "Recent"), new("settings", "Settings")];
-        Settings = new(this, integration?.Preferences, integration?.ChooseFolder);
+        Settings = new(this, integration?.Preferences, integration?.ChooseFolder, integration?.CleanupNow);
         Record = new(this, sources); Result = new(this, sharing, interaction, integration?.AcquirePreviewLease);
         pages = new() { ["home"] = new HomeViewModel(this), ["record"] = Record, ["result"] = Result,
             ["player"] = new PlayerViewModel(this), ["subtitles"] = new SubtitlesViewModel(this),
@@ -52,7 +52,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ResultViewModel Result { get; }
     public SettingsViewModel Settings { get; }
     public bool IsSimulated => recording is FakeRecordingController;
-    public bool AudioMeterAvailable => IsSimulated || recording.AudioMeterAvailable;
+    public bool AudioMeterAvailable => recording.AudioMeterAvailable;
     public IReadOnlyList<NavigationItem> Navigation { get; }
     public PageViewModel CurrentPage { get => currentPage; private set => Set(ref currentPage, value); }
     public string Notice { get => notice; private set => Set(ref notice, value); }
@@ -60,7 +60,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool HasPlatformNotice => PlatformNotice.Length > 0;
     public RecordingState State => recording.Snapshot.State;
     public bool IsRecordingActive => State is RecordingState.Recording or RecordingState.Paused;
-    public bool IsBusy => preparing || completing || Result.IsWorking || IsRecordingActive || State == RecordingState.Finalizing;
+    public bool IsBusy => preparing || completing || Result.IsWorking || Settings.IsWorking || IsRecordingActive || State == RecordingState.Finalizing;
     public bool IsPreparing => preparing;
     public void CancelPreparation() => preparation?.Cancel();
     public bool CanConfigure => !IsBusy;
@@ -80,6 +80,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AsyncCommand ToggleRecordingCommand { get; }
     public ICommand ShowMainCommand { get; }
     public void Report(string key) => Notice = UiText.Get(key);
+    public void ReportMessage(string message) => Notice = message;
     public void ReportError(Exception error) => Notice = UiText.Format("OperationError", error.Message);
     public void AddPlatformNotice(string message)
     {

@@ -2,20 +2,30 @@ using System.IO;
 using NeveMedia.Application;
 using NeveMedia.Application.Sharing;
 using NeveMedia.Desktop.Services;
+using NeveMedia.Infrastructure.Windows.Sharing;
 
 namespace NeveMedia.Desktop.ViewModels;
 
-public sealed record RecordingPreferences(AfterRecordingAction Action, string? SaveDirectory);
+public sealed record RecordingPreferences(AfterRecordingAction Action, string? SaveDirectory,
+    int RetentionHours = 24, long QuotaBytes = QuotaPolicy.DefaultQuotaBytes, bool StartupEnabled = false);
 
-public sealed class MainRecordingPreferences(IArtifactStore store, SharingService sharing)
+public sealed class MainRecordingPreferences(IArtifactStore store, SharingService sharing,
+    Action<TemporaryStorageOptions>? configureStorage = null, IStartupRegistration? startup = null)
 {
     public const string ActionSetting = "recording.afterRecordingAction";
+    public const string RetentionSetting = "storage.readyRetentionHours";
+    public const string QuotaSetting = "storage.quotaBytes";
     public Task<RecordingPreferences> Load() => store.ExecuteAsync(s =>
     {
         var value = s.GetSetting(ActionSetting);
         var action = Enum.TryParse<AfterRecordingAction>(value, true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed : AfterRecordingAction.ShowResult;
-        return Task.FromResult(new RecordingPreferences(action, s.GetSetting(SharingService.AutoSaveDirectorySetting)));
+        var retention = int.TryParse(s.GetSetting(RetentionSetting), out var hours) && hours is 24 or 48 or 168 ? hours : 24;
+        var quota = long.TryParse(s.GetSetting(QuotaSetting), out var bytes) && bytes >= TemporaryStorageOptions.BytesPerGiB &&
+            bytes <= 1024 * TemporaryStorageOptions.BytesPerGiB && bytes % TemporaryStorageOptions.BytesPerGiB == 0
+            ? bytes : QuotaPolicy.DefaultQuotaBytes;
+        return Task.FromResult(new RecordingPreferences(action, s.GetSetting(SharingService.AutoSaveDirectorySetting),
+            retention, quota, startup?.IsEnabled ?? false));
     });
     public async Task SetAction(AfterRecordingAction action)
     {
@@ -30,12 +40,47 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
         await store.ExecuteAsync(s => { s.SetSetting(ActionSetting, action.ToString()); return Task.FromResult(true); }).ConfigureAwait(false);
     }
     public Task SetDirectory(string path) => sharing.ConfigureAutoSaveDirectoryAsync(path);
+    public async Task InitializeStorage()
+    {
+        var current = await Load().ConfigureAwait(false);
+        configureStorage?.Invoke(new(current.RetentionHours, current.QuotaBytes));
+    }
+    public async Task SetStorage(TemporaryStorageOptions options)
+    {
+        options.Validate();
+        await store.ExecuteAsync(async s =>
+        {
+            await s.AtomicAsync(() =>
+            {
+                s.SetSetting(RetentionSetting, options.RetentionHours.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                s.SetSetting(QuotaSetting, options.QuotaBytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
+            return true;
+        }).ConfigureAwait(false);
+        configureStorage?.Invoke(options);
+    }
+    public Task SetStartup(bool enabled)
+    {
+        if (startup is null) throw new InvalidOperationException("Startup registration is unavailable.");
+        startup.SetEnabled(enabled);
+        return Task.CompletedTask;
+    }
 }
 
 public sealed record MainIntegration(MainRecordingPreferences Preferences, IArtifactStore Store,
     Func<RecordingArtifact, AfterRecordingAction, Task<AfterRecordingResult>> AfterRecording,
     Func<RecordingArtifact, Task<IDisposable>> AcquirePreviewLease, Action<string> OpenFile,
-    Func<string?>? ChooseFolder = null);
+    Func<string?>? ChooseFolder = null, Func<Task>? CleanupNow = null);
+
+public sealed class CleanupSelectionRow(CleanupCandidate candidate)
+{
+    public CleanupCandidate Candidate { get; } = candidate;
+    public bool CanSelect => Candidate.DeferredReason is not ("Leased" or "ActiveJob");
+    public bool IsSelected { get; set; } = !candidate.RequiresSelection && candidate.DeferredReason is not ("Leased" or "ActiveJob");
+    public static IReadOnlyList<string> SelectedIds(IEnumerable<CleanupSelectionRow> rows) =>
+        rows.Where(row => row.CanSelect && row.IsSelected).Select(row => row.Candidate.ArtifactId).Distinct().ToArray();
+}
 
 /// <summary>Both user Stop and automatic/quota Stop can deliver the same Ready artifact.</summary>
 public sealed class RecordingCompletionGate

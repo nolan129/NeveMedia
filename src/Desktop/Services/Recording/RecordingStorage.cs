@@ -1,5 +1,6 @@
 using System.IO;
 using NeveMedia.Application;
+using NeveMedia.Application.Sharing;
 using NeveMedia.Infrastructure.Storage;
 
 namespace NeveMedia.Desktop.Services.Recording;
@@ -12,7 +13,15 @@ public sealed class RecordingStorage : IDisposable
     public SqliteArtifactStore Store { get; }
     public CacheRoots Roots { get; }
     public IClock Clock { get; } = new SystemClock();
-    public QuotaPolicy Quota { get; } = new();
+    private sealed record Policies(QuotaPolicy Quota, TimeSpan ReadyRetention);
+    private Policies policies = new(new(), RetentionPolicy.ReadyRetention);
+    public QuotaPolicy Quota => Volatile.Read(ref policies).Quota;
+    public TimeSpan ReadyRetention => Volatile.Read(ref policies).ReadyRetention;
+    public void ConfigureTemporaryStorage(TemporaryStorageOptions options)
+    {
+        options.Validate();
+        Volatile.Write(ref policies, new(new QuotaPolicy(options.QuotaBytes), options.ReadyRetention));
+    }
     public ArtifactLeaseManager Leases => new(Store, Clock);
     public ICleanupService? Cleanup { get; set; }
     public JobAdmissionService Admission => new(Store, Cleanup ?? new CleanupService(Store, Clock, Roots,

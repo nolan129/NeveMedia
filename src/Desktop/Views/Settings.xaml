@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels" xmlns:mock="clr-namespace:NeveMedia.Desktop.Mock">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels">
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
         <StackPanel>
             <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource PageTitle}" />
@@ -22,23 +22,18 @@
                                     <ComboBoxItem Content="{DynamicResource AutoPending}" IsEnabled="False" />
                                 </ComboBox>
                             </StackPanel>
-                            <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
-                                <TextBlock Text="{DynamicResource AutoCopy}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                            </DockPanel>
+                            <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}" />
+                            <ComboBox ItemsSource="{Binding AfterActions}" SelectedIndex="{Binding ActionIndex}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource AfterRecordingLabel}" Margin="0,0,0,12" />
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource TemporaryRetention}" Style="{StaticResource Label}" />
-                                <ComboBox SelectedIndex="0">
-                                    <ComboBoxItem Content="{DynamicResource OneDay}" />
-                                    <ComboBoxItem Content="{DynamicResource TwoDays}" />
-                                </ComboBox>
+                                <ComboBox ItemsSource="{Binding Retentions}" SelectedIndex="{Binding RetentionIndex}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource TemporaryRetention}" />
                             </StackPanel>
                             <TextBlock Text="{DynamicResource AlwaysCleanup}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,16" />
                             <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="False" OnContent="" OffContent="" />
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding StartupEnabled}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource Startup}" OnContent="" OffContent="" />
                                 <TextBlock Text="{DynamicResource Startup}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
                             </DockPanel>
-                            <TextBlock Text="{DynamicResource SettingsStatic}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                            <TextBlock Text="{DynamicResource RetentionNewFilesOnly}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>
                 </TabItem>
@@ -47,19 +42,15 @@
                         <StackPanel>
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
-                                <ComboBox SelectedIndex="0">
-                                    <ComboBoxItem Content="{DynamicResource Small}" />
-                                </ComboBox>
+                                <ComboBox ItemsSource="{Binding Shell.Record.Presets}" SelectedIndex="{Binding Shell.Record.PresetIndex}" IsEnabled="{Binding Shell.CanConfigure}" />
                             </StackPanel>
                             <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Record.Cursor}" IsEnabled="{Binding Shell.CanConfigure}" OnContent="" OffContent="" />
                                 <TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
                             </DockPanel>
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource Countdown}" Style="{StaticResource Label}" />
-                                <ComboBox SelectedIndex="0">
-                                    <ComboBoxItem Content="{DynamicResource ThreeSeconds}" />
-                                </ComboBox>
+                                <ComboBox ItemsSource="{Binding Shell.Record.Countdowns}" SelectedIndex="{Binding Shell.Record.CountdownIndex}" IsEnabled="{Binding Shell.CanConfigure}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -116,10 +107,12 @@
                         <StackPanel>
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}" />
-                                <TextBox Text="{x:Static mock:SampleData.SaveFolder}" IsReadOnly="True" />
+                                <DockPanel><ui:Button DockPanel.Dock="Right" Content="…" Command="{Binding ChooseFolderCommand}" AutomationProperties.Name="{DynamicResource SaveFolder}" Margin="8,0,0,0" /><TextBox Text="{Binding SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
                             </StackPanel>
+                            <TextBlock Text="{DynamicResource CacheQuotaGiB}" Style="{StaticResource Label}" />
+                            <TextBox Text="{Binding QuotaGiB, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource CacheQuotaGiB}" Margin="0,0,0,12" />
                             <TextBlock Text="{DynamicResource StorageHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
-                            <ui:Button Content="{DynamicResource Cleanup}" Command="{Binding Shell.DemoCommand}" Margin="0,20,0,0" />
+                            <ui:Button Content="{DynamicResource Cleanup}" Command="{Binding CleanupCommand}" Margin="0,20,0,0" />
                         </StackPanel>
                     </Border>
                 </TabItem>
@@ -136,7 +129,7 @@
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource AppName}" Style="{StaticResource SectionTitle}" />
-                            <TextBlock Text="{DynamicResource AboutPoC}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
+                            <TextBlock Text="{DynamicResource AboutApplication}" Style="{StaticResource Muted}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                 </TabItem>

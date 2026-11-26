@@ -143,8 +143,8 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="ModelHint" xml:space="preserve">Chưa có worker AI trong PoC giao diện.</sys:String>
     <sys:String x:Key="ModelResources" xml:space="preserve">Model &amp; Tài nguyên</sys:String>
     <sys:String x:Key="SaveFolder" xml:space="preserve">Thư mục lưu</sys:String>
-    <sys:String x:Key="StorageHint" xml:space="preserve">Đường dẫn mẫu. Bản đã lưu và file gốc không thuộc chính sách tự dọn.</sys:String>
-    <sys:String x:Key="Cleanup" xml:space="preserve">Dọn bản tạm (mẫu)</sys:String>
+    <sys:String x:Key="StorageHint" xml:space="preserve">Quota áp dụng cho phiên quay tiếp theo; giảm quota không cưỡng bức xóa file còn hạn. Bản đã lưu và file gốc không thuộc chính sách tự dọn.</sys:String>
+    <sys:String x:Key="Cleanup" xml:space="preserve">Dọn ngay…</sys:String>
     <sys:String x:Key="Storage" xml:space="preserve">Lưu trữ &amp; Dọn dẹp</sys:String>
     <sys:String x:Key="RecordHotkey" xml:space="preserve">Bắt đầu / Dừng: Ctrl + Alt + R</sys:String>
     <sys:String x:Key="PauseHotkey" xml:space="preserve">Tạm dừng / Tiếp tục: Ctrl + Alt + P</sys:String>
@@ -168,7 +168,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="DeleteSelected" xml:space="preserve">Xóa đã chọn</sys:String>
     <sys:String x:Key="CleanupSamples" xml:space="preserve">Dọn bản tạm (2) — dữ liệu mẫu</sys:String>
     <sys:String x:Key="PoCBadge" xml:space="preserve">PoC4 · Khung giao diện</sys:String>
-    <sys:String x:Key="FloatingTitle" xml:space="preserve">Thanh điều khiển quay — dữ liệu mẫu</sys:String>
+    <sys:String x:Key="FloatingTitle" xml:space="preserve">Thanh điều khiển quay</sys:String>
     <sys:String x:Key="StopPreview" xml:space="preserve">Dừng xem thử → Kết quả</sys:String>
     <sys:String x:Key="AnnotatePending" xml:space="preserve">Vẽ chú thích — M4</sys:String>
     <sys:String x:Key="ShowMain" xml:space="preserve">Mở cửa sổ ứng dụng</sys:String>
@@ -293,4 +293,20 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="ResultReadyNotice">Video đã hoàn tất. Có thể sao chép, lưu hoặc kéo để gửi.</sys:String>
     <sys:String x:Key="RecordingCanceledNotice">Đã hủy. Dữ liệu chưa hoàn tất được giữ để kiểm tra hoặc khôi phục.</sys:String>
     <sys:String x:Key="PermanentlySaved">Đã lưu lâu dài · Không tự dọn</sys:String>
+    <sys:String x:Key="SevenDays">7 ngày</sys:String>
+    <sys:String x:Key="AudioSourcesFormat">Hệ thống: {0} · Mic: {1}</sys:String>
+    <sys:String x:Key="AudioSourceOn">Bật</sys:String>
+    <sys:String x:Key="AudioSourceOff">Tắt</sys:String>
+    <sys:String x:Key="CacheQuotaGiB">Quota cache (GiB, từ 1 đến 1024)</sys:String>
+    <sys:String x:Key="InvalidQuota">Quota phải là số nguyên từ 1 đến 1024 GiB.</sys:String>
+    <sys:String x:Key="RetentionNewFilesOnly">Thời gian giữ chỉ áp dụng cho file mới. Hạn đã cấp cho file cũ được giữ nguyên; Copy/kéo file giữ ít nhất 24 giờ từ lần chia sẻ.</sys:String>
+    <sys:String x:Key="NothingToClean">Không có bản tạm cần dọn.</sys:String>
+    <sys:String x:Key="CleanupNowTitle">Chọn bản tạm muốn xóa</sys:String>
+    <sys:String x:Key="CleanupSelectionHint">Chỉ xóa những bản tạm được chọn bên dưới. File còn hạn mặc định chưa được chọn. Bản đã lưu và file gốc không bị dọn.</sys:String>
+    <sys:String x:Key="CleanupSelected">Xóa bản tạm đã chọn</sys:String>
+    <sys:String x:Key="CleanupStillRetained">Còn hạn đến {0} — chỉ xóa nếu bạn chủ động chọn.</sys:String>
+    <sys:String x:Key="CleanupExpired">Đã hết hạn giữ: {0}.</sys:String>
+    <sys:String x:Key="CleanupSelectAtLeastOne">Chưa chọn bản tạm nào. Chọn file để xóa hoặc nhấn Hủy.</sys:String>
+    <sys:String x:Key="CleanupSummary">Đã xóa {0} bản tạm; hoãn hoặc bảo vệ {1} bản.</sys:String>
+    <sys:String x:Key="AboutApplication">NeveMedia · .NET 10 · WPF-UI 4.3.0</sys:String>
 </ResourceDictionary>

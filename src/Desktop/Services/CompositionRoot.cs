@@ -70,6 +70,9 @@ internal sealed class CompositionRoot : IDisposable
             var sharingService = new SharingService(storage.Store, storage.Leases, storage.Clock, files, storage.Roots,
                 new ClipboardShareService(clipboardApi), new NativeSaveFileDialog(), new StreamingSaveFileOperations(storage.Roots),
                 ProcessLivenessProbe.Current);
+            var preferences = new MainRecordingPreferences(storage.Store, sharingService, storage.ConfigureTemporaryStorage,
+                new WindowsStartupRegistration(new RegistryStartupValueStore(), Path.Combine(AppContext.BaseDirectory, "NeveMedia.Desktop.exe")));
+            await Task.Run(preferences.InitializeStorage);
             // A1's recovery pipeline ends in an injected cleanup. Defer that phase until startup recovery
             // has returned and the host can reconcile uncertain Publishing packets before actual cleanup.
             var recovery = new RecoveryService(storage.Store, storage.Clock, storage.Roots, new SessionManifestStore(storage.Roots),
@@ -77,7 +80,8 @@ internal sealed class CompositionRoot : IDisposable
             await Task.Run(() => recovery.RunAsync());
             var sharing = new RealSharingController(sharingService, cleanup, new ExplorerFileLocationOpener());
             resume = new WindowsResumeNotifications();
-            cleanupHost = new CleanupHostedService(cleanup, sharingService, new(storage.Store, cleanup, storage.Clock), resume);
+            var cleanupCoordinator = new CleanupCoordinator(storage.Store, cleanup, storage.Clock);
+            cleanupHost = new CleanupHostedService(cleanup, sharingService, cleanupCoordinator, resume);
             await cleanupHost.StartAsync();
             recording = new RecordingController(dispatcher,
                 notice: message => model?.AddPlatformNotice(message),
@@ -86,9 +90,9 @@ internal sealed class CompositionRoot : IDisposable
                     if (model is null) return;
                     _ = model.HandleReady(artifact);
                 });
-            var integration = new MainIntegration(new(storage.Store, sharingService), storage.Store, sharing.AfterRecording,
+            var integration = new MainIntegration(preferences, storage.Store, sharing.AfterRecording,
                 async artifact => await Task.Run(() => sharingService.AcquireAsync(artifact.Id, LeaseKind.Playback)),
-                path => _ = OpenActivatedMedia(path), ChooseSaveFolder);
+                path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
             cleanupHost.Changed += CleanupChanged;
@@ -147,6 +151,60 @@ internal sealed class CompositionRoot : IDisposable
     {
         Microsoft.Win32.OpenFolderDialog dialog = new() { Title = "Chọn thư mục lưu video tự động", Multiselect = false };
         return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true ? dialog.FolderName : null;
+    }
+    private async Task CleanupNow(CleanupCoordinator coordinator)
+    {
+        var candidates = await Task.Run(() => coordinator.PreviewAsync());
+        if (candidates.Count == 0) { model?.Report("NothingToClean"); return; }
+        var rows = candidates.Select(c => new CleanupSelectionRow(c)).ToArray();
+        var dialog = new Window
+        {
+            Owner = System.Windows.Application.Current.MainWindow, Title = UiText.Get("CleanupNowTitle"),
+            Width = 640, Height = 460, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("WindowBrush"),
+            Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("ForegroundBrush")
+        };
+        var layout = new System.Windows.Controls.DockPanel { Margin = new Thickness(20) };
+        var explanation = new System.Windows.Controls.TextBlock { Text = UiText.Get("CleanupSelectionHint"),
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14) };
+        System.Windows.Controls.DockPanel.SetDock(explanation, System.Windows.Controls.Dock.Top); layout.Children.Add(explanation);
+        var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+        var cancel = new System.Windows.Controls.Button { Content = UiText.Get("Cancel"), IsCancel = true, Padding = new Thickness(14, 6, 14, 6) };
+        var confirm = new System.Windows.Controls.Button { Content = UiText.Get("CleanupSelected"), Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(8, 0, 0, 0) };
+        buttons.Children.Add(cancel); buttons.Children.Add(confirm);
+        System.Windows.Controls.DockPanel.SetDock(buttons, System.Windows.Controls.Dock.Bottom); layout.Children.Add(buttons);
+        var list = new System.Windows.Controls.StackPanel();
+        foreach (var row in rows)
+        {
+            var candidate = row.Candidate;
+            var deadline = candidate.KeepUntil?.LocalDateTime.ToString("dd/MM/yyyy HH:mm") ?? "—";
+            var checkbox = new System.Windows.Controls.CheckBox
+            {
+                IsChecked = row.IsSelected, IsEnabled = row.CanSelect, Margin = new Thickness(0, 0, 0, 12),
+                Content = new System.Windows.Controls.TextBlock { Text = Path.GetFileName(candidate.Path) + "\n" + candidate.Path +
+                    "\n" + UiText.Format(candidate.RequiresSelection ? "CleanupStillRetained" : "CleanupExpired", deadline) +
+                    (candidate.DeferredReason is null ? "" : " · " + candidate.DeferredReason), TextWrapping = TextWrapping.Wrap }
+            };
+            checkbox.Checked += (_, _) => row.IsSelected = true;
+            checkbox.Unchecked += (_, _) => row.IsSelected = false;
+            list.Children.Add(checkbox);
+        }
+        layout.Children.Add(new System.Windows.Controls.ScrollViewer { Content = list, VerticalScrollBarVisibility = System.Windows.Controls.ScrollBarVisibility.Auto });
+        IReadOnlyList<string> selected = [];
+        confirm.Click += (_, _) =>
+        {
+            selected = CleanupSelectionRow.SelectedIds(rows);
+            if (selected.Count == 0) { explanation.Text = UiText.Get("CleanupSelectAtLeastOne"); return; }
+            dialog.DialogResult = true;
+        };
+        dialog.Content = layout;
+        if (dialog.ShowDialog() != true) return;
+        var results = await Task.Run(() => coordinator.DeleteSelectedAsync(selected));
+        var deleted = results.Count(pair => pair.Value == CleanupOutcome.Deleted);
+        var deferred = results.Where(pair => pair.Value != CleanupOutcome.Deleted).ToArray();
+        model?.ReportMessage(UiText.Format("CleanupSummary", deleted, deferred.Length) + (deferred.Length == 0 ? "" : " " +
+            string.Join("; ", deferred.Select(pair => Path.GetFileName(candidates.Single(c => c.ArtifactId == pair.Key).Path) + ": " + pair.Value))));
     }
     private void CleanupChanged(object? sender, CleanupRunStatus status)
     {

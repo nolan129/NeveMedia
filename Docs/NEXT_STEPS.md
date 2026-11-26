@@ -1,7 +1,7 @@
 # NEXT_STEPS
 
-1. (Codex) Controller thật cho Desktop: RecordingController (RecorderProcessHost + IArtifactStore + lease + quota), CaptureSourceProvider thật (ProbeSources + enum monitor/cửa sổ), thay Fake trong CompositionRoot; test tích hợp bằng fake pipe.
-2. (Codex, song song) Infrastructure.Windows: ClipboardShareService (từ poc/PoC3), IClipboardState thật, Save As/Copy+Save, drag file; cleanup nền 5 phút + dọn lúc khởi động.
-3. (Codex, song song) Player libmpv trong Desktop (từ poc/PoC2) + màn 05; sau đó màn 08, 09 dữ liệu thật.
-4. Claude: tích hợp, kiểm thật ngoài sandbox, nghiệm thu ACC-01..18, MED-01..08.
-5. Tồn: meter âm thanh, AudioGap, DPI/đa màn hình, kiểm GUI bằng mắt.
+1. Anh kiểm tay các mục trong PROJECT_STATE ("Chờ anh kiểm tay"), báo lỗi/lệch UI.
+2. Claude sửa lỗi theo phản hồi (giao Codex việc lớn).
+3. Đợt C: nghiệm thu ACC-01..18 + MED-01..08, compatibility matrix (Explorer + app chat anh dùng), đóng gói portable (self-contained x64), README người dùng.
+4. Hoàn thiện màn 09 File gần đây (dữ liệu thật, lọc, Thùng rác khi xóa file thật), meter âm thanh native, AudioGap.
+5. M2: màn 07 (nén/cắt/chuyển đổi), H.265, process audio, hiệu ứng click, player nâng cao. M3: AI (ADR-5).
