@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Domain\NeveMedia.Domain.csproj" />
     <ProjectReference Include="..\..\src\Application\NeveMedia.Application.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure.Storage\NeveMedia.Infrastructure.Storage.csproj" />
   </ItemGroup>
 
 </Project>
