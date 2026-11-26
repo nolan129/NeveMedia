@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <OutputType>Exe</OutputType>
+    <StartupObject>NeveMedia.Windows.Tests.ClipboardProcess</StartupObject>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +19,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Desktop\Contracts.cs" />
+    <Compile Include="..\..\src\Desktop\Services\Sharing\*.cs" Link="Desktop\Sharing\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

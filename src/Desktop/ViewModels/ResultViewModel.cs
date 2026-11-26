@@ -22,8 +22,12 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
         OpenLocationCommand = new(async () => { var receipt = await sharing.OpenLocation(RequiredArtifact); if (receipt.Completed && receipt.IsSimulated) Shell.Report("FakeOpenLocation"); }, Shell.ReportError, () => Available);
     }
     public RecordingArtifact? Artifact => artifact;
+    // Only the finalized, available result may enter the decoder; fake artifacts are never opened.
+    public PlayerPlaybackViewModel Preview { get; } = new();
+    public string? PreviewPath => retention?.IsDeleted == false && artifact is { IsSimulated: false } && Shell.State == RecordingState.Ready ? artifact.Path : null;
     private RecordingArtifact RequiredArtifact => artifact ?? throw new InvalidOperationException("No result.");
-    public bool Available => artifact is not null && retention?.IsDeleted == false;
+    public bool Available => artifact is not null && retention?.IsDeleted == false &&
+        (artifact.IsSimulated || sharing is not FakeSharingController);
     public string Duration => artifact is null ? "—" : RecordingMath.FormatDuration(artifact.DurationMicroseconds);
     public string Size => artifact is null ? "—" : UiText.Format(artifact.IsSimulated ? "SimulatedSizeFormat" : "SizeFormat", artifact.Bytes / 1_000_000m);
     public string Resolution => artifact is null ? "—" : $"{artifact.Width} × {artifact.Height}";
@@ -34,10 +38,31 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
     public AsyncCommand DeleteCommand { get; }
     public AsyncCommand CopyPathCommand { get; }
     public AsyncCommand OpenLocationCommand { get; }
-    public void Load(RecordingArtifact value) { artifact = value; retention = sharing.GetRetention(value); Refresh(); }
+    public void Load(RecordingArtifact value)
+    {
+        artifact = value;
+        if (!value.IsSimulated && sharing is FakeSharingController)
+        {
+            retention = null; Refresh(); _ = LoadRecordingRetention(value); return;
+        }
+        retention = sharing.GetRetention(value); Refresh();
+    }
+    private async Task LoadRecordingRetention(RecordingArtifact value)
+    {
+        try
+        {
+            var storage = await Services.Recording.RecordingStorage.Current;
+            var stored = await storage.Store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(value.Id)));
+            if (artifact?.Id != value.Id) return;
+            if (stored?.State != NeveMedia.Domain.ArtifactState.Ready || stored.RetainUntilUtc is null)
+                throw new InvalidOperationException("Bản quay chưa sẵn sàng.");
+            retention = new(stored.RetainUntilUtc.Value, true); Refresh();
+        }
+        catch (Exception error) { Shell.ReportError(error); }
+    }
     private void Refresh()
     {
-        foreach (string name in new[] { nameof(Artifact), nameof(Available), nameof(Duration), nameof(Size), nameof(Resolution), nameof(KeepUntil) }) Changed(name);
+        foreach (string name in new[] { nameof(Artifact), nameof(Available), nameof(Duration), nameof(Size), nameof(Resolution), nameof(KeepUntil), nameof(PreviewPath) }) Changed(name);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public ShareDragPayload? PrepareDrag()

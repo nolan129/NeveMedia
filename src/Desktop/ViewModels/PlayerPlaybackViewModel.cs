@@ -1,0 +1,107 @@
+using System.IO;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.Player;
+
+namespace NeveMedia.Desktop.ViewModels;
+
+public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
+{
+    private IPlayerService? player;
+    private readonly Dispatcher dispatcher;
+    private PlayerSnapshot snapshot = new();
+    private string status = "", filePath = "";
+    private bool autoplay = true;
+    private IReadOnlyList<PlayerTrack> audioTracks = [], subtitleTracks = [];
+    public PlayerPlaybackViewModel()
+    {
+        dispatcher = Dispatcher.CurrentDispatcher;
+        OpenCommand = new(async () => { OpenFileDialog dialog = new() { Filter = UiText.Get("PlayerVideoFilter"), CheckFileExists = true }; if (dialog.ShowDialog() == true) await Open(dialog.FileName); }, Fail);
+        PlayPauseCommand = new(async () => { if (Snapshot.State == PlayerState.Playing) await Required.Pause(); else await Required.Play(); }, Fail, () => HasMedia);
+        StopCommand = new(() => Required.Stop(), Fail, () => HasMedia);
+        FullscreenCommand = new(() => Required.SetFullscreen(!Snapshot.Fullscreen), Fail, () => HasMedia);
+        LoadSubtitleCommand = new(async () => { OpenFileDialog dialog = new() { Filter = UiText.Get("PlayerSubtitleFilter"), CheckFileExists = true }; if (dialog.ShowDialog() == true) await Required.AddSubtitle(dialog.FileName); }, Fail, () => HasMedia);
+        CaptureCommand = new(async () =>
+        {
+            SaveFileDialog dialog = new() { Filter = "PNG|*.png", FileName = $"Frame-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png", OverwritePrompt = true };
+            if (dialog.ShowDialog() == true) await CaptureFrame(dialog.FileName);
+        }, Fail, () => HasMedia);
+    }
+    private IPlayerService Required => player ?? throw new InvalidOperationException(UiText.Get("PlayerUnavailable"));
+    public PlayerSnapshot Snapshot => snapshot;
+    public bool HasMedia => player is not null && Snapshot.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended;
+    public string Title => string.IsNullOrEmpty(filePath) ? UiText.Get("PlayerEmpty") : UiText.Format("PlayerNowPlaying", Path.GetFileName(filePath));
+    public string Status { get => status; private set => Set(ref status, value); }
+    public string Time => $"{FormatTime(Snapshot.PositionUs)} / {FormatTime(Snapshot.DurationUs)}";
+    public string PlayLabel => UiText.Get(Snapshot.State == PlayerState.Playing ? "PlayerPause" : "PlayerPlay");
+    public long DurationUs => Math.Max(1, Snapshot.DurationUs);
+    public long PositionUs { get => Snapshot.PositionUs; set { if (HasMedia && Math.Abs(value - Snapshot.PositionUs) > 10_000) Run(p => p.Seek(value)); } }
+    public double Volume { get => Snapshot.Volume; set => Run(p => p.SetVolume(value)); }
+    public bool Mute { get => Snapshot.Mute; set => Run(p => p.SetMute(value)); }
+    public IReadOnlyList<double> Speeds { get; } = [.5, .75, 1, 1.25, 1.5, 2];
+    public double Speed { get => Snapshot.Speed; set => Run(p => p.SetSpeed(value)); }
+    public long SubtitleDelayUs { get => Snapshot.SubtitleDelayUs; set => Run(p => p.SetSubtitleDelay(value)); }
+    public double SubtitleFontSize { get => Snapshot.SubtitleFontSize; set => Run(p => p.SetSubtitleFontSize(value)); }
+    public IReadOnlyList<PlayerTrack> AudioTracks => audioTracks;
+    public IReadOnlyList<PlayerTrack> SubtitleTracks => subtitleTracks;
+    public string AudioId { get => Snapshot.AudioId; set { if (value is not null && value != Snapshot.AudioId && HasMedia) Run(p => p.SelectAudio(value)); } }
+    public string SubtitleId { get => Snapshot.SubtitleId; set { if (value is not null && value != Snapshot.SubtitleId && HasMedia) Run(p => p.SelectSubtitle(value)); } }
+    public AsyncCommand OpenCommand { get; }
+    public AsyncCommand PlayPauseCommand { get; }
+    public AsyncCommand StopCommand { get; }
+    public AsyncCommand FullscreenCommand { get; }
+    public AsyncCommand LoadSubtitleCommand { get; }
+    public AsyncCommand CaptureCommand { get; }
+    public async Task Open(string path, bool play = true)
+    {
+        filePath = Path.GetFullPath(path); autoplay = play; Changed(nameof(Title)); Status = "";
+        if (player is not null) await player.Open(filePath, autoplay);
+    }
+    public async Task Attach(nint window)
+    {
+        if (player is not null) return;
+        try
+        {
+            player = new MpvPlayer(window); player.Changed += PlayerChanged;
+            Update(player.Snapshot);
+            if (filePath.Length > 0) await player.Open(filePath, autoplay);
+        }
+        catch (Exception error) { Dispose(); Fail(error); }
+    }
+    public async Task ExitFullscreen() { if (player is not null) await player.SetFullscreen(false); }
+    public async Task CaptureFrame(string newPngPath) { await Required.CaptureFrame(newPngPath); Status = UiText.Get("PlayerFrameSaved"); }
+    private async void Run(Func<IPlayerService, Task> action)
+    {
+        try { if (player is not null) await action(player); }
+        catch (Exception error) { Fail(error); }
+    }
+    public void Fail(Exception error) => Status = error is DllNotFoundException or BadImageFormatException ? UiText.Get("PlayerMissingDll") : UiText.Format("PlayerError", error.Message);
+    private void PlayerChanged(object? sender, PlayerSnapshot value)
+    {
+        if (dispatcher.HasShutdownStarted) return;
+        dispatcher.BeginInvoke(() => { if (ReferenceEquals(sender, player)) Update(player!.Snapshot); });
+    }
+    private void Update(PlayerSnapshot value)
+    {
+        snapshot = value;
+        var currentTracks = player?.Tracks ?? [];
+        var nextAudio = new[] { new PlayerTrack("no", "audio", "", "") }.Concat(currentTracks.Where(t => t.Type == "audio")).ToArray();
+        var nextSubs = new[] { new PlayerTrack("no", "sub", "", "") }.Concat(currentTracks.Where(t => t.Type == "sub")).ToArray();
+        if (!audioTracks.SequenceEqual(nextAudio)) { audioTracks = nextAudio; Changed(nameof(AudioTracks)); }
+        if (!subtitleTracks.SequenceEqual(nextSubs)) { subtitleTracks = nextSubs; Changed(nameof(SubtitleTracks)); }
+        if (value.Error is not null) Status = UiText.Format("PlayerError", value.Error);
+        foreach (string name in new[] { nameof(Snapshot), nameof(HasMedia), nameof(Time), nameof(PlayLabel), nameof(PositionUs), nameof(DurationUs), nameof(Volume), nameof(Mute), nameof(Speed), nameof(AudioId), nameof(SubtitleId), nameof(SubtitleDelayUs), nameof(SubtitleFontSize) }) Changed(name);
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+    public static string FormatTime(long us)
+    {
+        long seconds = Math.Max(0, us) / 1_000_000;
+        return $"{seconds / 3600:00}:{seconds / 60 % 60:00}:{seconds % 60:00}";
+    }
+    public void Dispose()
+    {
+        if (player is not null) { player.Changed -= PlayerChanged; player.Dispose(); player = null; }
+        Update(new());
+    }
+}

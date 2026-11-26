@@ -1,0 +1,27 @@
+<UserControl x:Class="NeveMedia.Desktop.Views.PlayerSurface" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:player="clr-namespace:NeveMedia.Desktop.Services.Player" Focusable="True">
+    <Grid x:Name="Surface" Background="{DynamicResource WindowBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="180"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <Border Background="Black" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"><player:VideoHostControl x:Name="Video"/></Border>
+        <!-- WPF controls occupy a separate row; no overlay on the child HWND. -->
+        <StackPanel x:Name="Transport" Grid.Row="1" Margin="4,8,4,4">
+            <Slider Minimum="0" Maximum="{Binding DurationUs}" Value="{Binding PositionUs, Mode=OneWay}" SmallChange="5000000" LargeChange="30000000" IsMoveToPointEnabled="True" IsEnabled="{Binding HasMedia}" AutomationProperties.Name="{DynamicResource PlayerSeek}" PreviewMouseLeftButtonDown="SeekStarted" PreviewMouseLeftButtonUp="SeekReleased" PreviewKeyDown="SeekKeyStarted" PreviewKeyUp="SeekKeyReleased" LostMouseCapture="SeekCaptureLost"/>
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{Binding PlayLabel}" Command="{Binding PlayPauseCommand}" Padding="7,3" Margin="0,0,4,0"/>
+                    <Button Content="■" Command="{Binding StopCommand}" ToolTip="{DynamicResource PlayerStop}" AutomationProperties.Name="{DynamicResource PlayerStop}" Padding="7,3" Margin="0,0,6,0"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding Time}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11"/>
+                <Button Grid.Column="2" Content="⛶" Command="{Binding FullscreenCommand}" ToolTip="{DynamicResource PlayerFullscreen}" AutomationProperties.Name="{DynamicResource PlayerFullscreen}" Padding="8,3"/>
+            </Grid>
+            <DockPanel Margin="0,6,0,0">
+                <ComboBox DockPanel.Dock="Right" Width="65" ItemsSource="{Binding Speeds}" SelectedItem="{Binding Speed}" ToolTip="{DynamicResource PlayerSpeed}" AutomationProperties.Name="{DynamicResource PlayerSpeed}" Margin="8,0,0,0"/>
+                <CheckBox DockPanel.Dock="Left" Content="{DynamicResource PlayerMute}" IsChecked="{Binding Mute}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <Slider Minimum="0" Maximum="100" Value="{Binding Volume}" VerticalAlignment="Center" ToolTip="{DynamicResource PlayerVolume}" AutomationProperties.Name="{DynamicResource PlayerVolume}"/>
+            </DockPanel>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite">
+                <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Status}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+            </TextBlock>
+        </StackPanel>
+    </Grid>
+</UserControl>

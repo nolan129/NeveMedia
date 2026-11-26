@@ -1,0 +1,76 @@
+using System.Runtime.CompilerServices;
+using NeveMedia.Application.Recording;
+using NeveMedia.Domain;
+using NeveMedia.Infrastructure.Media;
+using NeveMedia.Recorder.Protocol;
+
+namespace NeveMedia.Desktop.Services.Recording;
+
+internal sealed class RecorderBackend(RecordingRequest request, IRecorderService host) : IRecordingBackend
+{
+    public Task StartAsync(RecordingPaths paths, CancellationToken ct) => host.StartAsync(request.SessionId, Map(request, paths), ct);
+    internal static StartCaptureRequest Map(RecordingRequest request, RecordingPaths paths)
+    {
+        var kind = request.Source.Kind switch
+        {
+            CaptureKind.Window => CaptureSourceKind.Window,
+            CaptureKind.Region => CaptureSourceKind.Region,
+            _ => CaptureSourceKind.Monitor
+        };
+        long? window = kind == CaptureSourceKind.Window
+            ? long.TryParse(request.Source.NativeTarget, out long handle) && handle > 0 ? handle : throw new ArgumentException("Cửa sổ không hợp lệ.") : null;
+        var source = new NeveMedia.Recorder.Protocol.CaptureSource(kind,
+            kind == CaptureSourceKind.Window ? null : request.Source.NativeTarget, window,
+            request.Region is { } r ? new(r.X, r.Y, r.Width, r.Height) : null);
+        var mode = (request.SystemAudio, request.Microphone) switch
+        {
+            (true, true) => CaptureAudioMode.SystemAndMicrophone, (true, false) => CaptureAudioMode.System,
+            (false, true) => CaptureAudioMode.Microphone, _ => CaptureAudioMode.Off
+        };
+        var start = new StartCaptureRequest(paths.SessionDirectory, paths.PartialPath, paths.OutputPath, paths.ArtifactId,
+            source, new(mode, Device(request.OutputDeviceKey), Device(request.MicrophoneDeviceKey)),
+            CustomProfile: new(request.MaxWidth, request.MaxHeight, request.Fps, checked(request.VideoKbps * 1000), checked(request.AudioKbps * 1000)),
+            IncludeCursor: request.Cursor);
+        start.Validate();
+        if (request.Source.Kind == CaptureKind.Region)
+        {
+            var region = request.Region ?? throw new ArgumentException("Chưa chọn vùng quay.");
+            var bounds = request.Source.Bounds;
+            if (region.X < bounds.X || region.Y < bounds.Y || region.Right > bounds.Right || region.Bottom > bounds.Bottom)
+                throw new ArgumentException("Vùng quay phải nằm trọn trong màn hình đã chọn.");
+        }
+        return start;
+    }
+    private static string? Device(string key) => string.IsNullOrEmpty(key) || key == "default" ? null : key;
+    public Task PauseAsync() => host.PauseAsync();
+    public Task ResumeAsync() => host.ResumeAsync();
+    public async Task<RecordingOutput> StopAsync()
+    {
+        var result = await host.StopAsync().ConfigureAwait(false);
+        return new(result.ArtifactId, result.Path);
+    }
+    public Task CancelAsync() => host.CancelAsync();
+    public async IAsyncEnumerable<RecordingUpdate> Events([EnumeratorCancellation] CancellationToken ct)
+    {
+        await foreach (var message in host.Events(ct).ConfigureAwait(false))
+        {
+            if (message.Type == "JobFailed")
+            {
+                var failure = message.ReadPayload<RecorderFailure>();
+                yield return new(NeveMedia.Domain.RecordingState.Failed, Message: failure.Message,
+                    RecoveryPath: failure.RecoveryPath, TerminalFailure: failure.Terminal);
+            }
+            else if (message.Type == "Warning")
+            {
+                var notice = message.ReadPayload<RecorderNotice>();
+                yield return new(NeveMedia.Domain.RecordingState.Recording, host.Snapshot.DurationUs, Message: notice.Message);
+            }
+            else if (message.Type is "CaptureStarted" or "CapturePaused" or "CaptureResumed" or "Progress" or "ArtifactFinalizing")
+            {
+                var snapshot = message.ReadPayload<RecorderSnapshot>();
+                yield return new(NeveMedia.Domain.RecordingState.Recording, snapshot.DurationUs, snapshot.AudioPeak);
+            }
+        }
+    }
+    public ValueTask DisposeAsync() => host.DisposeAsync();
+}

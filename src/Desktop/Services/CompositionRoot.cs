@@ -31,8 +31,14 @@ internal sealed class CompositionRoot : IDisposable
                 System.Windows.Application.Current.Shutdown(activated ? 0 : 2); return;
             }
             IUserInteraction interaction = new UserInteraction();
-            recording = new FakeRecordingController();
-            model = new(recording, new FakeSharingController(interaction), new WindowsCaptureSourceProvider(), interaction, new RecordingOverlays());
+            recording = new Recording.RecordingController(System.Windows.Application.Current.Dispatcher,
+                notice: message => model?.AddPlatformNotice(message),
+                automaticResult: artifact =>
+                {
+                    if (model is null) return;
+                    model.Result.Load(artifact); model.Navigate("result"); interaction.ShowMain();
+                });
+            model = new(recording, new FakeSharingController(interaction), new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays());
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
             host = new(window, model, interaction);

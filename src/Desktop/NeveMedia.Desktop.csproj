@@ -27,6 +27,12 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
+  <!-- Download the x64 mpv-dev archive as documented in Services/Player/README.md.
+       No download/restore is performed by the build; use the existing PoC2 dependency. -->
+  <ItemGroup Condition="Exists('..\..\poc\PoC2-Mpv\deps\libmpv-2.dll')">
+    <Content Include="..\..\poc\PoC2-Mpv\deps\libmpv-2.dll" Link="libmpv-2.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Opt-in STA contract checks without adding a test SDK or restoring packages. -->
   <Target Name="DesktopContractChecks" AfterTargets="VSTest" DependsOnTargets="Build" Condition="'$(RunDesktopChecks)' == 'true'">
     <PropertyGroup>
@@ -37,4 +43,12 @@
     <Message Importance="high" Text="Desktop STA checks passed. Reports: src/Desktop/artifacts/logic-tests.log or ui-verification.log" />
   </Target>
 
+  <!-- Recorder is a separate x64 process; keep its native/runtime dependencies beside it. -->
+  <Target Name="CopyRecorderWorker" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <MSBuild Projects="..\Recorder.Worker\NeveMedia.Recorder.Worker.csproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=x64;NuGetPackageRoot=$(NuGetPackageRoot)" />
+    <ItemGroup>
+      <RecorderWorkerFiles Include="..\Recorder.Worker\bin\x64\$(Configuration)\net10.0-windows\win-x64\**\*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(RecorderWorkerFiles)" DestinationFiles="@(RecorderWorkerFiles->'$(TargetDir)Recorder\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

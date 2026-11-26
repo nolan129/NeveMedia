@@ -23,7 +23,8 @@ public sealed class RecordViewModel : PageViewModel
     public string[] FrameRates { get; } = ["15", "30"];
     public string[] Qualities { get; } = [UiText.Get("QualityTiny"), UiText.Get("QualityQuick"), UiText.Get("QualityText"), UiText.Get("QualityMotion")];
     public string[] Countdowns { get; } = [UiText.Get("NoCountdown"), UiText.Get("ThreeSeconds"), UiText.Get("FiveSeconds")];
-    public string[] AudioDevices { get; } = [UiText.Get("DefaultDevice"), UiText.Get("FakeDevice")];
+    public string[] AudioDevices { get; private set; } = [UiText.Get("DefaultDevice")];
+    private IReadOnlyList<CaptureAudioDevice> audioDevices = [];
     public int OutputDeviceIndex { get; set; }
     public int MicrophoneDeviceIndex { get; set; }
     public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
@@ -32,6 +33,24 @@ public sealed class RecordViewModel : PageViewModel
     public int SourceIndex { get => sourceIndex; set { if (value is < 0 or > 2 || !Shell.CanConfigure) return; if (Set(ref sourceIndex, value)) RefreshSources(true); } }
     public ICommand RefreshSourcesCommand { get; }
     public void RefreshSources(bool selectFirst = false)
+    {
+        if (sources is WorkerCaptureSourceProvider worker) { _ = RefreshWorkerSources(worker, selectFirst); return; }
+        ApplySources(selectFirst);
+    }
+    private async Task RefreshWorkerSources(WorkerCaptureSourceProvider worker, bool selectFirst)
+    {
+        try
+        {
+            await worker.RefreshAsync();
+            audioDevices = worker.SystemDevices.Concat(worker.MicrophoneDevices).DistinctBy(d => d.Id).ToArray();
+            AudioDevices = new[] { UiText.Get("DefaultDevice") }.Concat(audioDevices.Select(d => d.Label)).ToArray();
+            OutputDeviceIndex = MicrophoneDeviceIndex = 0;
+            Changed(nameof(AudioDevices)); Changed(nameof(OutputDeviceIndex)); Changed(nameof(MicrophoneDeviceIndex));
+            ApplySources(selectFirst);
+        }
+        catch (Exception error) { Shell.ReportError(error); }
+    }
+    private void ApplySources(bool selectFirst)
     {
         string? id = SelectedSource?.Id;
         AvailableSources = SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens();
@@ -65,5 +84,14 @@ public sealed class RecordViewModel : PageViewModel
     public string Estimate => UiText.Format("EstimateFormat", EstimatedBytesPerMinute / 1_000_000m);
     public RecordingRequest CreateRequest(CaptureSource source, PixelRect? region) => new(Guid.NewGuid().ToString(), source, region,
         Sizes[resolutionIndex].Width, Sizes[resolutionIndex].Height, fpsIndex == 0 ? 15 : 30, VideoKbps, AudioKbps,
-        SystemAudio, Microphone, Cursor, OutputDeviceIndex == 1 ? "fake-output" : "default", MicrophoneDeviceIndex == 1 ? "fake-input" : "default");
+        SystemAudio, Microphone, Cursor, DeviceKey(OutputDeviceIndex, true), DeviceKey(MicrophoneDeviceIndex, false));
+    private string DeviceKey(int index, bool output)
+    {
+        if (index == 0) return "default";
+        if (index < 0 || index > audioDevices.Count) throw new InvalidOperationException("Thiết bị âm thanh không còn khả dụng.");
+        var device = audioDevices[index - 1];
+        if (sources is WorkerCaptureSourceProvider worker && !(output ? worker.SystemDevices : worker.MicrophoneDevices).Any(d => d.Id == device.Id))
+            throw new InvalidOperationException(output ? "Hãy chọn thiết bị đầu ra hệ thống." : "Hãy chọn microphone đầu vào.");
+        return device.Id;
+    }
 }

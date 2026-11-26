@@ -1,0 +1,231 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using NeveMedia.Desktop;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Desktop.Views;
+
+internal static class Runner
+{
+    static readonly List<string> results = [];
+    static string output = "";
+    static void Check(bool condition, string label)
+    {
+        if (!condition) throw new InvalidOperationException("FAIL " + label);
+        results.Add("PASS " + label); Console.WriteLine(results[^1]);
+    }
+    static async Task Wait(Func<bool> condition, string label)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!condition()) { if (watch.Elapsed > TimeSpan.FromSeconds(12)) throw new TimeoutException(label); await Task.Delay(40); }
+    }
+    static async Task Reject(Func<Task> action, string label)
+    {
+        bool rejected = false;
+        try { await action(); } catch (Exception error) when (error is ArgumentException or InvalidOperationException or IOException or ObjectDisposedException) { rejected = true; }
+        Check(rejected, label);
+    }
+    [STAThread] public static int Main(string[] args)
+    {
+        string root = Path.GetFullPath(args[1]);
+        output = Path.Combine(root, "src/Desktop/artifacts", "b3-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+        Directory.CreateDirectory(output);
+        var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Dispatcher.BeginInvoke(async () =>
+        {
+            int exit = 1;
+            try
+            {
+                if (args[0] == "--render") await Render(root); else await Smoke(root);
+                results.Add($"TOTAL {results.Count} checks PASS"); exit = 0;
+            }
+            catch (Exception error) { results.Add(error.ToString()); Console.Error.WriteLine(error); }
+            finally { File.WriteAllLines(Path.Combine(output, "results.log"), results); Console.WriteLine(output); app.Shutdown(exit); }
+        });
+        return app.Run();
+    }
+    static async Task Smoke(string root)
+    {
+        string fixture = Path.Combine(output, "owned-video.mp4");
+        File.Copy(Path.Combine(root, "poc/PoC2-Mpv/out/sample-1080p.mp4"), fixture);
+        using var player = new MpvPlayer(0, headless: true);
+        int notifications = 0; player.Changed += (_, _) => Interlocked.Increment(ref notifications);
+        await Reject(() => player.Play(), "play without decoded media rejected");
+        await Reject(() => player.Open(Path.Combine(output, "absent.mp4")), "missing input rejected");
+        await player.Open(fixture, false);
+        await Wait(() => player.Snapshot.State == PlayerState.Paused && player.Snapshot.DurationUs > 0, "paused first frame");
+        Check(player.Snapshot.PositionUs < 200_000, "preview opens paused at first frame");
+        Check(player.Snapshot.DurationUs > 20_000_000, "duration uses integer microseconds");
+        Check(player.Tracks.Any(t => t.Type == "video") && player.Tracks.Any(t => t.Type == "audio"), "native track inventory");
+        await player.Play(); await Wait(() => player.Snapshot.PositionUs > 400_000, "play advance");
+        Check(player.Snapshot.State == PlayerState.Playing, "play advances time-pos");
+        await player.Pause(); await Wait(() => player.Snapshot.State == PlayerState.Paused, "pause");
+        long paused = player.Snapshot.PositionUs; await Task.Delay(450);
+        Check(Math.Abs(player.Snapshot.PositionUs - paused) < 100_000, "pause does not drift");
+        long generation = player.Snapshot.Generation;
+        await player.Seek(8_000_000); await Wait(() => Math.Abs(player.Snapshot.PositionUs - 8_000_000) < 200_000, "seek");
+        Check(player.Snapshot.Generation > generation, "seek increases generation");
+        await player.SetVolume(37); await player.SetMute(true);
+        Check(player.Snapshot.Volume == 37 && player.Snapshot.Mute, "volume and mute snapshot");
+        await player.SetMute(false);
+        foreach (double speed in new[] { .5, .75, 1, 1.25, 1.5, 2 })
+        {
+            await player.Pause(); await player.Seek(2_000_000);
+            await Wait(() => Math.Abs(player.Snapshot.PositionUs - 2_000_000) < 150_000, "speed seek");
+            await player.SetSpeed(speed); await player.Play();
+            long first = player.Snapshot.PositionUs;
+            await Wait(() => player.Snapshot.PositionUs > first + 150_000, "speed readiness");
+            first = player.Snapshot.PositionUs; var watch = Stopwatch.StartNew(); await Task.Delay(850);
+            double advanced = (player.Snapshot.PositionUs - first) / 1_000_000d;
+            Check(Math.Abs(advanced - watch.Elapsed.TotalSeconds * speed) < .25, $"measured playback speed {speed}");
+        }
+        await player.Pause();
+        string aid = player.Tracks.First(t => t.Type == "audio").Id;
+        generation = player.Snapshot.Generation;
+        await player.SelectAudio("no"); await player.SelectAudio(aid);
+        await Wait(() => player.Snapshot.AudioId == aid, "audio select");
+        Check(player.Snapshot.Generation > generation, "audio selection invalidates generation");
+        foreach (string extension in new[] { "srt", "ass", "vtt" })
+        {
+            string path = Path.Combine(output, "subtitle." + extension);
+            File.WriteAllText(path, extension switch {
+                "srt" => "1\n00:00:01,000 --> 00:00:10,000\nTiếng Việt SRT\n",
+                "vtt" => "WEBVTT\n\n00:00:01.000 --> 00:00:10.000\nTiếng Việt VTT\n",
+                _ => "[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:10.00,Default,,0,0,0,,Tiếng Việt ASS\n" });
+            int before = player.Tracks.Count;
+            await player.AddSubtitle(path); await Wait(() => player.Tracks.Count > before, "subtitle load");
+            Check(player.Tracks.Count > before, "sub-add " + extension);
+        }
+        foreach (var track in player.Tracks.Where(t => t.Type == "sub"))
+        { await player.SelectSubtitle(track.Id); Check(player.Snapshot.SubtitleId == track.Id, "select subtitle " + track.Id); }
+        await player.SelectSubtitle("no"); Check(player.Snapshot.SubtitleId == "no", "subtitles off");
+        await player.SetSubtitleDelay(-250_000); await player.SetSubtitleFontSize(52);
+        Check(player.Snapshot.SubtitleDelayUs == -250_000 && player.Snapshot.SubtitleFontSize == 52, "signed subtitle microseconds and font size");
+        await Reject(() => player.SetSpeed(3), "unsupported speed rejected");
+        await Reject(() => player.SetVolume(double.NaN), "nonfinite volume rejected");
+        await Reject(() => player.SelectAudio("99999"), "unknown track rejected");
+        await Reject(() => player.CaptureFrame(fixture), "screenshot cannot overwrite imported media");
+        string protectedPng = Path.Combine(output, "existing.png"); File.WriteAllText(protectedPng, "protected");
+        await Reject(() => player.CaptureFrame(protectedPng), "screenshot cannot overwrite existing PNG");
+        Check(File.ReadAllText(protectedPng) == "protected", "existing screenshot unchanged");
+        await player.SetFullscreen(true); Check(player.Snapshot.Fullscreen, "fullscreen request state"); await player.SetFullscreen(false);
+        await Task.WhenAll(Enumerable.Range(0, 40).Select(i => player.SetVolume(i)));
+        Check(player.Snapshot.Volume == 39, "concurrent commands serialized");
+        await player.Stop(); await Wait(() => player.Snapshot.PositionUs < 100_000 && player.Snapshot.State == PlayerState.Paused, "stop");
+        Check(player.Snapshot.PositionUs < 100_000, "stop returns to first frame paused");
+        await player.Open(fixture, false); await Wait(() => player.Snapshot.State == PlayerState.Paused, "reopen");
+        Check(player.Tracks.All(t => t.Type != "sub"), "replacing media clears external subtitles");
+        player.Dispose(); player.Dispose();
+        using (new FileStream(fixture, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        string renamed = Path.Combine(output, "released-video.mp4"); File.Move(fixture, renamed);
+        Check(File.Exists(renamed), "dispose releases exclusive-open and rename on owned copy");
+        await Reject(() => player.Play(), "commands after dispose rejected");
+        Check(notifications > 10, "native state/time/duration notifications received");
+        using var broken = new MpvPlayer(0, headless: true);
+        string bad = Path.Combine(output, "invalid.mp4"); File.WriteAllText(bad, "not media");
+        await broken.Open(bad); await Wait(() => broken.Snapshot.State == PlayerState.Failed, "invalid media");
+        Check(broken.Snapshot.Error is not null, "asynchronous decode error surfaced");
+    }
+    sealed class Interaction : IUserInteraction
+    { public bool Confirm(string key) => false; public string? ChooseSavePath() => null; public void ShowMain() { } }
+    sealed class Overlays : IRecordingOverlays
+    { public Task<PixelRect?> SelectRegion(CaptureSource source, CancellationToken token) => Task.FromResult<PixelRect?>(null); public Task<bool> Countdown(int seconds, CaptureSource source, CancellationToken token) => Task.FromResult(true); }
+    sealed class PreviewSharing : ISharingController
+    {
+        public RetentionInfo GetRetention(RecordingArtifact artifact) => new(DateTimeOffset.Now.AddHours(24), true);
+        public Task<ShareReceipt> CopyForSend(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task<ShareReceipt> SaveAs(RecordingArtifact artifact) => throw new NotSupportedException();
+        public ShareDragPayload DragPayload(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task DeleteTemporary(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task<ShareReceipt> CopyPath(RecordingArtifact artifact) => throw new NotSupportedException();
+        public Task<ShareReceipt> OpenLocation(RecordingArtifact artifact) => throw new NotSupportedException();
+    }
+    static async Task Render(string root)
+    {
+        var app = System.Windows.Application.Current;
+        foreach (string path in new[] { "Theme/Dark.xaml", "Resources/Strings.vi.xaml", "Views/PageTemplates.xaml" })
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/NeveMedia.Desktop;component/" + path, UriKind.Relative) });
+        using var recorder = new FakeRecordingController(automaticTicks: false);
+        var interaction = new Interaction();
+        using var shell = new MainViewModel(recorder, new PreviewSharing(), new FakeCaptureSourceProvider(), interaction, new Overlays());
+        MainWindow window = new() { DataContext = shell, ShowActivated = false, Left = -16000, Top = -16000 };
+        app.MainWindow = window;
+        var bindings = new StringWriter(); PresentationTraceSources.DataBindingSource.Listeners.Add(new TextWriterTraceListener(bindings));
+        window.Show();
+        string fixture = Path.Combine(output, "gui-owned.mp4"); File.Copy(Path.Combine(root, "poc/PoC2-Mpv/out/sample-1080p.mp4"), fixture);
+        shell.Result.Load(new RecordingArtifact(Guid.NewGuid().ToString(), fixture, 45_000_000, new FileInfo(fixture).Length, 1920, 1080, false));
+        Check(shell.Result.PreviewPath is null && !shell.Result.Preview.HasMedia, "result cannot play before recorder Ready");
+        PlayerActivation.Open(shell, fixture); await Task.Delay(1800);
+        var surface = Find<PlayerSurface>(window)!;
+        var vm = (PlayerPlaybackViewModel)surface.DataContext;
+        await Wait(() => vm.HasMedia || vm.Status.Length > 0, "GUI player");
+        Check(vm.HasMedia, "screen 05 opens real video via activation seam: " + vm.Status);
+        long openedGeneration = vm.Snapshot.Generation;
+        PlayerActivation.Open(shell, fixture);
+        await Wait(() => vm.Snapshot.Generation > openedGeneration && vm.HasMedia, "activation reopens file");
+        Check(vm.Snapshot.Generation > openedGeneration, "activation opens file when screen 05 is already loaded");
+        await vm.PlayPauseCommand.ExecuteAsync();
+        await Wait(() => vm.Snapshot.State == PlayerState.Paused, "pause GUI player");
+        long actualDuration = vm.Snapshot.DurationUs;
+        var seek = Find<Slider>(surface)!;
+        Check(seek.SmallChange == 5_000_000 && seek.LargeChange == 30_000_000, "keyboard seek steps use microseconds");
+        seek.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Right) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        seek.Value = 5_000_000;
+        seek.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window), 0, Key.Right) { RoutedEvent = Keyboard.PreviewKeyUpEvent });
+        await Wait(() => Math.Abs(vm.Snapshot.PositionUs - 5_000_000) < 200_000, "transport seek");
+        Check(Math.Abs(vm.Snapshot.PositionUs - 5_000_000) < 200_000, "routed transport seek reaches native player");
+        await vm.CaptureFrame(Path.Combine(output, "decoded-frame.png"));
+        Check(new FileInfo(Path.Combine(output, "decoded-frame.png")).Length > 1000, "native screenshot writes decoded frame PNG");
+        Save(window, "05-player.png");
+        // Direct native screenshot verifies decoded pixels separately from the WPF HWND bitmap.
+        await vm.FullscreenCommand.ExecuteAsync(); await Task.Delay(600);
+        Window full = app.Windows.Cast<Window>().First(w => w != window);
+        Check(full.WindowStyle == WindowStyle.None, "separate borderless fullscreen window");
+        var controls = (StackPanel)surface.FindName("Transport");
+        await Wait(() => controls.Visibility == Visibility.Collapsed, "fullscreen auto-hide");
+        Check(controls.Visibility == Visibility.Collapsed, "fullscreen controls auto-hide");
+        full.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
+        Check(controls.Visibility == Visibility.Visible, "fullscreen controls reveal on pointer movement");
+        full.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(full), 0, Key.Escape) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        await Task.Delay(600); Check(app.Windows.Count == 1 && !vm.Snapshot.Fullscreen, "routed Esc restores fullscreen");
+        Check(vm.HasMedia, "fullscreen reparent retains decoder");
+        foreach (var size in new[] { (820d, 620d), (1280d, 800d) })
+        {
+            window.Width = size.Item1; window.Height = size.Item2; window.UpdateLayout(); await Task.Delay(120);
+            var play = Find<Button>(surface)!; Point point = play.TransformToAncestor(surface).Transform(new Point());
+            Check(play.ActualWidth > 20 && point.X >= 0 && point.X + play.ActualWidth <= surface.ActualWidth, "play transport fits viewport " + size.Item1);
+            Save(window, $"05-player-{size.Item1}.png");
+        }
+        window.Width = 1000; window.Height = 760;
+        shell.Navigate("home"); await Task.Delay(200);
+        using (new FileStream(fixture, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        Check(!vm.HasMedia, "leaving screen 05 disposes decoder and releases file");
+        shell.Record.CountdownIndex = 0; await shell.StartCommand.ExecuteAsync(); await shell.StopCommand.ExecuteAsync();
+        Check(shell.Result.PreviewPath is null && !shell.Result.Preview.HasMedia, "simulated recording never enters decoder");
+        shell.Result.Load(new RecordingArtifact(Guid.NewGuid().ToString(), fixture, actualDuration, new FileInfo(fixture).Length, 1920, 1080, false));
+        await Task.Delay(1000); await Wait(() => shell.Result.Preview.HasMedia || shell.Result.Preview.Status.Length > 0, "result preview");
+        Check(shell.Result.Preview.HasMedia && shell.Result.Preview.Snapshot.State == PlayerState.Paused, "screen 04 real preview starts paused: " + shell.Result.Preview.Status);
+        Check(shell.Result.Preview.Snapshot.PositionUs < 200_000, "result thumbnail is first decoded frame");
+        Save(window, "04-result.png"); shell.Navigate("home"); await Task.Delay(150);
+        using (new FileStream(fixture, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        File.Move(fixture, Path.Combine(output, "gui-released.mp4"));
+        Check(!shell.Result.Preview.HasMedia, "leaving screen 04 disposes decoder and permits rename");
+        Check(string.IsNullOrWhiteSpace(bindings.ToString()), "no WPF binding errors");
+        File.WriteAllText(Path.Combine(output, "binding.log"), bindings.ToString());
+        window.Close();
+    }
+    static T? Find<T>(DependencyObject item) where T : DependencyObject
+    { if (item is T found) return found; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(item); i++) { var child = Find<T>(VisualTreeHelper.GetChild(item, i)); if (child is not null) return child; } return null; }
+    static void Save(FrameworkElement view, string name)
+    {
+        view.UpdateLayout(); var bitmap = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32); bitmap.Render(view);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap)); using var file = File.Create(Path.Combine(output, name)); encoder.Save(file);
+    }
+}

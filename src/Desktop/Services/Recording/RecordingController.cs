@@ -1,0 +1,111 @@
+using System.IO;
+using System.Windows.Threading;
+using NeveMedia.Application.Recording;
+using NeveMedia.Infrastructure.Media;
+using NeveMedia.Infrastructure.Storage;
+using DomainState = NeveMedia.Domain.RecordingState;
+
+namespace NeveMedia.Desktop.Services.Recording;
+
+public sealed class RecordingController : IRecordingController
+{
+    private readonly Dispatcher dispatcher;
+    private RecordingService? service;
+    private RecordingArtifact? result;
+    private Task<RecordingArtifact?>? stop;
+    private bool starting, disposed, userStop;
+    public RecordingController() : this(Dispatcher.CurrentDispatcher) { }
+    public RecordingController(Dispatcher dispatcher, Action<string>? notice = null, Action<RecordingArtifact>? automaticResult = null)
+    {
+        this.dispatcher = dispatcher;
+        if (notice is not null) Notice += (_, message) => notice(message);
+        if (automaticResult is not null) AutomaticResult += (_, artifact) => automaticResult(artifact);
+    }
+    public static string WorkerPath => Path.Combine(AppContext.BaseDirectory, "Recorder", "NeveMedia.Recorder.Worker.exe");
+    public RecordingSnapshot Snapshot { get; private set; } = new(RecordingState.Idle, 0);
+    public bool AudioMeterAvailable { get; private set; }
+    public event EventHandler<RecordingSnapshot>? Changed;
+    public event EventHandler<string>? Notice;
+    public event EventHandler<RecordingArtifact>? AutomaticResult;
+
+    public async Task Start(RecordingRequest request, CancellationToken cancellationToken = default)
+    {
+        dispatcher.VerifyAccess(); ObjectDisposedException.ThrowIf(disposed, this);
+        if (starting || Snapshot.State is RecordingState.Recording or RecordingState.Paused or RecordingState.Finalizing)
+            throw new InvalidOperationException("Một phiên quay đang hoạt động.");
+        // Validate the entire UI request before reserving capacity or launching a process.
+        var validationDirectory = Path.Combine(Path.GetTempPath(), "NeveMedia-validation");
+        RecorderBackend.Map(request, new(validationDirectory, Path.Combine(validationDirectory, "capture.partial"),
+            Path.Combine(validationDirectory, "video.mp4"), Guid.NewGuid().ToString()));
+        if (!File.Exists(WorkerPath)) throw new FileNotFoundException("Thiếu Recorder worker bên cạnh ứng dụng.", WorkerPath);
+        starting = true;
+        try
+        {
+            if (service is not null) { Detach(service); await service.DisposeAsync(); }
+            result = null; stop = null; userStop = false;
+            var storage = await RecordingStorage.Current;
+            service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
+                new RecorderBackend(request, new RecorderProcessHost(new(WorkerPath))), new RecordingOutputProbe(),
+                new RecordingDisk(), ProcessLivenessProbe.Current);
+            service.Changed += OnChanged; service.Completed += OnCompleted;
+            long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
+            await Task.Run(() => service.StartAsync(new(request.SessionId, request.Source.Id, "custom", bytesPerSecond), cancellationToken));
+        }
+        finally { starting = false; }
+    }
+    public Task Pause() => service is { } active ? Task.Run(active.PauseAsync) : Task.CompletedTask;
+    public Task Resume() => service is { } active ? Task.Run(active.ResumeAsync) : Task.CompletedTask;
+    public Task<RecordingArtifact?> Stop()
+    {
+        dispatcher.VerifyAccess(); userStop = true;
+        return stop ??= StopCore();
+    }
+    private async Task<RecordingArtifact?> StopCore()
+    {
+        if (service is null) return null;
+        var artifact = await Task.Run(service.StopAsync);
+        if (artifact is null) return null;
+        return result ??= Map(artifact);
+    }
+    public Task Cancel() => service is { } active ? Task.Run(active.CancelAsync) : Task.CompletedTask;
+    private RecordingArtifact Map(NeveMedia.Domain.MediaArtifact value)
+    {
+        var info = service!.MediaInfo!;
+        return new(value.Id, value.Path, info.DurationUs, info.Bytes, info.Width, info.Height, false);
+    }
+    private void OnChanged(object? sender, RecordingUpdate update) => Dispatch(() =>
+    {
+        if (sender != service) return;
+        AudioMeterAvailable = update.AudioPeak is not null;
+        var state = update.State switch
+        {
+            DomainState.Recording => RecordingState.Recording, DomainState.Paused => RecordingState.Paused,
+            DomainState.Stopping or DomainState.Finalizing => RecordingState.Finalizing,
+            DomainState.Completed => RecordingState.Ready, DomainState.Failed or DomainState.Cancelled => RecordingState.Canceled,
+            _ => RecordingState.Idle
+        };
+        // Worker currently provides no separate source meters. Never manufacture a peak.
+        Snapshot = new(state, update.DurationUs, update.AudioPeak is { } peak ? peak * 100 : 0, 0);
+        Changed?.Invoke(this, Snapshot);
+        if (update.Message is { } message) Notice?.Invoke(this, message);
+    });
+    private void OnCompleted(object? sender, NeveMedia.Domain.MediaArtifact artifact) => Dispatch(() =>
+    {
+        if (sender != service) return;
+        result = Map(artifact);
+        if (!userStop) AutomaticResult?.Invoke(this, result);
+    });
+    private void Dispatch(Action action)
+    {
+        if (disposed || dispatcher.HasShutdownStarted) return;
+        if (dispatcher.CheckAccess()) action(); else dispatcher.BeginInvoke(action);
+    }
+    private void Detach(RecordingService value) { value.Changed -= OnChanged; value.Completed -= OnCompleted; }
+    public void Dispose()
+    {
+        if (disposed) return;
+        disposed = true;
+        // The application host normally awaits Stop. Disposal is the emergency recovery-preserving path.
+        if (service is not null) { Detach(service); Task.Run(async () => await service.DisposeAsync()).GetAwaiter().GetResult(); }
+    }
+}

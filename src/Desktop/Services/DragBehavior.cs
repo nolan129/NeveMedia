@@ -30,9 +30,10 @@ public static class DragBehavior
         Point current = e.GetPosition(target);
         if (Math.Abs(current.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(current.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         target.ClearValue(StartPointProperty);
+        ShareDragPayload? payload = null;
         try
         {
-            var payload = provider.PrepareDrag();
+            payload = provider.PrepareDrag();
             if (payload is null || payload.IsSimulated || payload.Paths.Count == 0) return;
             if (payload.Paths.Any(p => !Path.IsPathFullyQualified(p) || !File.Exists(p))) throw new IOException(UiText.Get("SourceMissing"));
             StringCollection files = []; files.AddRange(payload.Paths.ToArray());
@@ -41,5 +42,6 @@ public static class DragBehavior
             DragDrop.DoDragDrop(target, data, DragDropEffects.Copy);
         }
         catch (Exception error) { provider.ReportDragFailure(error); }
+        finally { payload?.Lifetime?.Dispose(); }
     }
 }

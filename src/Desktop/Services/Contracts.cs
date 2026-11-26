@@ -32,8 +32,10 @@ public interface IRecordingController : IDisposable
     Task Cancel();
 }
 public sealed record RetentionInfo(DateTimeOffset KeepUntil, bool IsTemporary, bool IsDeleted = false);
-public sealed record ShareReceipt(bool Completed, bool IsSimulated, string? Destination = null);
-public sealed record ShareDragPayload(IReadOnlyList<string> Paths, bool IsSimulated);
+// SavedArtifact: set by SaveAs on success (UserSaved copy) so the UI can run Copy+Save by calling CopyForSend(SavedArtifact).
+public sealed record ShareReceipt(bool Completed, bool IsSimulated, string? Destination = null, RecordingArtifact? SavedArtifact = null);
+// Lifetime (optional) holds the artifact lease during OLE drag; the UI must Dispose it in a finally after DoDragDrop.
+public sealed record ShareDragPayload(IReadOnlyList<string> Paths, bool IsSimulated, IDisposable? Lifetime = null);
 public interface ISharingController
 {
     RetentionInfo GetRetention(RecordingArtifact artifact);
@@ -42,6 +44,8 @@ public interface ISharingController
     ShareDragPayload DragPayload(RecordingArtifact artifact);
     Task DeleteTemporary(RecordingArtifact artifact);
     Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact);
+    // Only 24 hours or 7 days are accepted by real implementations; never shortens an already granted deadline.
+    Task<RetentionInfo> ExtendRetention(RecordingArtifact artifact, TimeSpan extension) => ExtendRetention(artifact);
     Task<ShareReceipt> CopyPath(RecordingArtifact artifact);
     Task<ShareReceipt> OpenLocation(RecordingArtifact artifact);
 }
