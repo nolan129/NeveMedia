@@ -3,7 +3,7 @@ using NeveMedia.Desktop.Services;
 
 namespace NeveMedia.Desktop;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     private readonly CompositionRoot root = new();
     protected override async void OnStartup(StartupEventArgs e)

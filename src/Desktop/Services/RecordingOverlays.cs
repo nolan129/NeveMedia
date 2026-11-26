@@ -16,7 +16,7 @@ public sealed class RecordingOverlays : IRecordingOverlays
         Window window = new()
         {
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
-            AllowsTransparency = true, Background = (Brush)Application.Current.FindResource("SelectionScrimBrush"),
+            AllowsTransparency = true, Background = (Brush)System.Windows.Application.Current.FindResource("SelectionScrimBrush"),
             Topmost = true, ShowInTaskbar = false, Title = UiText.Get("Region"),
             Width = monitor.Bounds.Width, Height = monitor.Bounds.Height
         };
@@ -34,9 +34,9 @@ public sealed class RecordingOverlays : IRecordingOverlays
         cancellationToken.ThrowIfCancellationRequested();
         var window = CreateWindow(monitor);
         Canvas canvas = new() { Background = Brushes.Transparent, Cursor = Cursors.Cross };
-        TextBlock label = new() { Text = UiText.Get("RegionHint"), FontSize = (double)Application.Current.FindResource("OverlayLabelSize"), Background = (Brush)Application.Current.FindResource("PanelBrush"), Padding = new(12), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };
+        TextBlock label = new() { Text = UiText.Get("RegionHint"), FontSize = (double)System.Windows.Application.Current.FindResource("OverlayLabelSize"), Background = (Brush)System.Windows.Application.Current.FindResource("PanelBrush"), Padding = new(12), TextWrapping = TextWrapping.Wrap, MaxWidth = 520 };
         Canvas.SetLeft(label, 24); Canvas.SetTop(label, 24);
-        Rectangle selection = new() { Stroke = (Brush)Application.Current.FindResource("AccentBrush"), StrokeThickness = 2, Fill = (Brush)Application.Current.FindResource("SelectionFillBrush") };
+        Rectangle selection = new() { Stroke = (Brush)System.Windows.Application.Current.FindResource("AccentBrush"), StrokeThickness = 2, Fill = (Brush)System.Windows.Application.Current.FindResource("SelectionFillBrush") };
         canvas.Children.Add(selection); canvas.Children.Add(label); window.Content = canvas;
         PixelRect? result = null;
         bool committed = false, closed = false;
@@ -68,10 +68,10 @@ public sealed class RecordingOverlays : IRecordingOverlays
         if (seconds == 0) return !cancellationToken.IsCancellationRequested;
         if (seconds is not (3 or 5)) throw new ArgumentOutOfRangeException(nameof(seconds));
         var window = CreateWindow(monitor);
-        TextBlock count = new() { FontSize = (double)Application.Current.FindResource("CountdownSize"), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
+        TextBlock count = new() { FontSize = (double)System.Windows.Application.Current.FindResource("CountdownSize"), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
         StackPanel panel = new() { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(count);
-        panel.Children.Add(new TextBlock { Text = UiText.Get("CountdownHint"), TextAlignment = TextAlignment.Center, FontSize = (double)Application.Current.FindResource("OverlayLabelSize") });
+        panel.Children.Add(new TextBlock { Text = UiText.Get("CountdownHint"), TextAlignment = TextAlignment.Center, FontSize = (double)System.Windows.Application.Current.FindResource("OverlayLabelSize") });
         window.Content = panel;
         using CancellationTokenSource canceled = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         window.KeyDown += (_, e) => { if (e.Key == Key.Escape && window.IsActive) { canceled.Cancel(); e.Handled = true; } };

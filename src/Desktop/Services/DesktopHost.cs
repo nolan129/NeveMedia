@@ -36,7 +36,7 @@ internal sealed class DesktopHost : IDisposable
             e.Cancel = true; window.Hide(); model.Report("TrayHidden");
             tray.ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
         }
-        else { exiting = true; Application.Current.Shutdown(); }
+        else { exiting = true; System.Windows.Application.Current.Shutdown(); }
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -69,7 +69,7 @@ internal sealed class DesktopHost : IDisposable
                 }
                 if (model.IsBusy) return;
             }
-            exiting = true; Application.Current.Shutdown();
+            exiting = true; System.Windows.Application.Current.Shutdown();
         }
         catch (Exception error) { model.ReportError(error); }
         finally { exitRequested = false; }

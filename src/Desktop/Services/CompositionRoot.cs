@@ -21,20 +21,20 @@ internal sealed class CompositionRoot : IDisposable
             if (args.Contains("--self-test") || args.Contains("--render-check"))
             {
                 await DesktopVerification.Run(output, args.Contains("--render-check"));
-                Application.Current.Shutdown(0); return;
+                System.Windows.Application.Current.Shutdown(0); return;
             }
             instance = new();
             if (!instance.IsPrimary)
             {
                 bool activated = await instance.ActivateExisting();
                 if (!activated) MessageBox.Show(UiText.Get("ActivationFailed"), UiText.Get("AppName"));
-                Application.Current.Shutdown(activated ? 0 : 2); return;
+                System.Windows.Application.Current.Shutdown(activated ? 0 : 2); return;
             }
             IUserInteraction interaction = new UserInteraction();
             recording = new FakeRecordingController();
             model = new(recording, new FakeSharingController(interaction), new WindowsCaptureSourceProvider(), interaction, new RecordingOverlays());
             MainWindow window = new() { DataContext = model };
-            Application.Current.MainWindow = window;
+            System.Windows.Application.Current.MainWindow = window;
             host = new(window, model, interaction);
             instance.Listen(() => window.Dispatcher.BeginInvoke(interaction.ShowMain));
             window.Show();
@@ -45,7 +45,7 @@ internal sealed class CompositionRoot : IDisposable
             File.WriteAllText(Path.Combine(output, "failure.log"), error.ToString());
             if (!args.Contains("--self-test") && !args.Contains("--render-check"))
                 MessageBox.Show(UiText.Format("OperationError", error.Message), UiText.Get("AppName"));
-            Application.Current.Shutdown(1);
+            System.Windows.Application.Current.Shutdown(1);
         }
     }
     public void Dispose() { host?.Dispose(); model?.Dispose(); recording?.Dispose(); instance?.Dispose(); }

@@ -139,7 +139,7 @@ internal static class DesktopVerification
         PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
         MainWindow window = new() { DataContext = model, ShowActivated = false, Opacity = 0 };
-        Application.Current.MainWindow = window;
+        System.Windows.Application.Current.MainWindow = window;
         window.Show();
         try
         {
@@ -224,7 +224,7 @@ internal static class DesktopVerification
         {
             Task<PixelRect?> selecting = overlays.SelectRegion(monitor, cancel.Token);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var overlay = Application.Current.Windows.OfType<Window>().Single(w => w != main);
+            var overlay = System.Windows.Application.Current.Windows.OfType<Window>().Single(w => w != main);
             NativeMethods.GetWindowRect(new WindowInteropHelper(overlay).Handle, out var bounds);
             check(bounds.Left == monitor.Bounds.X && bounds.Top == monitor.Bounds.Y && bounds.Right == monitor.Bounds.Right && bounds.Bottom == monitor.Bounds.Bottom, "region overlay covers exact physical monitor bounds");
             cancel.Cancel();
@@ -237,7 +237,7 @@ internal static class DesktopVerification
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); cancel.Cancel();
             check(!await countdown, "cancel three-second countdown closes native overlay");
         }
-        check(Application.Current.Windows.OfType<Window>().All(w => w == main), "no native overlay windows leaked");
+        check(System.Windows.Application.Current.Windows.OfType<Window>().All(w => w == main), "no native overlay windows leaked");
     }
     private static async Task VerifyTray(MainViewModel model, FakeRecordingController recorder, Action<bool, string> check)
     {
