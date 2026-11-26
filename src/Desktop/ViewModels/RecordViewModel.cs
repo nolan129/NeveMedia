@@ -28,9 +28,15 @@ public sealed class RecordViewModel : PageViewModel
     public int OutputDeviceIndex { get; set; }
     public int MicrophoneDeviceIndex { get; set; }
     public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
-    public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); CommandManager.InvalidateRequerySuggested(); } } }
+    public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); Changed(nameof(RegionSummary)); CommandManager.InvalidateRequerySuggested(); } } }
+        private readonly Dictionary<string, PixelRect> regions = new();
+    public bool IsRegionTab => SourceIndex == 2;
+    public PixelRect? RegionFor(CaptureSource? source) => source is not null && regions.TryGetValue(source.Id, out var remembered) ? RegionGeometry.Restore(source.Bounds, remembered) : null;
+    public void SetRegion(CaptureSource source, PixelRect region) { regions[source.Id] = region; Changed(nameof(RegionSummary)); }
+    public string RegionSummary => RegionFor(SelectedSource) is { } r
+        ? UiText.Format("RegionSummaryFormat", r.Width, r.Height, r.X, r.Y) : UiText.Get("RegionNotChosen");
     public string SourceDescription => SelectedSource?.Label ?? UiText.Get("SourceMissing");
-    public int SourceIndex { get => sourceIndex; set { if (value is < 0 or > 2 || !Shell.CanConfigure) return; if (Set(ref sourceIndex, value)) RefreshSources(true); } }
+    public int SourceIndex { get => sourceIndex; set { if (value is < 0 or > 2 || !Shell.CanConfigure) return; if (Set(ref sourceIndex, value)) { Changed(nameof(IsRegionTab)); Changed(nameof(RegionSummary)); RefreshSources(true); } } }
     public ICommand RefreshSourcesCommand { get; }
     public void RefreshSources(bool selectFirst = false)
     {

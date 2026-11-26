@@ -63,6 +63,15 @@ public sealed class RecordingOverlays : IRecordingOverlays
         finally { if (!closed) window.Close(); }
     }
 
+    public async Task<RegionEdit?> EditRegion(CaptureSource monitor, PixelRect? initial, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var editor = new RegionEditorWindow(monitor, initial);
+        using var registration = cancellationToken.Register(() => editor.Dispatcher.BeginInvoke(editor.Cancel));
+        editor.Show(); editor.Activate();
+        return await editor.Result;
+    }
+
     public async Task<bool> Countdown(int seconds, CaptureSource monitor, CancellationToken cancellationToken)
     {
         if (seconds == 0) return !cancellationToken.IsCancellationRequested;

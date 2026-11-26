@@ -68,6 +68,12 @@ public interface IUserInteraction
 public interface IRecordingOverlays
 {
     Task<PixelRect?> SelectRegion(CaptureSource monitor, CancellationToken cancellationToken);
+    // Select first, then resize/move/type exact numbers; nothing starts until the user confirms (RegionEdit.StartRequested = 'Bắt đầu quay').
+    async Task<RegionEdit?> EditRegion(CaptureSource monitor, PixelRect? initial, CancellationToken cancellationToken)
+    {
+        var picked = await SelectRegion(monitor, cancellationToken);
+        return picked is { } region ? new RegionEdit(region, true) : null;
+    }
     Task<bool> Countdown(int seconds, CaptureSource monitor, CancellationToken cancellationToken);
 }
 public interface IDragPayloadProvider

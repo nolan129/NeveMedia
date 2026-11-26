@@ -1,0 +1,40 @@
+using System.Windows.Interop;
+using NeveMedia.Desktop.Services;
+
+namespace NeveMedia.Tests;
+
+public class RecordingBorderWindowTests
+{
+    private static T OnSta<T>(Func<T> work)
+    {
+        T result = default!; Exception? error = null;
+        var thread = new Thread(() => { try { result = work(); } catch (Exception e) { error = e; } });
+        thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
+        if (error is not null) throw new Exception("STA failure", error);
+        return result;
+    }
+
+    [Fact] public void Border_is_click_through_noactivate_and_excluded_from_capture()
+    {
+        var (excluded, affinity, style) = OnSta(() =>
+        {
+            var window = new RecordingBorderWindow(new PixelRect(100, 100, 640, 360), "Đang quay · test");
+            window.Show();
+            nint h = new WindowInteropHelper(window).Handle;
+            NativeMethods.GetWindowDisplayAffinity(h, out uint a);
+            long ex = NativeMethods.GetWindowLongPtr(h, -20).ToInt64();
+            bool flag = window.ExcludedFromCapture; window.Close();
+            return (flag, a, ex);
+        });
+        Assert.True(excluded); Assert.Equal(0x11u, affinity);
+        Assert.NotEqual(0, style & 0x20);        // WS_EX_TRANSPARENT: clicks pass through
+        Assert.NotEqual(0, style & 0x08000000);  // WS_EX_NOACTIVATE
+        Assert.NotEqual(0, style & 0x80);        // WS_EX_TOOLWINDOW
+    }
+
+    [Fact] public void Border_pause_and_update_do_not_throw() => OnSta(() =>
+    {
+        var window = new RecordingBorderWindow(new PixelRect(0, 0, 200, 200), "Đang quay · x");
+        window.Show(); window.SetPaused(true); window.Update(new PixelRect(10, 10, 300, 300)); window.SetPaused(false); window.Close(); return 0;
+    });
+}

@@ -42,6 +42,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DemoCommand = new RelayCommand(_ => Report("StaticActionNotice"));
         StartCommand = new(Start, ReportError, () => !IsBusy && Record.SelectedSource is not null);
         StopCommand = new(Stop, ReportError, () => IsRecordingActive);
+        ChooseRegionCommand = new(ChooseRegion, ReportError, () => !IsBusy && Record.SelectedSource is not null && Record.IsRegionTab);
         PauseCommand = new(PauseOrResume, ReportError, () => IsRecordingActive);
         CancelCommand = new(Cancel, ReportError, () => IsBusy && State != RecordingState.Finalizing);
         ToggleRecordingCommand = new(async () => { if (IsRecordingActive) await Stop(); else if (!IsBusy) await Start(); }, ReportError, () => State != RecordingState.Finalizing);
@@ -78,6 +79,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ICommand DemoCommand { get; }
     public AsyncCommand StartCommand { get; }
     public AsyncCommand StopCommand { get; }
+    public AsyncCommand ChooseRegionCommand { get; }
+    public RecordingRequest? ActiveRequest { get; private set; }
     public AsyncCommand PauseCommand { get; }
     public AsyncCommand CancelCommand { get; }
     public AsyncCommand ToggleRecordingCommand { get; }
@@ -110,11 +113,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             PixelRect? region = null;
             if (Record.SourceIndex == 2)
             {
-                region = await overlays.SelectRegion(source, token);
-                if (region is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
+                region = Record.RegionFor(source);
+                if (region is null)
+                {   // nothing chosen yet: open the editor instead of failing
+                    var edit = await overlays.EditRegion(source, null, token);
+                    if (edit is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
+                    Record.SetRegion(source, edit.Region); region = edit.Region;
+                }
                 source = source with { Kind = CaptureKind.Region };
             }
-            var request = Record.CreateRequest(source, region);
+            var request = Record.CreateRequest(source, region); ActiveRequest = request;
             // Warm the worker/storage while the countdown is shown so Start is nearly instant afterwards.
             Task warm = recording.Prepare(request, token);
             bool counted;
@@ -131,6 +139,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); }
         finally { preparing = false; if (starting) { starting = false; Changed(nameof(IsStarting)); } preparation.Dispose(); preparation = null; NotifyRecording(); }
+    }
+    private async Task ChooseRegion()
+    {
+        if (IsBusy || Record.SelectedSource is not { } source) return;
+        preparation = new(); preparing = true; NotifyRecording();
+        var token = preparation.Token; RegionEdit? edit = null;
+        try
+        {
+            edit = await overlays.EditRegion(source, Record.RegionFor(source), token);
+            if (edit is not null) Record.SetRegion(source, edit.Region);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally { preparing = false; preparation.Dispose(); preparation = null; NotifyRecording(); }
+        if (edit is { StartRequested: true }) await Start();
     }
     private async Task PauseOrResume()
     {

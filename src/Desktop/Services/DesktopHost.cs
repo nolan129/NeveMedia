@@ -15,6 +15,7 @@ internal sealed class DesktopHost : IDisposable
     private readonly Forms.NotifyIcon tray;
     private GlobalHotkeys? hotkeys;
     private FloatingRecorderWindow? floating;
+    private readonly RecordingBorderController border = new();
     private bool exiting, exitRequested;
     public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction)
     {
@@ -41,6 +42,9 @@ internal sealed class DesktopHost : IDisposable
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is not (nameof(MainViewModel.State) or nameof(MainViewModel.IsStarting))) return;
+        bool borderVisible = model.IsRecordingActive || model.IsStarting;
+        if (borderVisible && model.ActiveRequest is { } active) { border.Show(active); border.SetPaused(model.State == RecordingState.Paused); }
+        else if (!borderVisible) border.Hide();
         tray.Text = UiText.Get(model.IsRecordingActive ? "TrayRecording" : "AppName");
         bool showBar = model.IsRecordingActive || model.IsStarting;
         if (showBar && floating is null) ShowFloating();
@@ -79,7 +83,7 @@ internal sealed class DesktopHost : IDisposable
     {
         exiting = true;
         model.PropertyChanged -= ModelChanged; window.Closing -= Closing; window.SourceInitialized -= Initialized;
-        hotkeys?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
+        hotkeys?.Dispose(); border.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }
 }
 

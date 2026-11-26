@@ -20,6 +20,8 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Desktop\Contracts.cs" />
+    <Compile Include="..\..\src\Desktop\Services\Overlays\RegionGeometry.cs" Link="Desktop\RegionGeometry.cs" />
+    <Compile Include="..\..\src\Desktop\Services\Overlays\RecordingBorderWindow.cs" Link="Desktop\RecordingBorderWindow.cs" />
     <Compile Include="..\..\src\Desktop\Services\Sharing\*.cs" Link="Desktop\Sharing\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Desktop\Services\SingleInstance.cs" Link="Desktop\SingleInstance.cs" />
     <Compile Include="..\..\src\Desktop\Services\NativeMethods.cs" Link="Desktop\NativeMethods.cs" />

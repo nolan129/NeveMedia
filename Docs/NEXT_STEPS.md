@@ -6,10 +6,9 @@
 4. Hoàn thiện màn 09 File gần đây (dữ liệu thật, lọc, Thùng rác khi xóa file thật), meter âm thanh native, AudioGap.
 5. M2: màn 07 (nén/cắt/chuyển đổi), H.265, process audio, hiệu ứng click, player nâng cao. M3: AI (ADR-5).
 
-## Hoãn vì Codex hết credit (2026-11-26 21:58)
-Phản hồi của anh sau M1 (3 mục), brief sẵn ở %TEMP%\delegate\nevemedia-dotC\c1.md, c2.md:
-- Đã sửa: quay vùng chọn ra toàn màn hình (worker dùng source.SourceRect; commit d48df07).
-- C2 (chưa làm): giảm độ trễ khởi động quay — Prepare/CancelPrepare thật (làm nóng khi đếm ngược), lệnh worker PrepareCapture; mục tiêu <=0,5s từ hết đếm ngược đến CaptureStarted.
-- C1 (chưa làm): viền vùng đang quay (loại khỏi capture), chọn vùng trước rồi chỉnh/di chuyển mới quay, gọi Prepare khi đếm ngược, thanh nổi hiện ngay 'Đang khởi động…'.
-
-- Codex reset lúc 23:17 +07:00 (2026-11-26, theo anh). Claude đang tự làm C1/C2 trước mốc; qua mốc giao Codex phần còn lại (kiểm tra review/test, mở rộng, đợt C).
+## Phản hồi của anh sau M1 (2026-11-26 tối) — Claude đã tự làm trong lúc Codex hết credit
+- Đã xong: quay vùng chọn ra toàn màn hình (worker dùng source.SourceRect).
+- Đã xong: giảm độ trễ bắt đầu quay — Prepare/CancelPrepare (làm nóng worker + storage khi đếm ngược), warm-up thiết bị trong worker, thanh nổi hiện ngay 'Đang khởi động…'. Còn ~0,7-0,9s do thư viện (Record() -> status Recording: khởi tạo encoder/audio). Phương án nếu cần ~0: PrepareCapture ở worker gọi Record() rồi Pause ngay, StartCapture chỉ Resume (đổi lại có thể có vài frame tiền cuộn).
+- Đã xong: viền khi quay (click-through, loại khỏi capture bằng WDA_EXCLUDEFROMCAPTURE; chưa có tùy chọn bật/tắt trong Cài đặt), chọn vùng kiểu chọn-trước/chỉnh-sau (8 tay nắm, di chuyển, phím mũi tên, nhập W/H/X/Y).
+- Chưa làm: tùy chọn 'Hiện viền khi quay' trong Cài đặt; lưu vùng gần nhất qua lần mở lại app (mới nhớ trong phiên); test render overlay chỉnh vùng.
+- Codex reset 23:17 +07:00 (đã đặt hẹn giờ): giao Codex rà soát/test, đợt C (nghiệm thu ACC/MED), màn 09 File gần đây.

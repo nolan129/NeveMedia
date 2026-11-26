@@ -211,6 +211,14 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="StopRecording">Dừng quay</sys:String>
     <sys:String x:Key="Recording">Đang quay</sys:String>
     <sys:String x:Key="Paused">Đang tạm dừng</sys:String>
+    <sys:String x:Key="ChooseRegion">Chọn / chỉnh vùng…</sys:String>
+    <sys:String x:Key="RegionNotChosen">Chưa chọn vùng. Bấm “Chọn / chỉnh vùng…” hoặc bấm Bắt đầu để chọn.</sys:String>
+    <sys:String x:Key="RegionSummaryFormat">Vùng {0}×{1} tại ({2}, {3})</sys:String>
+    <sys:String x:Key="RegionEditHint">Kéo chuột để chọn vùng. Sau đó kéo tay nắm để đổi kích thước, kéo trong vùng để di chuyển, phím mũi tên dịch 1 px (Shift = 10 px) hoặc nhập số chính xác. Esc để hủy.</sys:String>
+    <sys:String x:Key="RegionStartNow">Bắt đầu quay</sys:String>
+    <sys:String x:Key="RegionDone">Xong</sys:String>
+    <sys:String x:Key="BorderRecordingFormat">Đang quay · {0}</sys:String>
+    <sys:String x:Key="BorderRegionFormat">vùng {0}×{1}</sys:String>
     <sys:String x:Key="Starting">Đang khởi động…</sys:String>
     <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
     <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
