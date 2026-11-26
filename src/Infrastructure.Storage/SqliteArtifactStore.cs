@@ -8,13 +8,15 @@ namespace NeveMedia.Infrastructure.Storage;
 
 /// <summary>One serialized coordinator per database, shared by every store instance and host process.
 /// Keep callbacks bounded; never run AI/media work inside them. Do not nest ExecuteAsync.</summary>
-public sealed class SqliteArtifactStore : IArtifactStore
+public sealed class SqliteArtifactStore : IArtifactStore, IDisposable
 {
     public const int SchemaVersion = 2;
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.OrdinalIgnoreCase);
     private readonly string databasePath;
     private readonly string connectionString;
     private readonly ISessionManifestStore? manifests;
+    private SqliteConnection? connection;
+    private bool disposed;
 
     public SqliteArtifactStore(string databasePath, ISessionManifestStore? manifests = null)
     {
@@ -35,12 +37,34 @@ public sealed class SqliteArtifactStore : IArtifactStore
         await gate.WaitAsync(cancellationToken);
         try
         {
+            ObjectDisposedException.ThrowIf(disposed, this);
             Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
             using var coordinator = await AcquireCoordinatorAsync(cancellationToken);
-            using var connection = new SqliteConnection(connectionString);
-            connection.Open();
+            if (connection is null)
+            {
+                connection = new SqliteConnection(connectionString);
+                connection.Open();
+                using var configure = connection.CreateCommand();
+                configure.CommandText = "PRAGMA journal_mode=WAL;";
+                if (!string.Equals(configure.ExecuteScalar() as string, "wal", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Durable WAL mode is required for artifact storage.");
+            }
             Migrate(connection);
             return await action(new Session(connection, manifests));
+        }
+        finally { gate.Release(); }
+    }
+
+    public void Dispose()
+    {
+        var gate = Gates.GetOrAdd(databasePath, _ => new SemaphoreSlim(1, 1));
+        gate.Wait();
+        try
+        {
+            if (disposed) return;
+            connection?.Dispose();
+            connection = null;
+            disposed = true;
         }
         finally { gate.Release(); }
     }
@@ -112,9 +136,35 @@ public sealed class SqliteArtifactStore : IArtifactStore
 
     private sealed class Session(SqliteConnection connection, ISessionManifestStore? manifests) : IArtifactStoreSession
     {
+        private SqliteTransaction? transaction;
+        private readonly HashSet<string> dirtyManifests = new(StringComparer.Ordinal);
+
+        public async Task AtomicAsync(Func<Task> action)
+        {
+            if (transaction is not null) throw new InvalidOperationException("Nested atomic callbacks are not supported.");
+            using (var tx = connection.BeginTransaction())
+            {
+                transaction = tx;
+                try { await action(); tx.Commit(); }
+                catch { dirtyManifests.Clear(); throw; }
+                finally { transaction = null; }
+            }
+            foreach (var id in dirtyManifests.ToArray()) RefreshManifest(id);
+            dirtyManifests.Clear();
+        }
+
+        private void InTransaction(Action action)
+        {
+            if (transaction is not null) { action(); return; }
+            using var tx = connection.BeginTransaction();
+            transaction = tx;
+            try { action(); tx.Commit(); }
+            finally { transaction = null; }
+        }
         private SqliteCommand Command(string sql, params (string Name, object? Value)[] parameters)
         {
             var command = connection.CreateCommand();
+            command.Transaction = transaction;
             command.CommandText = sql;
             foreach (var (name, value) in parameters) command.Parameters.AddWithValue(name, value ?? DBNull.Value);
             return command;
@@ -141,6 +191,8 @@ public sealed class SqliteArtifactStore : IArtifactStore
 
         public void SaveArtifact(MediaArtifact artifact, IReadOnlyList<ArtifactFile>? files = null)
         {
+            artifact = artifact with { Path = CacheRoots.Normalize(artifact.Path) };
+            files = files?.Select(f => f with { Path = CacheRoots.Normalize(f.Path) }).ToArray();
             EntityId.Validate(artifact.Id);
             ArgumentOutOfRangeException.ThrowIfNegative(artifact.Bytes);
             ArgumentOutOfRangeException.ThrowIfNegative(artifact.DurationUs);
@@ -149,6 +201,8 @@ public sealed class SqliteArtifactStore : IArtifactStore
             var existing = FindArtifact(artifact.Id);
             if (existing is not null)
             {
+                if (artifact.State == ArtifactState.Deleted && existing.State != ArtifactState.Deleted)
+                    throw new InvalidOperationException("Deletion must complete through its durable journal.");
                 if (existing.State != artifact.State && !StateTransitions.CanTransition(existing.State, artifact.State))
                     throw new InvalidStateTransitionException(nameof(MediaArtifact), existing.State, artifact.State);
                 if (existing.Revision != artifact.Revision || existing.Ownership != artifact.Ownership || existing.ParentId != artifact.ParentId || existing.SessionId != artifact.SessionId)
@@ -173,7 +227,7 @@ public sealed class SqliteArtifactStore : IArtifactStore
                     Json(associated.OrderBy(f => f.Path)) != Json(GetFiles(artifact.Id).OrderBy(f => f.Path)))
                     throw new InvalidOperationException("Shared/deleting file manifests are immutable.");
             }
-            using (var tx = connection.BeginTransaction())
+            InTransaction(() =>
             {
                 Write("""
                     INSERT INTO artifacts(id,revision,session_id,parent_id,path,ownership,state,bytes,data)
@@ -188,8 +242,7 @@ public sealed class SqliteArtifactStore : IArtifactStore
                         Write("INSERT INTO artifact_files(path,artifact_id,ownership,data) VALUES($path,$id,$ownership,$data)",
                             ("$path", file.Path), ("$id", file.ArtifactId), ("$ownership", (int)file.Ownership), ("$data", Json(file)));
                 }
-                tx.Commit();
-            }
+            });
             RefreshManifest(artifact.SessionId);
         }
 
@@ -199,6 +252,8 @@ public sealed class SqliteArtifactStore : IArtifactStore
         public void SaveLease(OperationLease lease)
         {
             EntityId.Validate(lease.Id);
+            if (!Enum.IsDefined(lease.Kind) || lease.OwnerProcessIdentity.Pid <= 0 || lease.OwnerProcessIdentity.StartedUtc == default ||
+                lease.HeartbeatUtc < lease.AcquiredUtc) throw new ArgumentException("Invalid lease identity or heartbeat.");
             var artifact = FindArtifact(lease.ArtifactId) ?? throw new KeyNotFoundException(lease.ArtifactId);
             if (artifact.State is ArtifactState.Expiring or ArtifactState.DeletePending or ArtifactState.Deleted or ArtifactState.Missing)
                 throw new InvalidOperationException("Cannot acquire or renew a lease on an unavailable artifact.");
@@ -292,15 +347,14 @@ public sealed class SqliteArtifactStore : IArtifactStore
             var persisted = GetPendingDeletions().SingleOrDefault(i => i.Id == intent.Id) ?? throw new InvalidOperationException("No pending deletion intent.");
             if (Json(persisted) != Json(intent) || deleted.State != ArtifactState.Deleted || deleted.Id != intent.ArtifactId || deleted.Revision != intent.Revision)
                 throw new InvalidOperationException("Completion does not match intent.");
-            using (var tx = connection.BeginTransaction())
+            InTransaction(() =>
             {
                 Write("UPDATE artifacts SET state=$state,data=$data WHERE id=$id", ("$state", (int)ArtifactState.Deleted), ("$data", Json(deleted)), ("$id", deleted.Id));
                 Write("DELETE FROM subtitle_cues WHERE artifact_id=$id AND ownership=$ownership", ("$id", deleted.Id), ("$ownership", (int)ArtifactOwnership.ManagedTemporary));
                 Write("DELETE FROM artifact_files WHERE artifact_id=$id", ("$id", deleted.Id));
                 Write("UPDATE deletion_journal SET completed_utc=$completed,data=$data WHERE id=$id", ("$completed", completedUtc.ToString("O")),
                     ("$data", Json(intent with { CompletedUtc = completedUtc })), ("$id", intent.Id));
-                tx.Commit();
-            }
+            });
             RefreshManifest(deleted.SessionId);
         }
         public void MarkOrphan(OrphanFile orphan) => Write("INSERT INTO orphan_files(path,data) VALUES($path,$data) ON CONFLICT(path) DO NOTHING", ("$path", orphan.Path), ("$data", Json(orphan)));
@@ -312,6 +366,7 @@ public sealed class SqliteArtifactStore : IArtifactStore
         private void RefreshManifest(string? sessionId)
         {
             if (manifests is null || sessionId is null) return;
+            if (transaction is not null) { dirtyManifests.Add(sessionId); return; }
             var session = GetSessions().Single(s => s.Id == sessionId);
             var artifacts = Read<MediaArtifact>("SELECT data FROM artifacts WHERE session_id=$session ORDER BY id", ("$session", sessionId));
             var ids = artifacts.Select(a => a.Id).ToHashSet(StringComparer.Ordinal);

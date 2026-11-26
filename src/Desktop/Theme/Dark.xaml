@@ -139,6 +139,16 @@
     <sys:Double x:Key="IconSize46">46</sys:Double>
     <sys:Double x:Key="IconSize66">66</sys:Double>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <SolidColorBrush x:Key="SelectionScrimBrush" Color="#69000000" />
+    <SolidColorBrush x:Key="SelectionFillBrush" Color="#328664F5" />
+    <sys:Double x:Key="OverlayLabelSize">18</sys:Double>
+    <sys:Double x:Key="CountdownSize">96</sys:Double>
+    <DrawingImage x:Key="AppLogo">
+        <DrawingImage.Drawing><DrawingGroup>
+            <GeometryDrawing Brush="{StaticResource AccentBrush}" Geometry="M4,0 L20,0 Q24,0 24,4 L24,20 Q24,24 20,24 L4,24 Q0,24 0,20 L0,4 Q0,0 4,0 Z" />
+            <GeometryDrawing Brush="{StaticResource ForegroundBrush}" Geometry="M5,12 L12,5 L19,12 L17,12 L17,19 L13,19 L13,14 L11,14 L11,19 L7,19 L7,12 Z" />
+        </DrawingGroup></DrawingImage.Drawing>
+    </DrawingImage>
     <Style x:Key="ResultAction" TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="HorizontalContentAlignment" Value="Center" />

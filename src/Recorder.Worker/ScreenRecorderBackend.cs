@@ -14,6 +14,9 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     private FileStream? output;
     private StartCaptureRequest? request;
     private readonly ConcurrentQueue<RecorderNotice> notices = new();
+    private readonly ConcurrentQueue<FinalizeTiming> timings = new();
+    private FinalizeDiagnostics? diagnostics;
+    private long finishingStarted;
     private TaskCompletionSource completion = NewSignal(), recording = NewSignal(), paused = NewSignal();
     private readonly Stopwatch clock = new();
     private readonly object clockLock = new();
@@ -26,7 +29,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         get
         {
             if (failure is not null) throw new IOException("Native recorder failed", failure);
-            lock (clockLock) return new(state, clock.ElapsedTicks * 1_000_000 / Stopwatch.Frequency);
+            lock (clockLock) return new(state, (long)((decimal)clock.ElapsedTicks * 1_000_000 / Stopwatch.Frequency), Finalize: diagnostics?.Current);
         }
     }
     public IReadOnlyList<RecorderNotice> DrainNotices()
@@ -35,6 +38,17 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         while (notices.TryDequeue(out var item)) result.Add(item);
         return result;
     }
+    public IReadOnlyList<FinalizeTiming> DrainTimings()
+    {
+        var result = new List<FinalizeTiming>();
+        while (timings.TryDequeue(out var item)) result.Add(item);
+        return result;
+    }
+    private void EnsureDiagnostics() => diagnostics ??= new(timing =>
+    {
+        timings.Enqueue(timing);
+        Console.Error.WriteLine(System.Text.Json.JsonSerializer.Serialize(new { type = "FinalizeTiming", timing }, RecorderProtocol.Json));
+    });
     public object ProbeSources() => new
     {
         monitors = NativeRecorder.GetDisplays().Select(d => new { d.DeviceName }),
@@ -113,7 +127,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             {
                 if (e.Status == RecorderStatus.Recording) { state = "Recording"; clock.Start(); recording.TrySetResult(); }
                 if (e.Status == RecorderStatus.Paused) { state = "Paused"; clock.Stop(); paused.TrySetResult(); }
-                if (e.Status == RecorderStatus.Finishing) { state = "Finalizing"; clock.Stop(); }
+                if (e.Status == RecorderStatus.Finishing) { state = "Finalizing"; clock.Stop(); finishingStarted = Stopwatch.GetTimestamp(); }
             }
         };
         recorder.OnRecordingFailed += (_, e) =>
@@ -122,7 +136,12 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             lock (clockLock) { clock.Stop(); state = "Failed"; }
             completion.TrySetException(failure); recording.TrySetException(failure); paused.TrySetException(failure);
         };
-        recorder.OnRecordingComplete += (_, _) => completion.TrySetResult();
+        recorder.OnRecordingComplete += (_, _) =>
+        {
+            if (finishingStarted != 0) diagnostics?.Record("nativeFinishing", finishingStarted);
+            if (!stopping) failure = new IOException("Capture ended before StopCapture; recovery retained");
+            completion.TrySetResult();
+        };
         output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
         recorder.Record(output);
         await recording.Task.WaitAsync(ct);
@@ -139,17 +158,30 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     private async Task FinishCaptureAsync(CancellationToken ct)
     {
         if (recorder is null) return;
-        if (!stopping) { stopping = true; lock (clockLock) clock.Stop(); recorder.Stop(); }
-        await completion.Task.WaitAsync(ct);
-        recorder.Dispose(); recorder = null;
-        if (output is not null) { await output.FlushAsync(ct); await output.DisposeAsync(); output = null; }
+        EnsureDiagnostics();
+        await diagnostics!.MeasureAsync("nativeFinalize", async () =>
+        {
+            if (!stopping)
+            {
+                stopping = true;
+                lock (clockLock) clock.Stop();
+                long start = Stopwatch.GetTimestamp();
+                recorder.Stop();
+                diagnostics.Record("nativeStopCall", start);
+            }
+            await completion.Task.WaitAsync(ct);
+        });
+        diagnostics.Measure("nativeDispose", () => { recorder.Dispose(); recorder = null; return true; });
+        if (output is not null)
+            await diagnostics.MeasureAsync("fileFlush", async () => { await output.FlushAsync(ct); await output.DisposeAsync(); output = null; });
     }
     public async Task<RecorderArtifact> StopAsync(CancellationToken ct)
     {
         await FinishCaptureAsync(ct);
-        var result = await RecordingFinalizer.FinalizeAsync(request!, ct);
+        var result = await RecordingFinalizer.FinalizeAsync(request!, ct, diagnostics: diagnostics);
         foreach (var notice in result.Notices) notices.Enqueue(notice);
         state = "Ready";
+        diagnostics!.Complete();
         return result.Artifact;
     }
     public async Task CancelAsync(CancellationToken ct)

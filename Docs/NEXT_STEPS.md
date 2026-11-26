@@ -9,3 +9,5 @@
 ## Hoãn vì Codex hết credit (2026-11-26)
 - M1 đợt A: A2 (Recorder worker+IPC) dừng giữa chừng; A1 (Domain+Storage), A3 (UI 01-04) trạng thái xem PROJECT_STATE. Đã ghi file một phần trong src/ (chưa commit). Khi có credit: kiểm build/test phần đã ghi rồi resume session Codex (không giao lại mù).
 - Brief gốc: %TEMP%\delegate\nevemedia-dotA\a1.md, a2.md, a3.md (có thể mất khi dọn temp).
+
+- Codex hồi hạn mức lúc 18:14 +07:00 (theo người dùng). Sau mốc: resume 3 session Codex đợt A (A1 01a21773-b4be-76a1-a104-f508ac3bb9a6, A2 01a21773-c00f-7573-bdda-16df255665fe, A3 01a21773-d226-71f3-a1cc-0a7bb19e00e2) với brief delta.

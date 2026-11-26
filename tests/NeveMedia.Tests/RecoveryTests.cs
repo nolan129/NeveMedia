@@ -31,7 +31,7 @@ public class RecoveryTests
         using var f = new StorageFixture(); var a = await f.Artifact();
         var crashing = new FaultingFileSystem(f.Files) { Failure = new SimulatedCrashException() };
         await Assert.ThrowsAsync<SimulatedCrashException>(() => new CleanupService(f.Store, f.Clock, f.Roots, f.Clipboard, crashing).DeleteAsync(a.Id));
-        var reopened = new SqliteArtifactStore(f.Database);
+        using var reopened = new SqliteArtifactStore(f.Database);
         Assert.Single(await reopened.ExecuteAsync(s => Task.FromResult(s.GetPendingDeletions())));
         Assert.Equal(1, (await f.Recovery().RunAsync()).Cleanup.Deleted);
         Assert.Equal(0, (await f.Recovery().RunAsync()).Cleanup.Deleted);
@@ -76,7 +76,7 @@ public class RecoveryTests
         var a = await f.Artifact(ArtifactState.Writing, path: Path.Combine(f.Root, "Sessions", session.Id, "capture.partial"), sessionId: session.Id);
         var result = await f.Recovery().RunAsync(); Assert.Equal(1, result.RecoveredArtifacts);
         var artifacts = await f.Store.ExecuteAsync(s => Task.FromResult(s.ListArtifacts()));
-        var recovered = Assert.Single(artifacts.Where(x => x.ParentId == a.Id));
+        var recovered = Assert.Single(artifacts, x => x.ParentId == a.Id);
         Assert.NotEqual(a.Id, recovered.Id); Assert.NotEqual(a.Path, recovered.Path); Assert.Equal(ArtifactState.Recoverable, recovered.State);
         Assert.Equal(f.Clock.UtcNow.AddDays(7), recovered.RetainUntilUtc); Assert.Equal(File.ReadAllBytes(a.Path), File.ReadAllBytes(recovered.Path));
         Assert.Throws<InvalidOperationException>(recovered.EnsureReady); Assert.Equal(0, (await f.Recovery().RunAsync()).RecoveredArtifacts);
@@ -125,7 +125,7 @@ public class RecoveryTests
     public async Task Missing_database_recovers_manifest_as_unverified_artifact()
     {
         using var f = new StorageFixture(); var session = await f.Session(); var a = await f.Artifact(expired: false, sessionId: session.Id);
-        File.Delete(f.Database); await f.Recovery().RunAsync();
+        f.RecreateDatabase(); await f.Recovery().RunAsync();
         var recovered = await f.Get(a.Id); Assert.NotNull(recovered); Assert.Equal(ArtifactState.Recoverable, recovered.State);
         Assert.Equal(f.Clock.UtcNow.AddDays(7), recovered.RetainUntilUtc); Assert.True(File.Exists(a.Path));
     }
@@ -133,7 +133,7 @@ public class RecoveryTests
     public async Task Deleted_tombstone_in_manifest_does_not_resurrect_after_database_loss()
     {
         using var f = new StorageFixture(); var session = await f.Session(); var a = await f.Artifact(sessionId: session.Id);
-        await f.Cleanup.DeleteAsync(a.Id); File.Delete(f.Database); await f.Recovery().RunAsync();
+        await f.Cleanup.DeleteAsync(a.Id); f.RecreateDatabase(); await f.Recovery().RunAsync();
         Assert.Equal(ArtifactState.Deleted, (await f.Get(a.Id)).State); Assert.False(File.Exists(a.Path));
     }
     [Fact]

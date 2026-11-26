@@ -7,7 +7,7 @@ public static class EntityId
     public static string New() => Guid.NewGuid().ToString("D");
     public static void Validate(string id)
     {
-        if (!Guid.TryParse(id, out _) && !(id.Length == 26 && id.All(c => "0123456789ABCDEFGHJKMNPQRSTVWXYZ".Contains(c))))
+        if (string.IsNullOrEmpty(id) || (!Guid.TryParse(id, out _) && !(id.Length == 26 && id[0] <= '7' && id.All(c => "0123456789ABCDEFGHJKMNPQRSTVWXYZ".Contains(c)))))
             throw new ArgumentException("An ID must be a Guid or canonical ULID.", nameof(id));
     }
 }

@@ -14,6 +14,7 @@ internal sealed class CompositionRoot : IDisposable
     private DesktopHost? host;
     public async Task Start(string[] args)
     {
+        ApplicationConfiguration.Initialize();
         string output = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../..", "artifacts"));
         try
         {

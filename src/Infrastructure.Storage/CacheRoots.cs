@@ -82,6 +82,10 @@ public sealed class CacheRoots : ICacheRoots
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         if (!System.IO.Path.IsPathFullyQualified(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
             throw new ArgumentException("An ordinary absolute filesystem path is required.", nameof(path));
+        // GetFullPath itself removes Windows trailing dots/spaces, so reject aliases BEFORE normalizing.
+        if (OperatingSystem.IsWindows() && path.Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
+            .Any(segment => segment is not ("." or "..") && (segment.EndsWith(' ') || segment.EndsWith('.'))))
+            throw new ArgumentException("Ambiguous Windows path segments are not allowed.");
         var full = System.IO.Path.GetFullPath(path).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
         if (OperatingSystem.IsWindows() && full.AsSpan(2).Contains(':')) throw new ArgumentException("Alternate data streams are not managed files.");
         return full;

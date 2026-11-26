@@ -31,7 +31,8 @@ public sealed class SessionManifestStore(CacheRoots roots) : ISessionManifestSto
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            // One explicit durable flush after serialization, rather than flushing every small JSON write.
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, manifest);
                 stream.Flush(flushToDisk: true);

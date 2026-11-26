@@ -6,6 +6,7 @@ public interface IRecorderBackend : IAsyncDisposable
 {
     RecorderSnapshot Snapshot { get; }
     IReadOnlyList<RecorderNotice> DrainNotices();
+    IReadOnlyList<FinalizeTiming> DrainTimings() => [];
     object ProbeSources();
     Task StartAsync(StartCaptureRequest request, CancellationToken cancellationToken);
     Task PauseAsync(CancellationToken cancellationToken);
@@ -61,6 +62,8 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Task commandsTask = Task.CompletedTask;
         Task progress = ReportAsync(lifetime);
+        var received = new Dictionary<string, string>(StringComparer.Ordinal);
+        int queued = 0;
         try
         {
             while (await pipe.ReadAsync(lifetime.Token) is { } command)
@@ -68,14 +71,29 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
                 if (command.SessionId != sessionId || command.Sequence <= commandSequence)
                     throw new ProtocolException("InvalidSequence", "Wrong session or non-increasing command sequence");
                 commandSequence = command.Sequence;
+                if (Interlocked.Increment(ref queued) > 64)
+                    throw new ProtocolException("CommandQueueFull", "Too many commands pending");
+                string fingerprint = command.Type + "\n" + command.Payload.GetRawText();
+                bool first = !received.ContainsKey(command.MessageId);
+                if (first)
+                {
+                    if (received.Count >= 4096) throw new ProtocolException("CommandLimit", "Session command limit reached");
+                    received.Add(command.MessageId, fingerprint);
+                }
                 // Cancel must be able to interrupt Stop/remux; all backend calls remain serialized.
-                if (command.Type == "CancelJob")
+                if (command.Type == "CancelJob" && first)
                 {
                     RecorderProtocol.ValidateCommand(command);
                     operation.Cancel();
                 }
                 var previous = commandsTask;
-                commandsTask = ExecuteAfterAsync(previous, command, lifetime.Token);
+                commandsTask = ExecuteQueuedAsync(previous, command, lifetime.Token);
+            }
+
+            async Task ExecuteQueuedAsync(Task previous, ControlMessage command, CancellationToken token)
+            {
+                try { await ExecuteAfterAsync(previous, command, token); }
+                finally { Interlocked.Decrement(ref queued); }
             }
         }
         finally
@@ -156,6 +174,8 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
                     await ReplyAsync("ArtifactFinalizing", new RecorderSnapshot(state, backend.Snapshot.DurationUs));
                     artifact = await backend.StopAsync(timeout.Token);
                     state = "Ready";
+                    foreach (var timing in backend.DrainTimings())
+                        await ReplyAsync("Progress", new RecorderSnapshot("Finalizing", artifact.DurationUs, Finalize: timing));
                     await ReplyAsync("CaptureStopped", new RecorderSnapshot("Stopped", artifact.DurationUs));
                     foreach (var notice in backend.DrainNotices()) await ReplyAsync("Warning", notice);
                     await ReplyAsync("ArtifactReady", artifact);
@@ -168,6 +188,8 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
                         await backend.CancelAsync(flush.Token);
                     }
                     state = "Cancelled";
+                    foreach (var timing in backend.DrainTimings())
+                        await ReplyAsync("Progress", new RecorderSnapshot("Finalizing", backend.Snapshot.DurationUs, Finalize: timing));
                     await ReplyAsync("CaptureStopped", new RecorderSnapshot(state, backend.Snapshot.DurationUs));
                     break;
             }
@@ -204,6 +226,8 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
                 if (state is "Recording" or "Paused" or "Finalizing")
                 {
                     await EmitAsync("Progress", backend.Snapshot, sessionId, ct);
+                    foreach (var timing in backend.DrainTimings())
+                        await EmitAsync("Progress", new RecorderSnapshot("Finalizing", backend.Snapshot.DurationUs, Finalize: timing), sessionId, ct);
                     foreach (var notice in backend.DrainNotices()) await EmitAsync("Warning", notice, sessionId, ct);
                 }
             }

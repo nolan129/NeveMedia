@@ -35,7 +35,9 @@ public sealed class FragmentedMp4Probe : IRecoveryProbe
             }
             stream.Position = end;
         }
-        return Task.FromResult(fragments > 0 ? FragmentValidity.Valid : FragmentValidity.Invalid);
+        // A recognizable MP4 without a complete fMP4 fragment might be an ordinary MP4 or need
+        // a stronger media probe. Lack of this specific structure is not proof that it is disposable.
+        return Task.FromResult(fragments > 0 ? FragmentValidity.Valid : hasFtyp ? FragmentValidity.Unknown : FragmentValidity.Invalid);
     }
 
     private static bool HasValidTraf(byte[] moof)

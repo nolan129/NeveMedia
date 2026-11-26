@@ -13,19 +13,24 @@ public sealed class RecoveryService(IArtifactStore store, IClock clock, CacheRoo
 {
     public async Task<RecoveryReport> RunAsync(CancellationToken cancellationToken = default)
     {
-        // Parse all manifests before any destructive action. Unknown versions/corruption fail closed.
-        var snapshots = manifests.ReadAll();
         var counts = await store.ExecuteAsync(async session =>
         {
-            foreach (var snapshot in snapshots)
+            // Parse under the same coordinator used by manifest writers. Fail closed before cleanup.
+            var snapshots = manifests.ReadAll();
+            await session.AtomicAsync(async () =>
             {
-                if (!session.GetSessions().Any(s => s.Id == snapshot.Session.Id)) session.SaveSession(snapshot.Session);
-                foreach (var job in snapshot.Jobs)
+                foreach (var snapshot in snapshots)
+                    if (!session.GetSessions().Any(s => s.Id == snapshot.Session.Id)) session.SaveSession(snapshot.Session);
+                foreach (var job in snapshots.SelectMany(s => s.Jobs))
                     if (!session.GetJobs().Any(j => j.Id == job.Id)) session.SaveJob(job);
-                foreach (var artifact in snapshot.Artifacts)
+                var remaining = snapshots.SelectMany(s => s.Artifacts).DistinctBy(a => a.Id).ToList();
+                while (remaining.Count > 0)
                 {
+                    var artifact = remaining.FirstOrDefault(a => a.ParentId is null || session.FindArtifact(a.ParentId) is not null);
+                    if (artifact is null) throw new InvalidDataException("Recovery manifests have missing or cyclic artifact parents.");
+                    remaining.Remove(artifact);
                     if (session.FindArtifact(artifact.Id) is not null) continue;
-                    var associated = snapshot.Files.Where(f => f.ArtifactId == artifact.Id).ToArray();
+                    var associated = snapshots.SelectMany(s => s.Files).Where(f => f.ArtifactId == artifact.Id).DistinctBy(f => f.Path).ToArray();
                     // Manifest recovery never grants permission to delete external/saved content.
                     if (artifact.Ownership == ArtifactOwnership.ManagedTemporary)
                         foreach (var file in associated) roots.EnsureManagedPath(file.Path);
@@ -45,7 +50,7 @@ public sealed class RecoveryService(IArtifactStore store, IClock clock, CacheRoo
                     }
                     session.SaveArtifact(imported, associated.Length == 0 ? null : associated);
                 }
-            }
+            });
 
             var removed = 0;
             foreach (var lease in session.GetLeases())
@@ -93,15 +98,36 @@ public sealed class RecoveryService(IArtifactStore store, IClock clock, CacheRoo
                 }
 
                 var id = StableId("recovered:" + artifact.Id + ":" + artifact.Revision);
-                if (session.FindArtifact(id) is not null) continue; // Includes tombstones: never resurrect a deleted recovery.
+                if (session.FindArtifact(id) is not null)
+                {
+                    // Crash after output commit but before source bookkeeping. Includes tombstones:
+                    // never recreate an already deleted recovery or extend its deadline on every startup.
+                    session.SaveArtifact(new RetentionPolicy(clock).OnRecoverable(artifact.TransitionTo(ArtifactState.Recoverable))
+                        with { CleanupDeferredReason = "RecoverySource:" + id });
+                    continue;
+                }
                 var destination = Path.Combine(roots.ManagedRoots[0], "Artifacts", id, "recovered.mp4");
                 var partial = destination + ".partial";
-                var jobId = StableId("recovery-job:" + artifact.Id + ":" + artifact.Revision);
-                var previousJob = session.GetJobs().SingleOrDefault(j => j.Id == jobId);
+                var previousJob = session.GetJobs().FirstOrDefault(j => j.Type == "RecoveryCopy" && j.OutputId == id);
                 if (previousJob?.IsActive == true) continue;
-                var job = previousJob ?? new Job(jobId, "RecoveryCopy", JobState.Queued, [artifact.Id], id,
+                if (previousJob is not null && (!previousJob.InputIds.Contains(artifact.Id) ||
+                    !(previousJob.OwnedPaths ?? []).Contains(partial, StringComparer.OrdinalIgnoreCase) ||
+                    !(previousJob.OwnedPaths ?? []).Contains(destination, StringComparer.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("Recovery job does not own its staging paths.");
+                if (previousJob is null && (File.Exists(partial) || File.Exists(destination)))
+                {
+                    session.MarkOrphan(new OrphanFile(File.Exists(destination) ? destination : partial, clock.UtcNow, "UnownedRecoveryOutput"));
+                    continue;
+                }
+                var job = new Job(EntityId.New(), "RecoveryCopy", JobState.Queued, [artifact.Id], id,
                     0, 0, false, null, ProcessLivenessProbe.Current, [partial, destination]);
-                if (previousJob is null) session.SaveJob(job);
+                await session.AtomicAsync(() =>
+                {
+                    session.SaveJob(job);
+                    job = job.TransitionTo(JobState.Running);
+                    session.SaveJob(job);
+                    return Task.CompletedTask;
+                });
                 // Failed job retries reuse the owned output; never overwrite a complete recovered artifact.
                 roots.EnsureManagedPath(destination);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
@@ -110,6 +136,8 @@ public sealed class RecoveryService(IArtifactStore store, IClock clock, CacheRoo
                     if (File.Exists(partial))
                     {
                         if (previousJob is null) throw new InvalidDataException("Unowned recovery partial must be inspected manually.");
+                        if (AllArtifacts(session).SelectMany(a => session.GetFiles(a.Id)).Any(f => f.Path.Equals(partial, StringComparison.OrdinalIgnoreCase)))
+                            throw new InvalidOperationException("Registered artifact staging file was preserved.");
                         files.Delete(partial);
                     }
                     using (roots.GuardDeletion(artifact.Path))
@@ -126,16 +154,37 @@ public sealed class RecoveryService(IArtifactStore store, IClock clock, CacheRoo
                 var recoveredArtifact = new RetentionPolicy(clock).OnRecoverable(new MediaArtifact(id, 1, destination,
                     ArtifactOwnership.ManagedTemporary, clock.UtcNow, ArtifactState.Recoverable)
                 { ParentId = artifact.Id, SessionId = artifact.SessionId, Kind = artifact.Kind, Bytes = files.Length(destination) });
-                session.SaveArtifact(recoveredArtifact);
-                if (job.State == JobState.Queued)
+                await session.AtomicAsync(() =>
                 {
-                    job = job.TransitionTo(JobState.Running);
-                    session.SaveJob(job);
+                    session.SaveArtifact(recoveredArtifact);
                     session.SaveJob(job.TransitionTo(JobState.Succeeded) with { Progress = 1 });
-                }
-                session.SaveArtifact(new RetentionPolicy(clock).OnRecoverable(artifact.TransitionTo(ArtifactState.Recoverable))
-                    with { CleanupDeferredReason = "RecoverySource:" + id });
+                    session.SaveArtifact(new RetentionPolicy(clock).OnRecoverable(artifact.TransitionTo(ArtifactState.Recoverable))
+                        with { CleanupDeferredReason = "RecoverySource:" + id });
+                    return Task.CompletedTask;
+                });
                 recovered++;
+            }
+            // Job manifests can own staging files even when a crash preceded artifact creation.
+            // Register them before cleanup so deletion still uses the normal ownership/journal path.
+            var ownedFiles = AllArtifacts(session).SelectMany(a => session.GetFiles(a.Id)).Select(f => f.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var job in session.GetJobs().Where(j => !j.IsActive))
+            foreach (var path in job.OwnedPaths ?? [])
+            {
+                if (!path.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) || ownedFiles.Contains(path) || !files.Exists(path)) continue;
+                if (session.GetJobs().Any(j => j.IsActive && (j.OwnedPaths ?? []).Contains(path, StringComparer.OrdinalIgnoreCase))) continue;
+                roots.EnsureManagedPath(path);
+                var validity = await probe.InspectAsync(path, cancellationToken);
+                if (validity == FragmentValidity.Unknown) continue;
+                var artifactId = StableId("job-partial:" + job.Id + ":" + path);
+                if (session.FindArtifact(artifactId) is not null) continue;
+                var candidate = new MediaArtifact(artifactId, 1, path, ArtifactOwnership.ManagedTemporary, clock.UtcNow, ArtifactState.Recoverable)
+                {
+                    Bytes = files.Length(path), IntegrityStatus = validity == FragmentValidity.Invalid ? IntegrityStatus.Invalid : IntegrityStatus.Unknown,
+                    RetainUntilUtc = validity == FragmentValidity.Valid ? clock.UtcNow + RetentionPolicy.RecoveryRetention : clock.UtcNow
+                };
+                session.SaveArtifact(candidate);
+                ownedFiles.Add(path);
+                if (validity == FragmentValidity.Valid) recovered++;
             }
             var orphans = 0;
             var known = AllArtifacts(session).SelectMany(a => session.GetFiles(a.Id)).Select(f => Path.GetFullPath(f.Path))

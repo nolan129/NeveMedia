@@ -23,6 +23,7 @@ public sealed class RecorderProcessHost : IRecorderService
     private readonly Channel<ControlMessage> events = Channel.CreateBounded<ControlMessage>(new BoundedChannelOptions(256)
     { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = false, SingleWriter = false });
     private readonly object stopLock = new();
+    private readonly object eventLock = new();
     private NamedPipeServerStream? server;
     private NdjsonConnection? pipe;
     private IRecorderWorkerProcess? process;
@@ -129,6 +130,7 @@ public sealed class RecorderProcessHost : IRecorderService
         if (pipe is null || sessionId is null || failed != 0) throw new InvalidOperationException("Worker is not connected");
         string id = messageId ?? Guid.NewGuid().ToString();
         if (!RecorderProtocol.IsId(id)) throw new ArgumentException("Invalid messageId", nameof(messageId));
+        if (pending.Count >= 4096 && !pending.ContainsKey(id)) throw new ProtocolException("CommandLimit", "Session command limit reached");
         var element = System.Text.Json.JsonSerializer.SerializeToElement(payload, RecorderProtocol.Json);
         string fingerprint = type + "\n" + element.GetRawText();
         var candidate = new Pending(type, fingerprint, new(TaskCreationOptions.RunContinuationsAsynchronously));
@@ -206,19 +208,26 @@ public sealed class RecorderProcessHost : IRecorderService
 
     private void Publish(ControlMessage message)
     {
-        if (message.Type is "CaptureStarted" or "CapturePaused" or "CaptureResumed" or "CaptureStopped" or "Progress" or "ArtifactFinalizing")
-            Volatile.Write(ref snapshot, message.ReadPayload<RecorderSnapshot>());
-        else if (message.Type == "ArtifactReady")
-            Volatile.Write(ref snapshot, new("Ready", message.ReadPayload<RecorderArtifact>().DurationUs));
-        events.Writer.TryWrite(message);
+        lock (eventLock)
+        {
+            if (failed != 0) return;
+            if (message.Type is "CaptureStarted" or "CapturePaused" or "CaptureResumed" or "CaptureStopped" or "Progress" or "ArtifactFinalizing")
+                Volatile.Write(ref snapshot, message.ReadPayload<RecorderSnapshot>());
+            else if (message.Type == "ArtifactReady")
+                Volatile.Write(ref snapshot, new("Ready", message.ReadPayload<RecorderArtifact>().DurationUs));
+            events.Writer.TryWrite(message);
+        }
     }
 
     private void Fail(string code, string message)
     {
-        if (Interlocked.Exchange(ref failed, 1) != 0) return;
-        Volatile.Write(ref snapshot, Snapshot with { State = "Failed" });
-        if (sessionId is not null) events.Writer.TryWrite(ControlMessage.Create("JobFailed", new RecorderFailure(code, message, recoveryPath, true), sessionId, Interlocked.Increment(ref receivedSequence), sessionId));
-        foreach (var item in pending.Values) item.Reply.TrySetException(new ProtocolException(code, message));
+        lock (eventLock)
+        {
+            if (Interlocked.Exchange(ref failed, 1) != 0) return;
+            Volatile.Write(ref snapshot, Snapshot with { State = "Failed" });
+            if (sessionId is not null) events.Writer.TryWrite(ControlMessage.Create("JobFailed", new RecorderFailure(code, message, recoveryPath, true), sessionId, Interlocked.Increment(ref receivedSequence), sessionId));
+            foreach (var item in pending.Values) item.Reply.TrySetException(new ProtocolException(code, message));
+        }
         process?.Terminate();
     }
 

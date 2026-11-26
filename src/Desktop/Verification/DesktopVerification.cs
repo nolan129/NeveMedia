@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -46,6 +48,7 @@ internal static class DesktopVerification
         using MainViewModel model = new(recorder, sharing, new FakeCaptureSourceProvider(), interaction, overlays);
         var settings = model.Record;
         Check(model.Navigation.Count == 6, "exactly six navigation destinations");
+        Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");
         foreach (var item in model.Navigation)
         { model.NavigateCommand.Execute(item.Key); Check(model.Navigation.Count(i => i.IsSelected) == 1 && item.IsSelected, $"navigation {item.Key}"); }
         Check(settings.EstimatedBytesPerMinute == 7_980_000, "default preset uses 8.4 decimal MB estimate");
@@ -108,6 +111,22 @@ internal static class DesktopVerification
         Check(model.Result.Artifact is not null, "cancel new recording preserves previous result");
         settings.SelectedSource = null; Check(!model.StartCommand.CanExecute(null), "start disabled without selected source");
         settings.RefreshSources(true);
+        string testScope = Guid.NewGuid().ToString();
+        using (SingleInstance primary = new(testScope))
+        {
+            Check(primary.IsPrimary, "primary instance owns named mutex");
+            using SingleInstance secondary = await Task.Run(() => new SingleInstance(testScope));
+            Check(!secondary.IsPrimary, "secondary instance cannot acquire named mutex");
+            TaskCompletionSource activated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            primary.Listen(() => activated.TrySetResult());
+            using (NamedPipeClientStream malformed = new(".", primary.PipeName, PipeDirection.Out, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+            {
+                await malformed.ConnectAsync(2000); await malformed.WriteAsync(new byte[] { 0 });
+            }
+            Check(await secondary.ActivateExisting(), "secondary sends activation over current-user pipe");
+            await activated.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Check(activated.Task.IsCompletedSuccessfully, "primary handles activation after malformed client");
+        }
         if (render) await Render(output, model, recorder, Check);
         results.Add($"TOTAL {results.Count} passed; 0 failed");
         await File.WriteAllLinesAsync(Path.Combine(output, render ? "ui-verification.log" : "logic-tests.log"), results);
@@ -142,24 +161,96 @@ internal static class DesktopVerification
             }
             model.Navigate("result"); window.UpdateLayout(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             var menu = Descendants(window).OfType<Wpf.Ui.Controls.DropDownButton>().First();
-            var flyout = (ContextMenu)menu.Flyout;
+            var flyout = menu.Flyout as ContextMenu ?? throw new InvalidOperationException("Result menu is missing.");
             flyout.PlacementTarget = menu; flyout.IsOpen = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             check(flyout.Items.OfType<MenuItem>().All(i => i.Command is not null), "result menu commands resolve across popup boundary");
             flyout.IsOpen = false;
             await recorder.Start(model.Record.CreateRequest(model.Record.SelectedSource!, null));
             FloatingRecorderWindow floating = new() { DataContext = new FloatingRecorderViewModel(model), ShowActivated = false, Opacity = 0 };
+            List<string> nativeWarnings = [];
+            FloatingRecorderInterop.Attach(floating, window, nativeWarnings.Add);
+            nint foreground = NativeMethods.GetForegroundWindow();
             floating.Show();
             var floatingRoot = (FrameworkElement)floating.Content;
             floatingRoot.Measure(new Size(540, 100)); floatingRoot.Arrange(new Rect(0, 0, 540, 100)); floatingRoot.UpdateLayout();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             Save(floatingRoot, new(540, 100), Path.Combine(output, "floating.png"));
             check(floating.Topmost && !floating.ShowActivated, "floating is topmost and does not request activation");
+            nint floatingHandle = new WindowInteropHelper(floating).Handle;
+            check((NativeMethods.GetWindowLongPtr(floatingHandle, -20).ToInt64() & 0x08000000) != 0, "native WS_EX_NOACTIVATE set on floating recorder");
+            check(NativeMethods.SendMessage(floatingHandle, 0x0021, 0, 0) == 3, "mouse activation returns MA_NOACTIVATE");
+            check(NativeMethods.GetForegroundWindow() == foreground, "showing floating recorder leaves foreground unchanged");
+            bool affinity = NativeMethods.GetWindowDisplayAffinity(floatingHandle, out uint value) && value == 0x11;
+            check(affinity || nativeWarnings.Count > 0, "capture affinity verified or explicit fallback reported");
+            await File.WriteAllLinesAsync(Path.Combine(output, "native-check.log"), new[] {
+                $"WDA_EXCLUDEFROMCAPTURE readback: {affinity}",
+                "No real capture tested. Foreground/style/message checks are automated only."
+            }.Concat(nativeWarnings));
             floating.Close(); await recorder.Cancel();
+            await VerifyHotkeys(window, model, check);
+            await VerifyOverlays(window, check);
+            await VerifyTray(model, recorder, check);
             listener.Flush();
             check(new FileInfo(bindings).Length == 0, "zero WPF binding warnings");
         }
         finally { window.Close(); PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); }
+    }
+    private static async Task VerifyHotkeys(Window main, MainViewModel model, Action<bool, string> check)
+    {
+        nint firstHandle = new WindowInteropHelper(main).Handle;
+        Window other = new() { ShowActivated = false };
+        nint secondHandle = new WindowInteropHelper(other).EnsureHandle();
+        try
+        {
+            using GlobalHotkeys first = new(firstHandle, model);
+            using GlobalHotkeys conflicting = new(secondHandle, model);
+            check(model.PlatformNotice.Contains("Ctrl+Alt+R", StringComparison.Ordinal) && model.PlatformNotice.Contains("Ctrl+Alt+P", StringComparison.Ordinal), "native hotkey conflicts are reported for both bindings");
+            NativeMethods.SendMessage(firstHandle, 0x0312, 1, 0);
+            check(model.IsRecordingActive, "WM_HOTKEY record starts fake recording");
+            NativeMethods.SendMessage(firstHandle, 0x0312, 2, 0);
+            check(model.State == RecordingState.Paused, "WM_HOTKEY pause toggles state");
+            NativeMethods.SendMessage(firstHandle, 0x0312, 1, 0);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            check(model.State == RecordingState.Ready && model.CurrentPage == model.Result, "WM_HOTKEY record stops into result");
+        }
+        finally { other.Close(); }
+    }
+    private static async Task VerifyOverlays(Window main, Action<bool, string> check)
+    {
+        var monitor = new WindowsCaptureSourceProvider().GetScreens().First();
+        RecordingOverlays overlays = new();
+        using (CancellationTokenSource cancel = new())
+        {
+            Task<PixelRect?> selecting = overlays.SelectRegion(monitor, cancel.Token);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var overlay = Application.Current.Windows.OfType<Window>().Single(w => w != main);
+            NativeMethods.GetWindowRect(new WindowInteropHelper(overlay).Handle, out var bounds);
+            check(bounds.Left == monitor.Bounds.X && bounds.Top == monitor.Bounds.Y && bounds.Right == monitor.Bounds.Right && bounds.Bottom == monitor.Bounds.Bottom, "region overlay covers exact physical monitor bounds");
+            cancel.Cancel();
+            check(await selecting is null, "cancel region closes native overlay without selection");
+        }
+        check(await overlays.Countdown(0, monitor, CancellationToken.None), "zero countdown creates no overlay");
+        using (CancellationTokenSource cancel = new())
+        {
+            Task<bool> countdown = overlays.Countdown(3, monitor, cancel.Token);
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); cancel.Cancel();
+            check(!await countdown, "cancel three-second countdown closes native overlay");
+        }
+        check(Application.Current.Windows.OfType<Window>().All(w => w == main), "no native overlay windows leaked");
+    }
+    private static async Task VerifyTray(MainViewModel model, FakeRecordingController recorder, Action<bool, string> check)
+    {
+        // Start before attaching the host so this check does not show an interactive floating bar.
+        await recorder.Start(model.Record.CreateRequest(model.Record.SelectedSource!, null));
+        MainWindow window = new() { DataContext = model, ShowActivated = false, Opacity = 0 };
+        try
+        {
+            using DesktopHost host = new(window, model, new Interaction());
+            window.Show(); window.Close();
+            check(!window.IsVisible && model.IsRecordingActive, "closing active recorder hides main window to tray without stopping");
+        }
+        finally { window.Close(); await recorder.Cancel(); }
     }
     private static void Save(Visual visual, Size size, string path)
     {

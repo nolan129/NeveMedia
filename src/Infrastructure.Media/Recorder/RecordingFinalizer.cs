@@ -8,31 +8,37 @@ namespace NeveMedia.Infrastructure.Media.Recorder;
 public static class RecordingFinalizer
 {
     public static async Task<(RecorderArtifact Artifact, IReadOnlyList<RecorderNotice> Notices)> FinalizeAsync(
-        StartCaptureRequest request, CancellationToken ct, Func<string, string?>? findTool = null)
+        StartCaptureRequest request, CancellationToken ct, Func<string, string?>? findTool = null, FinalizeDiagnostics? diagnostics = null)
     {
+        request.Validate();
+        diagnostics ??= new();
+        ct.ThrowIfCancellationRequested();
         findTool ??= FindOnPath;
         var notices = new List<RecorderNotice>();
-        _ = Mp4Probe.Read(request.PartialPath);
+        _ = diagnostics.Measure("inputProbe", () => Mp4Probe.Read(request.PartialPath));
         if (File.Exists(request.OutputPath)) throw new IOException("Refusing to overwrite output artifact");
         string? ffmpeg = findTool("ffmpeg.exe");
         if (ffmpeg is not null)
-            await RunAsync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", request.PartialPath,
-                "-map", "0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", request.OutputPath], ct);
+            await diagnostics.MeasureAsync("remuxFaststart", () => RunAsync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", request.PartialPath,
+                "-map", "0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", request.OutputPath], ct));
         else
         {
             notices.Add(new("FfmpegUnavailable", "FFmpeg not found in PATH; published MP4 retains fragmentation", request.PartialPath));
-            await using var input = new FileStream(request.PartialPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-            await using var output = new FileStream(request.OutputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
-            await input.CopyToAsync(output, ct);
-            await output.FlushAsync(ct);
+            await diagnostics.MeasureAsync("copyFragmented", async () =>
+            {
+                await using var input = new FileStream(request.PartialPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+                await using var output = new FileStream(request.OutputPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true);
+                await input.CopyToAsync(output, ct);
+                await output.FlushAsync(ct);
+            });
         }
         ct.ThrowIfCancellationRequested();
-        var info = Mp4Probe.Read(request.OutputPath);
+        var info = diagnostics.Measure("outputProbe", () => Mp4Probe.Read(request.OutputPath));
         string? ffprobe = findTool("ffprobe.exe");
         long duration = info.DurationUs;
         if (ffprobe is not null)
         {
-            string result = await RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", request.OutputPath], ct);
+            string result = await diagnostics.MeasureAsync("ffprobe", () => RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", request.OutputPath], ct));
             using var json = JsonDocument.Parse(result);
             if (!json.RootElement.GetProperty("streams").EnumerateArray().Any(s => s.GetProperty("codec_type").GetString() == "video"))
                 throw new InvalidDataException("ffprobe found no video stream");
@@ -42,6 +48,13 @@ public static class RecordingFinalizer
             duration = checked((long)(parsed * 1_000_000));
         }
         else notices.Add(new("FfprobeUnavailable", "Duration and size verified by bounded ISO BMFF parser", request.PartialPath));
+        // Verify the finished file can be opened after all external tools have released it.
+        diagnostics.Measure("openArtifact", () =>
+        {
+            using var file = new FileStream(request.OutputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.Length != info.SizeBytes || file.ReadByte() < 0) throw new IOException("Artifact changed during finalization");
+            return true;
+        });
         return (new(request.ArtifactId, request.OutputPath, duration, info.SizeBytes, info.Fragmented), notices);
     }
 

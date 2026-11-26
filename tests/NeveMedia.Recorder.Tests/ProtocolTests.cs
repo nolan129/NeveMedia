@@ -51,7 +51,7 @@ public sealed class ProtocolTests
             "Warning" => new RecorderNotice("Test", "Warning"),
             "AudioGap" => new { sourceId = "device", startUs = 10L, durationUs = 20L, reason = "Disconnected" },
             "JobFailed" => new RecorderFailure("Test", "Failed", null, true),
-            _ => new RecorderSnapshot("Recording", 1_234_567)
+            _ => new RecorderSnapshot("Recording", 1_234_567, Finalize: new("nativeFinalize", 100, 200, true))
         };
         using var memory = new MemoryStream();
         await new NdjsonConnection(memory).WriteAsync(ControlMessage.Create(type, payload, Id(), 1));

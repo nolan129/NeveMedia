@@ -14,6 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
@@ -21,5 +22,15 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
   </ItemGroup>
+
+  <!-- Opt-in STA contract checks without adding a test SDK or restoring packages. -->
+  <Target Name="DesktopContractChecks" AfterTargets="VSTest" DependsOnTargets="Build" Condition="'$(RunDesktopChecks)' == 'true'">
+    <PropertyGroup>
+      <DesktopCheckArgument>--self-test</DesktopCheckArgument>
+      <DesktopCheckArgument Condition="'$(RenderDesktopChecks)' == 'true'">--render-check</DesktopCheckArgument>
+    </PropertyGroup>
+    <Exec Command="&quot;$(TargetDir)$(TargetName).exe&quot; $(DesktopCheckArgument)" />
+    <Message Importance="high" Text="Desktop STA checks passed. Reports: src/Desktop/artifacts/logic-tests.log or ui-verification.log" />
+  </Target>
 
 </Project>

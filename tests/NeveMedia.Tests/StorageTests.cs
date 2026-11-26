@@ -96,7 +96,7 @@ public class StorageTests
     [Fact]
     public async Task Cross_instance_coordinators_serialize_read_modify_write()
     {
-        using var f = new StorageFixture(); var other = new SqliteArtifactStore(f.Database);
+        using var f = new StorageFixture(); using var other = new SqliteArtifactStore(f.Database);
         async Task Increment(IArtifactStore store) => await store.ExecuteAsync(async s =>
         {
             var value = int.Parse(s.GetSetting("counter") ?? "0"); await Task.Yield(); s.SetSetting("counter", (value + 1).ToString()); return true;
@@ -162,7 +162,7 @@ public class StorageTests
         using var f = new StorageFixture(); var service = new JobAdmissionService(f.Store, f.Cleanup, new QuotaPolicy(1000, 100));
         Task<QuotaDecision> Admit() => service.TryAdmitAsync(new Job(EntityId.New(), "Capture", JobState.Queued, [], null, 0, 0, false, null),
             300, 300, [new("disk", 10000, 0, 300, 300)]);
-        var results = await Task.WhenAll(Admit(), Admit()); Assert.Single(results.Where(r => r.Accepted));
+        var results = await Task.WhenAll(Admit(), Admit()); Assert.Single(results, r => r.Accepted);
     }
     [Fact]
     public async Task Finished_job_releases_reservation_for_next_job()

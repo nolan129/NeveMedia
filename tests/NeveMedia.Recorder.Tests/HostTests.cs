@@ -12,6 +12,22 @@ public sealed class HostTests
     { ConnectTimeout = TimeSpan.FromSeconds(3), CommandTimeout = TimeSpan.FromSeconds(3), FinalizeTimeout = TimeSpan.FromSeconds(5) };
 
     [Fact]
+    public async Task Finalize_timings_arrive_before_artifact_ready()
+    {
+        var backend = new FakeBackend { ReportTimings = true };
+        await using var host = Host(backend);
+        await host.StartAsync(ProtocolTests.Id(), ProtocolTests.Request());
+        await host.StopAsync();
+        var timings = new List<FinalizeTiming>();
+        await foreach (var message in host.Events())
+        {
+            if (message.Type == "Progress" && message.ReadPayload<RecorderSnapshot>().Finalize is { } timing) timings.Add(timing);
+            if (message.Type == "ArtifactReady") break;
+        }
+        Assert.Equal("nativeFinalize", Assert.Single(timings).Stage);
+    }
+
+    [Fact]
     public async Task Wrong_token_is_rejected_before_backend_runs()
     {
         var backend = new FakeBackend();
@@ -149,12 +165,16 @@ public sealed class HostTests
         Assert.Equal("CaptureStarted", (await pipe.ReadAsync(timeout.Token))!.Type);
         await pipe.WriteAsync(start with { Sequence = 2 }, timeout.Token);
         Assert.Equal("CaptureStarted", (await pipe.ReadAsync(timeout.Token))!.Type);
-        var stop = ControlMessage.Create("StopCapture", new { }, session, 3);
+        // A conflicting Cancel must not cancel the original Start or the subsequent Stop.
+        await pipe.WriteAsync(start with { Sequence = 3, Type = "CancelJob", Payload = System.Text.Json.JsonSerializer.SerializeToElement(new { }) }, timeout.Token);
+        var conflict = await pipe.ReadAsync(timeout.Token);
+        Assert.Equal("MessageIdConflict", conflict!.ReadPayload<RecorderFailure>().Code);
+        var stop = ControlMessage.Create("StopCapture", new { }, session, 4);
         await pipe.WriteAsync(stop, timeout.Token);
         await ReadUntilReadyAsync(pipe, timeout.Token);
-        await pipe.WriteAsync(stop with { Sequence = 4 }, timeout.Token);
+        await pipe.WriteAsync(stop with { Sequence = 5 }, timeout.Token);
         await ReadUntilReadyAsync(pipe, timeout.Token);
-        await pipe.WriteAsync(ControlMessage.Create("StopCapture", new { }, session, 5), timeout.Token);
+        await pipe.WriteAsync(ControlMessage.Create("StopCapture", new { }, session, 6), timeout.Token);
         await ReadUntilReadyAsync(pipe, timeout.Token);
         Assert.Equal(1, backend.Starts);
         Assert.Equal(1, backend.Stops);
@@ -172,6 +192,9 @@ public sealed class HostTests
         private StartCaptureRequest? request;
         public int Starts, Stops;
         public TimeSpan StartDelay, StopDelay;
+        public bool ReportTimings;
+        private readonly List<FinalizeTiming> timings = [];
+        public IReadOnlyList<FinalizeTiming> DrainTimings() { var result = timings.ToArray(); timings.Clear(); return result; }
         public TaskCompletionSource StopEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public RecorderSnapshot Snapshot { get; private set; } = new("Idle");
         public IReadOnlyList<RecorderNotice> DrainNotices() => [];
@@ -185,6 +208,7 @@ public sealed class HostTests
         public async Task<RecorderArtifact> StopAsync(CancellationToken ct)
         {
             Stops++; StopEntered.TrySetResult(); await Task.Delay(StopDelay, ct);
+            if (ReportTimings) timings.Add(new("nativeFinalize", 10, 10, true));
             return new(request!.ArtifactId, request.OutputPath, 1_000_000, 1024, true);
         }
         public Task CancelAsync(CancellationToken ct) => Task.CompletedTask;

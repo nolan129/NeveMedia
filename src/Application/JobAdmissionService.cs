@@ -15,8 +15,9 @@ public sealed class JobAdmissionService(IArtifactStore store, ICleanupService cl
         IReadOnlyList<VolumeReservation> volumes, CancellationToken cancellationToken = default)
     {
         if (job.State != JobState.Queued) throw new ArgumentException("New jobs must be queued.", nameof(job));
+        EntityId.Validate(job.Id);
         await cleanup.RunAsync(cancellationToken);
-        return await store.ExecuteAsync(session =>
+        return await store.ExecuteAsync(async session =>
         {
             var jobs = session.GetJobs().ToDictionary(j => j.Id);
             var ledger = JsonSerializer.Deserialize<List<JobReservation>>(session.GetSetting(LedgerKey) ?? "[]") ?? [];
@@ -29,7 +30,8 @@ public sealed class JobAdmissionService(IArtifactStore store, ICleanupService cl
                 if (existing.SourceBytes != sourceBytes || existing.OutputBytes != outputBytes || JsonSerializer.Serialize(existing.Volumes) != JsonSerializer.Serialize(volumes))
                     throw new InvalidOperationException("Job retry changed its reservation.");
                 if (!jobs.ContainsKey(job.Id)) session.SaveJob(job);
-                return Task.FromResult(new QuotaDecision(true, false, null, ledger.Sum(r => checked(r.SourceBytes + r.OutputBytes))));
+                var committed = ledger.Sum(r => checked(r.SourceBytes + r.OutputBytes));
+                return new QuotaDecision(true, (decimal)committed * 5 > (decimal)policy.QuotaBytes * 4, null, committed);
             }
             if (jobs.ContainsKey(job.Id)) throw new InvalidOperationException("Job ID already exists.");
             long used = 0;
@@ -50,11 +52,15 @@ public sealed class JobAdmissionService(IArtifactStore store, ICleanupService cl
             var result = policy.Evaluate(used, reserved, sourceBytes, outputBytes, diskReservations);
             if (result.Accepted)
             {
-                ledger.Add(new JobReservation(job.Id, sourceBytes, outputBytes, volumes));
-                session.SetSetting(LedgerKey, JsonSerializer.Serialize(ledger));
-                session.SaveJob(job);
+                await session.AtomicAsync(() =>
+                {
+                    ledger.Add(new JobReservation(job.Id, sourceBytes, outputBytes, volumes));
+                    session.SetSetting(LedgerKey, JsonSerializer.Serialize(ledger));
+                    session.SaveJob(job);
+                    return Task.CompletedTask;
+                });
             }
-            return Task.FromResult(result);
+            return result;
         }, cancellationToken);
     }
 }

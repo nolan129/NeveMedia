@@ -33,7 +33,7 @@ public static partial class RecorderProtocol
     public static readonly HashSet<string> Commands = ["StartCapture", "PauseCapture", "ResumeCapture", "StopCapture", "CancelJob", "ProbeSources"];
     public static readonly HashSet<string> Events = ["WorkerReady", "CaptureStarted", "CapturePaused", "CaptureResumed", "CaptureStopped",
         "ArtifactFinalizing", "ArtifactReady", "Progress", "Warning", "AudioGap", "JobFailed"];
-    [GeneratedRegex("^[0-9A-HJKMNP-TV-Z]{26}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UlidPattern();
     public static bool IsId(string? value) => value is not null && (Guid.TryParseExact(value, "D", out _) || UlidPattern().IsMatch(value));
 
@@ -118,7 +118,8 @@ public sealed record StartCaptureRequest(string SessionDirectory, string Partial
                 throw new ProtocolException("InvalidPath", "Outputs must be direct children of the supplied session directory");
     }
 }
-public sealed record RecorderSnapshot(string State, long DurationUs = 0, double? AudioPeak = null);
+public sealed record FinalizeTiming(string Stage, long ElapsedUs, long TotalElapsedUs, bool Completed, bool Succeeded = true);
+public sealed record RecorderSnapshot(string State, long DurationUs = 0, double? AudioPeak = null, FinalizeTiming? Finalize = null);
 public sealed record RecorderArtifact(string ArtifactId, string Path, long DurationUs, long SizeBytes, bool Fragmented);
 public sealed record RecorderNotice(string Code, string Message, string? RecoveryPath = null);
 public sealed record RecorderFailure(string Code, string Message, string? RecoveryPath, bool Terminal);

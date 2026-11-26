@@ -157,8 +157,9 @@ public class CleanupTests
     public async Task Cleanup_handles_more_than_one_page_without_skipping()
     {
         using var f = new StorageFixture();
-        for (var i = 0; i < 105; i++) await f.Artifact();
+        var artifacts = await f.Artifacts(105);
         var result = await f.Cleanup.RunAsync(); Assert.Equal(105, result.Deleted);
+        Assert.All(artifacts, artifact => Assert.False(File.Exists(artifact.Path)));
         Assert.Equal(0, (await f.Cleanup.RunAsync()).Deleted);
     }
     [Fact]

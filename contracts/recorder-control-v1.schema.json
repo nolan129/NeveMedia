@@ -332,7 +332,7 @@
   "$defs": {
     "id": {
       "type": "string",
-      "pattern": "^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26})$"
+      "pattern": "^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25})$"
     },
     "empty": {
       "type": "object",
@@ -655,6 +655,16 @@
               "type": "null"
             }
           ]
+        },
+        "finalize": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/finalizeTiming"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -805,6 +815,37 @@
       "required": [
         "state",
         "audioMeterAvailable"
+      ],
+      "additionalProperties": false
+    },
+    "finalizeTiming": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string",
+          "minLength": 1
+        },
+        "elapsedUs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalElapsedUs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "succeeded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stage",
+        "elapsedUs",
+        "totalElapsedUs",
+        "completed",
+        "succeeded"
       ],
       "additionalProperties": false
     }

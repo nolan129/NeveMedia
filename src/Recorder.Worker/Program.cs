@@ -15,7 +15,7 @@ internal static class Program
             if (args.Length != 4 || args[0] != "--pipe" || args[2] != "--token" ||
                 string.IsNullOrWhiteSpace(args[1]) || args[3].Length != 64)
                 throw new ArgumentException("Expected --pipe <name> --token <64-character token>");
-            RunAsync(args[1], args[3]).GetAwaiter().GetResult();
+            WorkerEventLoop.Run(() => RunAsync(args[1], args[3]));
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }

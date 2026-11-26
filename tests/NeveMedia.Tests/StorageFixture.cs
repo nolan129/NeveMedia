@@ -57,6 +57,7 @@ internal sealed class FaultingFileSystem(IArtifactFileSystem inner) : IArtifactF
 
 internal sealed class StorageFixture : IDisposable
 {
+    private static readonly Lazy<byte[]> EmptyDatabase = new(CreateEmptyDatabase);
     // Keep real filesystem integration tests under the authorized workspace. The sandbox denies
     // opening directory handles on the owner profile above %TEMP%, even when children are writable.
     public string DirectoryPath { get; } = Path.Combine(Directory.GetCurrentDirectory(), ".storage-test-data", Guid.NewGuid().ToString("N"));
@@ -69,26 +70,44 @@ internal sealed class StorageFixture : IDisposable
     public CacheRoots Roots { get; }
     public SessionManifestStore Manifests { get; }
     public ArtifactFileSystem Files { get; }
-    public SqliteArtifactStore Store { get; }
-    public ArtifactLeaseManager Leases { get; }
+    public SqliteArtifactStore Store { get; private set; }
+    public ArtifactLeaseManager Leases => new(Store, Clock);
     public ProcessIdentity Owner { get; } = ProcessLivenessProbe.Current;
-    public CleanupService Cleanup { get; }
+    public CleanupService Cleanup => new(Store, Clock, Roots, Clipboard, Files);
     public StorageFixture()
     {
         Root = Path.Combine(DirectoryPath, "Cache");
         Database = Path.Combine(DirectoryPath, "storage.sqlite");
         Directory.CreateDirectory(Root);
+        // Isolated file-backed databases share only an EMPTY schema snapshot. Migration behavior has
+        // dedicated tests; avoid recreating the same nine tables and indexes for every logic case.
+        File.WriteAllBytes(Database, EmptyDatabase.Value);
         Roots = new CacheRoots([Root]);
         Manifests = new SessionManifestStore(Roots);
         Files = new ArtifactFileSystem(Roots);
         Store = new SqliteArtifactStore(Database, Manifests);
-        Leases = new ArtifactLeaseManager(Store, Clock);
-        Cleanup = new CleanupService(Store, Clock, Roots, Clipboard, Files);
     }
     public RecoveryService Recovery(IArtifactFileSystem? files = null) => new(Store, Clock, Roots, Manifests, Processes, Probe,
         files ?? Files, new CleanupService(Store, Clock, Roots, Clipboard, files ?? Files));
     public async Task<MediaArtifact> Artifact(ArtifactState state = ArtifactState.Ready,
         ArtifactOwnership ownership = ArtifactOwnership.ManagedTemporary, bool expired = true, string? path = null, string? sessionId = null)
+    {
+        var artifact = await CreateArtifact(state, ownership, expired, path, sessionId);
+        await Save(artifact);
+        return artifact;
+    }
+    public async Task<IReadOnlyList<MediaArtifact>> Artifacts(int count)
+    {
+        var artifacts = new List<MediaArtifact>();
+        for (var i = 0; i < count; i++) artifacts.Add(await CreateArtifact(ArtifactState.Ready, ArtifactOwnership.ManagedTemporary, true, null, null));
+        await Store.ExecuteAsync(async s =>
+        {
+            await s.AtomicAsync(() => { foreach (var artifact in artifacts) s.SaveArtifact(artifact); return Task.CompletedTask; });
+            return true;
+        });
+        return artifacts;
+    }
+    private async Task<MediaArtifact> CreateArtifact(ArtifactState state, ArtifactOwnership ownership, bool expired, string? path, string? sessionId)
     {
         var id = EntityId.New();
         path ??= Path.Combine(Root, "Artifacts", id, "video.mp4");
@@ -100,7 +119,6 @@ internal sealed class StorageFixture : IDisposable
             IntegrityStatus = state == ArtifactState.Ready ? IntegrityStatus.Verified : IntegrityStatus.Unknown,
             RetainUntilUtc = expired ? Clock.UtcNow : Clock.UtcNow.AddHours(24)
         };
-        await Store.ExecuteAsync(s => { s.SaveArtifact(artifact); return Task.FromResult(true); });
         return artifact;
     }
     public Task<MediaArtifact> Get(string id) => Store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(id)!));
@@ -122,7 +140,26 @@ internal sealed class StorageFixture : IDisposable
     }
     public void Dispose()
     {
+        Store.Dispose();
         // All links created by path tests are explicitly unlinked there; this directory is uniquely test-owned.
         if (Directory.Exists(DirectoryPath)) Directory.Delete(DirectoryPath, recursive: true);
+    }
+    public void RecreateDatabase()
+    {
+        Store.Dispose();
+        File.Delete(Database);
+        Store = new SqliteArtifactStore(Database, Manifests);
+    }
+    private static byte[] CreateEmptyDatabase()
+    {
+        var directory = Path.Combine(Directory.GetCurrentDirectory(), ".storage-test-data", "schema-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        try
+        {
+            var path = Path.Combine(directory, "schema.sqlite");
+            using (var store = new SqliteArtifactStore(path)) store.InitializeAsync().GetAwaiter().GetResult();
+            return File.ReadAllBytes(path);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 }

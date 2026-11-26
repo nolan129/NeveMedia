@@ -7,13 +7,14 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
     public int Right => checked(X + Width);
     public int Bottom => checked(Y + Height);
 }
-public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, PixelRect Bounds, uint Dpi = 96)
+// NativeTarget is an opaque OS device/HWND key, separate from the application GUID.
+public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, PixelRect Bounds, uint Dpi = 96, string NativeTarget = "")
 {
     public override string ToString() => Label;
 }
 public sealed record RecordingRequest(string SessionId, CaptureSource Source, PixelRect? Region,
     int MaxWidth, int MaxHeight, int Fps, int VideoKbps, int AudioKbps,
-    bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceId, string MicrophoneDeviceId);
+    bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceKey, string MicrophoneDeviceKey);
 public sealed record RecordingArtifact(string Id, string Path, long DurationMicroseconds,
     long Bytes, int Width, int Height, bool IsSimulated);
 public sealed record RecordingSnapshot(RecordingState State, long DurationMicroseconds,

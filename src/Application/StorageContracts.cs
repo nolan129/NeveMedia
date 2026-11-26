@@ -14,6 +14,9 @@ public interface IArtifactStore
 
 public interface IArtifactStoreSession
 {
+    /// <summary>Group metadata changes into one durable commit. Do not mutate artifact files here:
+    /// deletion intent must be committed by the time this callback returns.</summary>
+    Task AtomicAsync(Func<Task> action);
     MediaArtifact? FindArtifact(string id);
     IReadOnlyList<MediaArtifact> ListArtifacts(int offset = 0, int limit = 100);
     void SaveArtifact(MediaArtifact artifact, IReadOnlyList<ArtifactFile>? files = null);
