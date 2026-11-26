@@ -40,10 +40,11 @@ internal sealed class DesktopHost : IDisposable
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(MainViewModel.State)) return;
+        if (e.PropertyName is not (nameof(MainViewModel.State) or nameof(MainViewModel.IsStarting))) return;
         tray.Text = UiText.Get(model.IsRecordingActive ? "TrayRecording" : "AppName");
-        if (model.IsRecordingActive && floating is null) ShowFloating();
-        else if (!model.IsRecordingActive && model.State != RecordingState.Finalizing && floating is not null)
+        bool showBar = model.IsRecordingActive || model.IsStarting;
+        if (showBar && floating is null) ShowFloating();
+        else if (!showBar && model.State != RecordingState.Finalizing && floating is not null)
         { floating.Close(); floating = null; }
     }
     private void ShowFloating()
@@ -81,3 +82,4 @@ internal sealed class DesktopHost : IDisposable
         hotkeys?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }
 }
+

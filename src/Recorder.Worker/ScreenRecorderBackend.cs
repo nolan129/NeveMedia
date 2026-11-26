@@ -57,10 +57,18 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         microphoneDevices = NativeRecorder.GetSystemAudioCaptureDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice })
     };
 
+    /// <summary>Runs during the countdown (worker is launched ahead of Start): loads native DLLs and enumerates devices once.</summary>
+    public static void WarmUp()
+    {
+        try { _ = NativeRecorder.GetDisplays(); _ = NativeRecorder.GetSystemAudioLoopbackDevices(); _ = NativeRecorder.GetSystemAudioCaptureDevices(); }
+        catch { /* best effort; StartAsync reports real errors */ }
+    }
+
     public async Task StartAsync(StartCaptureRequest capture, CancellationToken ct)
     {
+        var __sw = System.Diagnostics.Stopwatch.StartNew(); void T(string s) { try { if (Environment.GetEnvironmentVariable("NM_TRACE") == "1") File.AppendAllText(Path.Combine(Path.GetTempPath(), "nm-worker-trace.log"), $"{__sw.ElapsedMilliseconds,5}ms {s}\r\n"); } catch { } }
         capture.Validate();
-        VerifySessionPaths(capture);
+        VerifySessionPaths(capture); T("validated");
         if (recorder is not null) throw new InvalidOperationException("Recorder already created");
         request = capture;
         RecordingSourceBase source;
@@ -88,7 +96,8 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 source.SourceRect = crop;
             }
         }
-        var dimensions = NativeRecorder.GetOutputDimensionsForRecordingSources(new[] { source }).CombinedOutputSize;
+        T("source built");
+        var dimensions = NativeRecorder.GetOutputDimensionsForRecordingSources(new[] { source }).CombinedOutputSize; T("dimensions");
         int width = crop is null ? checked((int)dimensions.Width) : capture.Source.Region!.Width;
         int height = crop is null ? checked((int)dimensions.Height) : capture.Source.Region!.Height;
         var fit = capture.Profile.Fit(width, height);
@@ -121,7 +130,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 ?? throw new InvalidOperationException("Selected microphone is unavailable");
             options.AudioOptions.AudioSources.Add(device);
         }
-        recorder = NativeRecorder.CreateRecorder(options);
+        T("options+audio devices"); recorder = NativeRecorder.CreateRecorder(options); T("CreateRecorder");
         recorder.OnStatusChanged += (_, e) =>
         {
             lock (clockLock)
@@ -144,8 +153,8 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             completion.TrySetResult();
         };
         output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
-        recorder.Record(output);
-        await recording.Task.WaitAsync(ct);
+        T("stream opened"); recorder.Record(output); T("Record() returned");
+        await recording.Task.WaitAsync(ct); T("status Recording");
     }
 
     public async Task PauseAsync(CancellationToken ct)
@@ -228,4 +237,5 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     [DllImport("user32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnum callback, IntPtr data);
 }
+
 

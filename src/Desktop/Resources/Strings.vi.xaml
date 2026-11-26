@@ -211,6 +211,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="StopRecording">Dừng quay</sys:String>
     <sys:String x:Key="Recording">Đang quay</sys:String>
     <sys:String x:Key="Paused">Đang tạm dừng</sys:String>
+    <sys:String x:Key="Starting">Đang khởi động…</sys:String>
     <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
     <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
     <sys:String x:Key="ReadyToRecord">Sẵn sàng quay</sys:String>

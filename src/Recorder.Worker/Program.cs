@@ -26,6 +26,7 @@ internal static class Program
     {
         if (!SetProcessDpiAwarenessContext(new IntPtr(-4)))
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Cannot enable per-monitor DPI awareness");
+        _ = Task.Run(ScreenRecorderBackend.WarmUp);
         await using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous,
             System.Security.Principal.TokenImpersonationLevel.Identification);
         using var connect = new CancellationTokenSource(TimeSpan.FromSeconds(15));

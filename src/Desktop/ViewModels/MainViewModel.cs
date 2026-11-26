@@ -62,6 +62,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsRecordingActive => State is RecordingState.Recording or RecordingState.Paused;
     public bool IsBusy => preparing || completing || Result.IsWorking || Settings.IsWorking || IsRecordingActive || State == RecordingState.Finalizing;
     public bool IsPreparing => preparing;
+    private bool starting;
+    // True from the end of the countdown until the worker reports Recording: the floating bar is already visible.
+    public bool IsStarting => starting;
     public void CancelPreparation() => preparation?.Cancel();
     public bool CanConfigure => !IsBusy;
     public string Duration => RecordingMath.FormatDuration(recording.Snapshot.DurationMicroseconds);
@@ -69,7 +72,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public double MicrophoneLevel => recording.Snapshot.MicrophoneLevel;
     public string PauseIcon => State == RecordingState.Paused ? "Play24" : "Pause24";
     public string PauseLabel => UiText.Get(State == RecordingState.Paused ? "Resume" : "Pause");
-    public string ActivityLabel => UiText.Get(preparing ? "Preparing" : State switch
+    public string ActivityLabel => UiText.Get(starting ? "Starting" : preparing ? "Preparing" : State switch
     { RecordingState.Recording => "Recording", RecordingState.Paused => "Paused", RecordingState.Finalizing => "Finalizing", _ => "ReadyToRecord" });
     public ICommand NavigateCommand { get; }
     public ICommand DemoCommand { get; }
@@ -111,15 +114,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (region is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
                 source = source with { Kind = CaptureKind.Region };
             }
-            if (!await overlays.Countdown(Record.CountdownSeconds, source, token)) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
+            var request = Record.CreateRequest(source, region);
+            // Warm the worker/storage while the countdown is shown so Start is nearly instant afterwards.
+            Task warm = recording.Prepare(request, token);
+            bool counted;
+            try { counted = await overlays.Countdown(Record.CountdownSeconds, source, token); }
+            catch { await recording.CancelPrepare(); throw; }
+            if (!counted) { await recording.CancelPrepare(); Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
+            try { await warm; } catch { /* Start reports the real error */ }
             token.ThrowIfCancellationRequested();
-            if (!Record.SourceStillAvailable()) { Report("SourceMissing"); return; }
+            if (!Record.SourceStillAvailable()) { await recording.CancelPrepare(); Report("SourceMissing"); return; }
             Navigate("record");
-            await recording.Start(Record.CreateRequest(source, region), token);
+            starting = true; Changed(nameof(IsStarting)); Changed(nameof(ActivityLabel));
+            await recording.Start(request, token);
             Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); }
-        finally { preparing = false; preparation.Dispose(); preparation = null; NotifyRecording(); }
+        finally { preparing = false; if (starting) { starting = false; Changed(nameof(IsStarting)); } preparation.Dispose(); preparation = null; NotifyRecording(); }
     }
     private async Task PauseOrResume()
     {
@@ -189,3 +200,4 @@ public sealed class EditorViewModel(MainViewModel shell) : PageViewModel(shell)
 { private int tabIndex; public int TabIndex { get => tabIndex; set => Set(ref tabIndex, value); } }
 public sealed class SubtitlesViewModel(MainViewModel shell) : PageViewModel(shell)
 { private int tabIndex; public int TabIndex { get => tabIndex; set => Set(ref tabIndex, value); } }
+

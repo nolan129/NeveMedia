@@ -45,13 +45,44 @@ public sealed class RecordingController : IRecordingController
             result = null; stop = null; userStop = false;
             var storage = await RecordingStorage.Current;
             service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
-                new RecorderBackend(request, new RecorderProcessHost(new(WorkerPath))), new RecordingOutputProbe(),
+                new RecorderBackend(request, await TakePreparedHostAsync(request)), new RecordingOutputProbe(),
                 new RecordingDisk(), ProcessLivenessProbe.Current, readyRetention: storage.ReadyRetention);
             service.Changed += OnChanged; service.Completed += OnCompleted;
             long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
             await Task.Run(() => service.StartAsync(new(request.SessionId, request.Source.Id, "custom", bytesPerSecond), cancellationToken));
         }
         finally { starting = false; }
+    }
+    // Warm-up while the countdown runs: open storage and launch+handshake the worker WITHOUT recording.
+    private sealed record Prepared(RecordingRequest Request, RecorderProcessHost Host, Task Connect);
+    private Prepared? prepared;
+    public async Task Prepare(RecordingRequest request, CancellationToken cancellationToken = default)
+    {
+        dispatcher.VerifyAccess(); ObjectDisposedException.ThrowIf(disposed, this);
+        await CancelPrepare();
+        if (!File.Exists(WorkerPath)) return;                     // Start reports the real error
+        _ = RecordingStorage.Current;                              // lazy: SQLite open + roots registry
+        var host = new RecorderProcessHost(new(WorkerPath));
+        var connect = Task.Run(() => host.ConnectAsync(request.SessionId));
+        prepared = new(request, host, connect);
+    }
+    public async Task CancelPrepare()
+    {
+        var old = prepared; prepared = null;
+        if (old is null) return;
+        try { await old.Connect; } catch { /* worker failed to start; nothing to keep */ }
+        await Task.Run(async () => await old.Host.DisposeAsync());
+    }
+    private async Task<RecorderProcessHost> TakePreparedHostAsync(RecordingRequest request)
+    {
+        var warm = prepared; prepared = null;
+        if (warm is not null && warm.Request == request)
+        {
+            try { await warm.Connect; return warm.Host; }
+            catch { await Task.Run(async () => await warm.Host.DisposeAsync()); }   // fall back to a cold launch
+        }
+        else if (warm is not null) await Task.Run(async () => await warm.Host.DisposeAsync());
+        return new RecorderProcessHost(new(WorkerPath));
     }
     public Task Pause() => service is { } active ? Task.Run(active.PauseAsync) : Task.CompletedTask;
     public Task Resume() => service is { } active ? Task.Run(active.ResumeAsync) : Task.CompletedTask;
@@ -105,6 +136,7 @@ public sealed class RecordingController : IRecordingController
     {
         if (disposed) return;
         disposed = true;
+        if (prepared is { } warm) { prepared = null; Task.Run(async () => await warm.Host.DisposeAsync()).GetAwaiter().GetResult(); }
         // The application host normally awaits Stop. Disposal is the emergency recovery-preserving path.
         if (service is not null) { Detach(service); Task.Run(async () => await service.DisposeAsync()).GetAwaiter().GetResult(); }
     }
