@@ -26,6 +26,10 @@ public interface IRecordingController : IDisposable
     bool AudioMeterAvailable => false;
     RecordingSnapshot Snapshot { get; }
     event EventHandler<RecordingSnapshot>? Changed;
+    // Warm-up during the countdown: launch/connect the worker and prepare the capture pipeline WITHOUT recording.
+    // A following Start with an equal request consumes the prepared state; CancelPrepare discards it. Both are optional (default no-op).
+    Task Prepare(RecordingRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    Task CancelPrepare() => Task.CompletedTask;
     Task Start(RecordingRequest request, CancellationToken cancellationToken = default);
     Task Pause();
     Task Resume();

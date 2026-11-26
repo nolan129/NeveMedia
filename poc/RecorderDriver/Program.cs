@@ -18,7 +18,7 @@ string dev = first.TryGetProperty("deviceName", out var d) ? d.GetString()! : fi
 Console.WriteLine("monitor=" + dev);
 var artifactId = Guid.NewGuid().ToString();
 var req = new StartCaptureRequest(dir, Path.Combine(dir, "rec.mp4.partial"), Path.Combine(dir, "rec.mp4"), artifactId,
-    new CaptureSource(CaptureSourceKind.Monitor, dev), new CaptureAudio(CaptureAudioMode.System), CapturePreset.QuickSend);
+    kindArg == "region" ? new CaptureSource(CaptureSourceKind.Region, dev, null, RegionOf(dev)) : new CaptureSource(CaptureSourceKind.Monitor, dev), new CaptureAudio(CaptureAudioMode.System), CapturePreset.QuickSend);
 _ = Task.Run(async () => { await foreach (var e in host.Events()) Console.WriteLine($"[{sw.Elapsed.TotalSeconds,6:F1}s] {e.Type} {e.Payload.GetRawText()[..Math.Min(260, e.Payload.GetRawText().Length)]}"); });
 await host.StartAsync(id, req);
 Console.WriteLine($"started at {sw.Elapsed.TotalSeconds:F1}s");
@@ -28,3 +28,10 @@ await Task.Delay(TimeSpan.FromSeconds(seconds - pauseAt));
 var t0 = sw.Elapsed; var art = await host.StopAsync();
 Console.WriteLine($"STOP->ArtifactReady {(sw.Elapsed - t0).TotalSeconds:F1}s  path={art.Path} dur={art.DurationUs / 1e6:F2}s bytes={art.SizeBytes} fragmented={art.Fragmented}");
 Console.WriteLine("snapshot " + JsonSerializer.Serialize(host.Snapshot));
+
+static PixelRect RegionOf(string dev)
+{
+    var s = System.Windows.Forms.Screen.AllScreens.First(x => x.DeviceName == dev);
+    Console.WriteLine($"monitor bounds {s.Bounds}");
+    return new PixelRect(s.Bounds.X + 200, s.Bounds.Y + 150, 640, 360);
+}

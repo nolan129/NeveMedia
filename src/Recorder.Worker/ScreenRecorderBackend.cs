@@ -84,6 +84,8 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 if (r.X < monitor.Left || r.Y < monitor.Top || right > monitor.Right || bottom > monitor.Bottom)
                     throw new InvalidOperationException("Region must be inside the selected monitor in physical desktop pixels");
                 crop = new ScreenRect(r.X - monitor.Left, r.Y - monitor.Top, right - monitor.Left, bottom - monitor.Top);
+                // Crop must be set on the recording source; OutputOptions.SourceRect is ignored (verified: full screen was recorded).
+                source.SourceRect = crop;
             }
         }
         var dimensions = NativeRecorder.GetOutputDimensionsForRecordingSources(new[] { source }).CombinedOutputSize;
@@ -107,7 +109,6 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             SnapshotOptions = new SnapshotOptions { SnapshotsWithVideo = false },
             LogOptions = new LogOptions { IsLogEnabled = false }
         };
-        if (crop is not null) options.OutputOptions.SourceRect = crop;
         if (capture.Audio.Mode is CaptureAudioMode.System or CaptureAudioMode.SystemAndMicrophone)
         {
             var device = NativeRecorder.GetSystemAudioLoopbackDevices().FirstOrDefault(d => capture.Audio.SystemDeviceId is { } id ? d.DeviceName == id : d.IsDefaultDevice)
