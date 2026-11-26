@@ -1,0 +1,199 @@
+{
+  "success": true,
+  "timestamp": "2026-11-26T16:36:41.0936895+07:00",
+  "processId": 47832,
+  "framework": ".NET 10.0.15",
+  "os": "Microsoft Windows 10.0.26300",
+  "architecture": "X64",
+  "checks": [
+    {
+      "name": "HwndHost parent",
+      "pass": true,
+      "value": true
+    },
+    {
+      "name": "play/time-pos",
+      "pass": true,
+      "value": null
+    },
+    {
+      "name": "pause drift seconds",
+      "pass": true,
+      "value": 0
+    },
+    {
+      "name": "seek",
+      "pass": true,
+      "value": 8
+    },
+    {
+      "name": "volume",
+      "pass": true,
+      "value": "37.000000"
+    },
+    {
+      "name": "speed 0.5-2x measured",
+      "pass": true,
+      "value": [
+        {
+          "speed": "0.5",
+          "advance": 0.3249829999999996,
+          "elapsed": 1.0110789
+        },
+        {
+          "speed": "0.75",
+          "advance": 0.75075,
+          "elapsed": 1.0004811
+        },
+        {
+          "speed": "1",
+          "advance": 0.9843170000000008,
+          "elapsed": 1.0004697
+        },
+        {
+          "speed": "1.25",
+          "advance": 1.2679340000000003,
+          "elapsed": 1.0074731
+        },
+        {
+          "speed": "1.5",
+          "advance": 1.5515499999999989,
+          "elapsed": 1.0044942
+        },
+        {
+          "speed": "2",
+          "advance": 2.018683000000001,
+          "elapsed": 1.0126157
+        }
+      ]
+    },
+    {
+      "name": "audio selection",
+      "pass": true,
+      "value": [
+        {
+          "Type": "audio",
+          "Id": "1",
+          "Title": "",
+          "Language": ""
+        }
+      ]
+    },
+    {
+      "name": "sub-add returned success",
+      "pass": true,
+      "value": [
+        {
+          "Type": "video",
+          "Id": "1",
+          "Title": "",
+          "Language": ""
+        },
+        {
+          "Type": "audio",
+          "Id": "1",
+          "Title": "",
+          "Language": ""
+        },
+        {
+          "Type": "sub",
+          "Id": "1",
+          "Title": "sample.srt",
+          "Language": ""
+        }
+      ]
+    },
+    {
+      "name": "subtitle off/select",
+      "pass": true,
+      "value": "1"
+    },
+    {
+      "name": "SRT active cue",
+      "pass": true,
+      "value": "SRT: Xin ch\u00E0o \u2014 ph\u1EE5 \u0111\u1EC1 ti\u1EBFng Vi\u1EC7t (tr\u1EAFng)."
+    },
+    {
+      "name": "ASS overlay add/update/remove commands returned success",
+      "pass": true,
+      "value": null
+    },
+    {
+      "name": "resize/non-overlap pixel geometry",
+      "pass": true,
+      "value": null
+    },
+    {
+      "name": "fullscreen/non-overlap geometry",
+      "pass": true,
+      "value": null
+    },
+    {
+      "name": "routed Esc restores window",
+      "pass": true,
+      "value": null
+    },
+    {
+      "name": "1080p RAM sampling while playing",
+      "pass": true,
+      "value": 12
+    },
+    {
+      "name": "dispose/exclusive-open/rename/delete owned fixture",
+      "pass": true,
+      "value": null
+    }
+  ],
+  "details": {
+    "mpvVersion": "mpv v0.42.0-38-gbcde6b93c",
+    "videoCodec": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+    "width": "1920",
+    "height": "1080",
+    "fps": "59.940060",
+    "hwdec": "d3d11va",
+    "audioDevice": "wasapi",
+    "initialTracks": [
+      {
+        "Type": "video",
+        "Id": "1",
+        "Title": "",
+        "Language": ""
+      },
+      {
+        "Type": "audio",
+        "Id": "1",
+        "Title": "",
+        "Language": ""
+      }
+    ],
+    "dpi": 96,
+    "ramTimePosStart": 12.96295,
+    "ramTimePosEnd": 25.025,
+    "frameDrops": "0"
+  },
+  "workingSetMiB": {
+    "samples": [
+      378.35546875,
+      376.546875,
+      373.66015625,
+      322.9453125,
+      305.5234375,
+      308.578125,
+      312.328125,
+      312.359375,
+      312.34375,
+      312.33984375,
+      315.33984375,
+      315.34375
+    ],
+    "min": 305.5234375,
+    "median": 313.849609375,
+    "max": 378.35546875
+  },
+  "manual": [
+    "Visual video/SRT/ASS confirmation",
+    "physical Esc with native focus",
+    "resize/fullscreen visible controls",
+    "cross-monitor different DPI"
+  ]
+}

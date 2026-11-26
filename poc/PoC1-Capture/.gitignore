@@ -1,0 +1,6 @@
+out/
+bin/
+obj/
+.dotnet/
+.nuget/
+out2/

@@ -1,0 +1,3 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- English translations use the same keys as Strings.vi.xaml. Not merged until complete. -->
+</ResourceDictionary>

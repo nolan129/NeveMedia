@@ -1,0 +1,45 @@
+{
+  "Status": "PASS",
+  "PublisherExited": true,
+  "Publish": {
+    "ProcessId": 4172,
+    "FileBytes": 209715200,
+    "Publish": {
+      "Status": "Published",
+      "Attempts": 1,
+      "ElapsedMs": 19.6076,
+      "HResult": 0
+    },
+    "TotalPublishMs": 38.4589,
+    "UpdateCount": 2,
+    "LastSequence": 3835,
+    "Worker": {
+      "Updates": 2,
+      "Sequence": 3835,
+      "Apartment": "STA"
+    }
+  },
+  "Snapshot": {
+    "Sequence": 3835,
+    "Formats": [
+      "DataObject",
+      "CF_HDROP",
+      "FileNameW",
+      "FileName",
+      "Preferred DropEffect",
+      "NeveMedia.PoC3.PacketId.v1",
+      "ExcludeClipboardContentFromMonitorProcessing",
+      "CanIncludeInClipboardHistory",
+      "CanUploadToCloudClipboard",
+      "Ole Private Data"
+    ],
+    "Files": [
+      "E:\\NEVE-studio\\01. Dự án và phần mềm\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\882f1873fe774ec4aa5b1636e7d3d56f.mp4"
+    ],
+    "PacketId": "a66c9d11-de44-4e51-bef4-76b83019b268",
+    "DropEffect": 1,
+    "History": 0,
+    "Cloud": 0,
+    "Excluded": true
+  }
+}

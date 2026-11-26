@@ -1,10 +1,7 @@
 # NEXT_STEPS
 
-1. M0 — 5 PoC song song, mỗi PoC một thư mục riêng dưới `poc/`:
-   - PoC1 capture → H.264/AAC (ScreenRecorderLib vs C++), pause/resume, fMP4→MP4, recovery.
-   - PoC2 libmpv trong WPF (resize/fullscreen/DPI, `osd-overlay`).
-   - PoC3 clipboard CF_HDROP + loại khỏi history, paste Explorer sau khi thoát app.
-   - PoC4 khung UI WPF-UI theo 9 mockup (màn tĩnh).
-   - PoC5 benchmark AI: faster-whisper vs whisper.cpp; NLLB / M2M-100 / Qwen3-1.7B.
-2. Viết ADR vào DECISIONS.md: backend capture, AI runtime, model dịch.
-3. M1 theo đợt A/B/C (xem kế hoạch trong hội thoại: Domain+Storage │ Recorder IPC │ màn 01–04 → Share manager │ Player │ màn 08/09 │ tray/hotkey → nghiệm thu ACC/MED).
+1. Anh kiểm tay các mục "Chờ người kiểm tay" trong PROJECT_STATE.
+2. M1 đợt A (song song): Domain+Storage (state machine, SQLite, lease, test) | Recorder worker .NET (ScreenRecorderLib, fMP4, IPC) | màn 01-04 nối ViewModel (từ PoC4).
+3. M1 đợt B: Share manager (Copy/Save/kéo thả/TTL/quota/cleanup/recovery, dựa PoC3) | Player (dựa PoC2) | màn 08/09 | tray, hotkey, single instance.
+4. M1 đợt C: nghiệm thu ACC-01..18, MED-01..08.
+5. Việc kỹ thuật tồn: finalize chậm, FPS ~26, adapter PTS PCM, benchmark whisper.cpp/M2M/Qwen (M3), polish UI (logo, căn nút).

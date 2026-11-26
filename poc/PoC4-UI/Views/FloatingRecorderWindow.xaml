@@ -1,0 +1,30 @@
+<ui:FluentWindow x:Class="PoC4_UI.Views.FloatingRecorderWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:mock="clr-namespace:PoC4_UI.Mock" Title="{DynamicResource FloatingTitle}" Width="620" Height="120" ResizeMode="NoResize" Topmost="True" ShowInTaskbar="False" WindowStartupLocation="CenterOwner" ExtendsContentIntoTitleBar="True" WindowBackdropType="None" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}">
+    <Grid Background="{StaticResource WindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Title="{DynamicResource SampleBadge}" ShowMinimize="False" ShowMaximize="False" />
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ui:SymbolIcon Symbol="Record24" Foreground="{StaticResource DangerBrush}" Margin="0,0,10,0" />
+            <TextBlock Text="{x:Static mock:SampleData.RecordingTime}" VerticalAlignment="Center" FontSize="{StaticResource SectionSize}" Margin="0,0,18,0" />
+            <StackPanel VerticalAlignment="Center" Margin="0,0,18,0">
+                <ui:SymbolIcon Symbol="Speaker224" />
+                <ProgressBar Width="36" Height="4" Value="{x:Static mock:SampleData.AudioLevel}" Margin="0,5,0,0" ToolTip="{DynamicResource AudioMeter}" />
+            </StackPanel>
+            <ui:Button Command="{Binding PauseCommand}" ToolTip="{Binding PauseLabel}" AutomationProperties.Name="{Binding PauseLabel}" Margin="0,0,8,0">
+                <ui:SymbolIcon Symbol="{Binding PauseIcon}" />
+            </ui:Button>
+            <ui:Button Command="{Binding StopCommand}" ToolTip="{DynamicResource StopPreview}" AutomationProperties.Name="{DynamicResource StopPreview}" Appearance="Danger" Margin="0,0,8,0">
+                <ui:SymbolIcon Symbol="Stop24" />
+            </ui:Button>
+            <ui:Button IsEnabled="False" ToolTip="{DynamicResource AnnotatePending}" Margin="0,0,8,0">
+                <ui:SymbolIcon Symbol="Edit24" />
+            </ui:Button>
+            <ui:Button Command="{Binding ShowMainCommand}" ToolTip="{DynamicResource ShowMain}" AutomationProperties.Name="{DynamicResource ShowMain}" Margin="0,0,8,0">
+                <ui:SymbolIcon Symbol="FullScreenMaximize24" />
+            </ui:Button>
+            <ui:Button Command="{Binding CancelCommand}" Content="{DynamicResource Cancel}" />
+        </StackPanel>
+    </Grid>
+</ui:FluentWindow>

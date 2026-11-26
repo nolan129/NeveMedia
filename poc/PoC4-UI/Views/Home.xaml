@@ -1,0 +1,40 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:PoC4_UI.ViewModels" xmlns:mock="clr-namespace:PoC4_UI.Mock">
+    <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+        <StackPanel>
+            <TextBlock Text="{DynamicResource AppName}" Style="{StaticResource PageTitle}" />
+            <TextBlock Text="{DynamicResource HomeTagline}" Style="{StaticResource Muted}" Margin="0,0,0,32" TextWrapping="Wrap" />
+            <UniformGrid Columns="3">
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource IconBadge}" Background="{StaticResource DangerBrush}">
+                            <ui:SymbolIcon Symbol="Record24" FontSize="{StaticResource IconSize32}" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource Record}" Style="{StaticResource CardTitle}" TextAlignment="Center" Margin="0,22,0,8" />
+                        <TextBlock Text="{DynamicResource RecordDescription}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" MinHeight="66" />
+                        <ui:Button Content="{DynamicResource HomeRecord}" Command="{Binding Shell.NavigateCommand}" CommandParameter="record" Appearance="Primary" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource IconBadge}" Background="{StaticResource PlayerAccentBrush}">
+                            <ui:SymbolIcon Symbol="Play24" FontSize="{StaticResource IconSize32}" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource Player}" Style="{StaticResource CardTitle}" TextAlignment="Center" Margin="0,22,0,8" />
+                        <TextBlock Text="{DynamicResource PlayerDescription}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" MinHeight="66" />
+                        <ui:Button Content="{DynamicResource HomePlayer}" Command="{Binding Shell.NavigateCommand}" CommandParameter="player" Appearance="Primary" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <Border Style="{StaticResource IconBadge}" Background="{StaticResource AccentBrush}">
+                            <ui:SymbolIcon Symbol="TextFont24" FontSize="{StaticResource IconSize32}" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource Subtitles}" Style="{StaticResource CardTitle}" TextAlignment="Center" Margin="0,22,0,8" />
+                        <TextBlock Text="{DynamicResource SubtitlesDescription}" Style="{StaticResource Muted}" TextAlignment="Center" TextWrapping="Wrap" MinHeight="66" />
+                        <ui:Button Content="{DynamicResource HomeSubtitles}" Command="{Binding Shell.NavigateCommand}" CommandParameter="subtitles" Appearance="Primary" HorizontalAlignment="Stretch" Margin="0,16,0,0" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </StackPanel>
+    </DataTemplate>
+</ResourceDictionary>

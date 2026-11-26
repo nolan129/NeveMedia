@@ -1,0 +1,5 @@
+.dotnet/
+.packages/
+.http-cache/
+TestResults/
+artifacts/

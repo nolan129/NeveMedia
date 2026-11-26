@@ -1,0 +1,8 @@
+[  66.273][v][vo/gpu/d3d11] Device Name: NVIDIA GeForce RTX 2060
+[  66.391][i][vd] Using hardware decoding (d3d11va).
+[  66.506][i][cplayer] AO: [wasapi] 48000Hz stereo 2ch float
+[  66.506][v][cplayer] AO: Description: Windows WASAPI audio output (event mode)
+[  66.508][i][cplayer] VO: [gpu] 1920x1080 d3d11[nv12]
+[  66.508][v][cplayer] VO: Description: Shader-based GPU Renderer
+[  80.601][i][cplayer] AO: [wasapi] 48000Hz stereo 2ch float
+[  80.601][v][cplayer] AO: Description: Windows WASAPI audio output (event mode)

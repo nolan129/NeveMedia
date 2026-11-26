@@ -1,0 +1,122 @@
+  Clipboard.Core -> E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Core\bin\Debug\net10.0-windows\Clipboard.Core.dll
+  Clipboard.Probe -> E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Probe\bin\Debug\net10.0-windows\Clipboard.Probe.dll
+  Clipboard.Tests -> E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\bin\Debug\net10.0-windows\Clipboard.Tests.dll
+Test run for E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\bin\Debug\net10.0-windows\Clipboard.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\bin\Debug\net10.0-windows\Clipboard.Tests.dll
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.5+1b188a7b0a (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.10]   Discovering: Clipboard.Tests
+[xUnit.net 00:00:00.16]   Discovered:  Clipboard.Tests
+[xUnit.net 00:00:00.18]   Starting:    Clipboard.Tests
+[xUnit.net 00:00:00.86]     NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher [FAIL]
+[xUnit.net 00:00:00.86]       Assert.Equal() Failure: Strings differ
+[xUnit.net 00:00:00.86]                  ↓ (pos 0)
+[xUnit.net 00:00:00.86]       Expected: "Busy"
+[xUnit.net 00:00:00.86]       Actual:   "Published"
+[xUnit.net 00:00:00.86]                  ↑ (pos 0)
+[xUnit.net 00:00:00.86]       Stack Trace:
+[xUnit.net 00:00:00.99]         E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs(86,0): at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher()
+[xUnit.net 00:00:00.99]         E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs(95,0): at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher()
+[xUnit.net 00:00:00.99]         E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs(98,0): at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher()
+[xUnit.net 00:00:00.99]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:01.21]       System.ComponentModel.Win32Exception : Access is denied.
+[xUnit.net 00:00:01.21]     NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "other-file") [FAIL]
+[xUnit.net 00:00:01.21]       Stack Trace:
+[xUnit.net 00:00:01.21]         E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Core\ClipboardInspector.cs(17,0): at NeveMedia.PoC3.ClipboardInspector.Read()
+[xUnit.net 00:00:01.21]         E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs(56,0): at NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(String kind)
+[xUnit.net 00:00:01.21]         --- End of stack trace from previous location ---
+[xUnit.net 00:00:01.21]       Output:
+[xUnit.net 00:00:01.21]         Probe test-foreign files E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\7820cf7a539748e49031dd91fbee1532.mp4 -> exit 0
+  Failed NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher [570 ms]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+           ↓ (pos 0)
+Expected: "Busy"
+Actual:   "Published"
+           ↑ (pos 0)
+  Stack Trace:
+     at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher() in E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs:line 86
+   at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher() in E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs:line 95
+   at NeveMedia.PoC3.Tests.ClipboardTests.BusyRevokeDefersAndBusyPublishRetriesWithoutBlockingDispatcher() in E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs:line 98
+--- End of stack trace from previous location ---
+  Failed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "other-file") [309 ms]
+  Error Message:
+   System.ComponentModel.Win32Exception : Access is denied.
+  Stack Trace:
+     at NeveMedia.PoC3.ClipboardInspector.Read() in E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Core\ClipboardInspector.cs:line 17
+   at NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(String kind) in E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\ClipboardTests.cs:line 56
+--- End of stack trace from previous location ---
+  Standard Output Messages:
+ Probe test-foreign files E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\7820cf7a539748e49031dd91fbee1532.mp4 -> exit 0
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "mixed-list-same-marker") [669 ms]
+  Standard Output Messages:
+ Probe test-foreign marked 9f3d6ea9-2f16-4589-98f7-1942dfa975a8 E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\9bda23feb9fa40fc94845fd86a1381cf.mp4 E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\76b8028f73204d9a89d069bb9449fd4a.mp4 -> exit 0
+ mixed-list-same-marker: sequence unchanged (3564); RevokeResult { Status = Foreign, OpenAttempts = 1, Win32Error = 0 }
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "same-file-no-marker") [740 ms]
+  Standard Output Messages:
+ Probe test-foreign files E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\18aaaae408014eb291e7b84cacea0056.mp4 -> exit 0
+ same-file-no-marker: sequence unchanged (3572); RevokeResult { Status = Foreign, OpenAttempts = 1, Win32Error = 0 }
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "same-file-other-marker") [649 ms]
+  Standard Output Messages:
+ Probe test-foreign marked 98a392d2-94d2-4bb6-a2b1-998f23ce75ac E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\be84e16cb6f84389b7ab6b6f71b1154b.mp4 -> exit 0
+ same-file-other-marker: sequence unchanged (3581); RevokeResult { Status = Foreign, OpenAttempts = 1, Win32Error = 0 }
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "different-file-same-marker") [615 ms]
+  Standard Output Messages:
+ Probe test-foreign marked c6f1f40c-3f8d-4b85-a95e-8a7b27a56878 E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\050ee6bd35a145fe842c23cb6215cfa6.mp4 -> exit 0
+ different-file-same-marker: sequence unchanged (3590); RevokeResult { Status = Foreign, OpenAttempts = 1, Win32Error = 0 }
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.ForeignClipboardIsNeverChanged(kind: "text") [709 ms]
+  Standard Output Messages:
+ Probe test-foreign text -> exit 0
+ text: sequence unchanged (3599); RevokeResult { Status = Foreign, OpenAttempts = 1, Win32Error = 0 }
+
+
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.File200MiBSurvivesPublisherExitAndListenerOnlyReportsStatus [5 s]
+  Standard Output Messages:
+ Probe test-publish E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\22d45adfd461445fbf5263884fb14a3c.mp4 4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec -> exit 0
+ Probe read -> exit 0
+ Run 1: {"ProcessId":46636,"FileBytes":209715200,"Publish":{"Status":"Published","Attempts":1,"ElapsedMs":18.7828,"HResult":0},"TotalPublishMs":32.5699,"UpdateCount":2,"LastSequence":3612,"Worker":{"Updates":2,"Sequence":3612,"Apartment":"STA"}}
+ Read after exit: {"Sequence":3612,"Formats":["DataObject","CF_HDROP","FileNameW","FileName","Preferred DropEffect","NeveMedia.PoC3.PacketId.v1","ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Ole Private Data"],"Files":["E:\\NEVE-studio\\01. D\u1EF1 \u00E1n v\u00E0 ph\u1EA7n m\u1EC1m\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\22d45adfd461445fbf5263884fb14a3c.mp4"],"PacketId":"4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec","DropEffect":1,"History":0,"Cloud":0,"Excluded":true}
+ Probe test-publish E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\22d45adfd461445fbf5263884fb14a3c.mp4 4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec -> exit 0
+ Probe read -> exit 0
+ Run 2: {"ProcessId":36460,"FileBytes":209715200,"Publish":{"Status":"Published","Attempts":1,"ElapsedMs":17.0432,"HResult":0},"TotalPublishMs":31.4804,"UpdateCount":2,"LastSequence":3625,"Worker":{"Updates":2,"Sequence":3625,"Apartment":"STA"}}
+ Read after exit: {"Sequence":3625,"Formats":["DataObject","CF_HDROP","FileNameW","FileName","Preferred DropEffect","NeveMedia.PoC3.PacketId.v1","ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Ole Private Data"],"Files":["E:\\NEVE-studio\\01. D\u1EF1 \u00E1n v\u00E0 ph\u1EA7n m\u1EC1m\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\22d45adfd461445fbf5263884fb14a3c.mp4"],"PacketId":"4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec","DropEffect":1,"History":0,"Cloud":0,"Excluded":true}
+ Probe test-publish E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\22d45adfd461445fbf5263884fb14a3c.mp4 4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec -> exit 0
+ Probe read -> exit 0
+ Run 3: {"ProcessId":28664,"FileBytes":209715200,"Publish":{"Status":"Published","Attempts":1,"ElapsedMs":16.8227,"HResult":0},"TotalPublishMs":29.8896,"UpdateCount":2,"LastSequence":3638,"Worker":{"Updates":2,"Sequence":3638,"Apartment":"STA"}}
+ Read after exit: {"Sequence":3638,"Formats":["DataObject","CF_HDROP","FileNameW","FileName","Preferred DropEffect","NeveMedia.PoC3.PacketId.v1","ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Ole Private Data"],"Files":["E:\\NEVE-studio\\01. D\u1EF1 \u00E1n v\u00E0 ph\u1EA7n m\u1EC1m\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\22d45adfd461445fbf5263884fb14a3c.mp4"],"PacketId":"4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec","DropEffect":1,"History":0,"Cloud":0,"Excluded":true}
+ Probe test-publish E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\22d45adfd461445fbf5263884fb14a3c.mp4 4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec -> exit 0
+ Probe read -> exit 0
+ Run 4: {"ProcessId":20472,"FileBytes":209715200,"Publish":{"Status":"Published","Attempts":1,"ElapsedMs":17.0257,"HResult":0},"TotalPublishMs":30.6933,"UpdateCount":2,"LastSequence":3651,"Worker":{"Updates":2,"Sequence":3651,"Apartment":"STA"}}
+ Read after exit: {"Sequence":3651,"Formats":["DataObject","CF_HDROP","FileNameW","FileName","Preferred DropEffect","NeveMedia.PoC3.PacketId.v1","ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Ole Private Data"],"Files":["E:\\NEVE-studio\\01. D\u1EF1 \u00E1n v\u00E0 ph\u1EA7n m\u1EC1m\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\22d45adfd461445fbf5263884fb14a3c.mp4"],"PacketId":"4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec","DropEffect":1,"History":0,"Cloud":0,"Excluded":true}
+ Probe test-publish E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\files\22d45adfd461445fbf5263884fb14a3c.mp4 4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec -> exit 0
+ Probe read -> exit 0
+ Run 5: {"ProcessId":19800,"FileBytes":209715200,"Publish":{"Status":"Published","Attempts":1,"ElapsedMs":22.2871,"HResult":0},"TotalPublishMs":37.1884,"UpdateCount":2,"LastSequence":3664,"Worker":{"Updates":2,"Sequence":3664,"Apartment":"STA"}}
+ Read after exit: {"Sequence":3664,"Formats":["DataObject","CF_HDROP","FileNameW","FileName","Preferred DropEffect","NeveMedia.PoC3.PacketId.v1","ExcludeClipboardContentFromMonitorProcessing","CanIncludeInClipboardHistory","CanUploadToCloudClipboard","Ole Private Data"],"Files":["E:\\NEVE-studio\\01. D\u1EF1 \u00E1n v\u00E0 ph\u1EA7n m\u1EC1m\\NeveMedia\\poc\\PoC3-Clipboard\\artifacts\\files\\22d45adfd461445fbf5263884fb14a3c.mp4"],"PacketId":"4bdc6960-12f1-4e81-a8bd-fb8d67eed2ec","DropEffect":1,"History":0,"Cloud":0,"Excluded":true}
+ Evidence: E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\artifacts\publish-200MiB.json
+
+
+[xUnit.net 00:00:10.16]   Finished:    Clipboard.Tests
+  Passed NeveMedia.PoC3.Tests.ClipboardTests.OwnPacketIsRevokedUnderOneOpen [298 ms]
+  Standard Output Messages:
+ {"Status":"Revoked","OpenAttempts":1,"Win32Error":0}
+
+
+
+Test Run Failed.
+Total tests: 9
+     Passed: 7
+     Failed: 2
+ Total time: 10.7532 Seconds
+WARNING: Overwriting results file: E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\TestResults\clipboard.trx
+Results File: E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\TestResults\clipboard.trx
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

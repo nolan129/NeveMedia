@@ -1,0 +1,25 @@
+Failed to add 'E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\.dotnet\.dotnet\tools' to the PATH environment variable. Add this directory to your PATH to use tools installed with 'dotnet tool install'.
+
+Welcome to .NET 10.0!
+---------------------
+SDK Version: 10.0.404
+
+----------------
+Installed an ASP.NET Core HTTPS development certificate.
+To trust the certificate, run 'dotnet dev-certs https --trust'
+Learn about HTTPS: https://aka.ms/dotnet-https
+
+----------------
+Write your first app: https://aka.ms/dotnet-hello-world
+Find out what's new: https://aka.ms/dotnet-whats-new
+Explore documentation: https://aka.ms/dotnet-docs
+Report issues and find source on GitHub: https://github.com/dotnet/core
+Use 'dotnet --help' to see available commands or visit: https://aka.ms/dotnet-cli
+--------------------------------------------------------------------------------------
+  Determining projects to restore...
+E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\Clipboard.Tests.csproj : error NU1301: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\Clipboard.Tests.csproj : error NU1301:   An attempt was made to access a socket in a way forbidden by its access permissions. (api.nuget.org:443)
+E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\Clipboard.Tests.csproj : error NU1301:   An attempt was made to access a socket in a way forbidden by its access permissions.
+  Failed to restore E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Tests\Clipboard.Tests.csproj (in 5.92 sec).
+  Restored E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Probe\Clipboard.Probe.csproj (in 31 ms).
+  Restored E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\poc\PoC3-Clipboard\Clipboard.Core\Clipboard.Core.csproj (in 2 ms).

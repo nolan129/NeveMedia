@@ -3,15 +3,16 @@
 Cập nhật: 2026-11-26
 
 ## Đã xong
-- Đọc đặc tả + 9 mockup; rà soát; đặc tả nâng lên v1.1.
-- `git init`, AGENTS.md, 3 file trạng thái.
-- Khung solution .NET 10 (xem NEXT_STEPS nếu còn dang dở).
+- Đặc tả v1.1, git, AGENTS.md, file trạng thái, khung solution .NET 10 (build sạch).
+- M0 (PoC1-5) xong, ADR trong DECISIONS.md. Mã PoC ở `poc/`, ngoài NeveMedia.sln.
 
-## Đang làm
-- Đợt 0 (chuẩn bị) → chuẩn bị bắt đầu M0 (5 PoC).
+## Chờ người kiểm tay
+- PoC3: Ctrl+V trong Explorer sau khi chạy Probe (README PoC3).
+- PoC2: hiển thị video/SRT/ASS, fullscreen+Esc, chuyển monitor DPI khác (README PoC2).
+- PoC4: chạy `dotnet run` xem 9 màn so mockup.
 
 ## Bị chặn
 - Không.
 
 ## Môi trường
-- Máy hiện tại = máy tham chiếu (i5-8600K, RTX 2060). .NET SDK 10.0.404, git 2.45, codex 0.167.
+- Máy này = máy tham chiếu. Codex sandbox chặn mạng và WGC: restore/tải dependency và chạy capture làm ngoài sandbox.

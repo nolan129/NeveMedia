@@ -1,0 +1,56 @@
+<ui:FluentWindow x:Class="PoC4_UI.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:PoC4_UI.ViewModels" Title="{DynamicResource AppName}" Width="1000" Height="640" MinWidth="820" MinHeight="560" WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="None" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}" FontFamily="{StaticResource AppFont}" FontSize="{StaticResource BodySize}">
+    <ui:FluentWindow.DataContext>
+        <vm:MainViewModel />
+    </ui:FluentWindow.DataContext>
+    <Grid Background="{StaticResource WindowBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="42" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="34" />
+        </Grid.RowDefinitions>
+        <ui:TitleBar Title="{DynamicResource AppName}" />
+        <ui:NavigationView x:Name="Sidebar" Grid.Row="1" PaneDisplayMode="Left" OpenPaneLength="184" IsPaneOpen="True" IsPaneToggleVisible="False" IsBackButtonVisible="Collapsed" IsTopSeparatorVisible="False" Padding="0" Margin="0" PaneTitle="" Background="{StaticResource SidebarBrush}">
+            <ui:NavigationView.MenuItems>
+                <ui:NavigationViewItem Content="{DynamicResource Home}" Command="{Binding NavigateCommand}" CommandParameter="home" IsActive="{Binding Navigation[0].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Home24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource Record}" Command="{Binding NavigateCommand}" CommandParameter="record" IsActive="{Binding Navigation[1].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Record24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource Player}" Command="{Binding NavigateCommand}" CommandParameter="player" IsActive="{Binding Navigation[2].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Play24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource Subtitles}" Command="{Binding NavigateCommand}" CommandParameter="subtitles" IsActive="{Binding Navigation[3].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="TextFont24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItemSeparator />
+                <ui:NavigationViewItem Content="{DynamicResource Recent}" Command="{Binding NavigateCommand}" CommandParameter="recent" IsActive="{Binding Navigation[4].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="History24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+                <ui:NavigationViewItem Content="{DynamicResource Settings}" Command="{Binding NavigateCommand}" CommandParameter="settings" IsActive="{Binding Navigation[5].IsSelected, Mode=OneWay}" Margin="0,3">
+                    <ui:NavigationViewItem.Icon>
+                        <ui:SymbolIcon Symbol="Settings24" />
+                    </ui:NavigationViewItem.Icon>
+                </ui:NavigationViewItem>
+            </ui:NavigationView.MenuItems>
+            <ui:NavigationView.ContentOverlay>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20,20,20" Background="{StaticResource WindowBrush}">
+                    <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" />
+                </ScrollViewer>
+            </ui:NavigationView.ContentOverlay>
+        </ui:NavigationView>
+        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" Padding="18,7">
+            <TextBlock Text="{Binding Notice}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+    </Grid>
+</ui:FluentWindow>
