@@ -3,8 +3,8 @@
     <StackPanel x:Name="Page">
         <TextBlock Text="{DynamicResource AiModelPanelTitle}" Style="{StaticResource SectionTitle}"/>
         <TextBlock Text="Chỉ tải khi bạn bấm Tải về. Cần đủ chỗ cho gói tải và bản giải nén; lỗi dung lượng sẽ được báo. NLLB: CC-BY-NC, chỉ dùng cá nhân/nghiên cứu." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
-        <TextBlock Text="Thư mục model" Style="{StaticResource Label}"/><TextBox Text="{Binding Directory, Mode=OneWay}" IsReadOnly="True" Margin="0,4,0,12" AutomationProperties.Name="Thư mục model"/>
-        <DataGrid ItemsSource="{Binding State.Models}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True" Height="180" CanUserAddRows="False" HeadersVisibility="Column" EnableRowVirtualization="True">
+        <TextBlock Text="Thư mục model" Style="{StaticResource Label}"/><DockPanel Margin="0,4,0,4"><Button DockPanel.Dock="Right" Content="Đổi thư mục…" Command="{Binding ChooseDirectoryCommand}" Padding="14,7" Margin="8,0,0,0"/><TextBox Text="{Binding Directory, Mode=OneWay}" IsReadOnly="True" AutomationProperties.Name="Thư mục model"/></DockPanel><TextBlock Text="Đổi thư mục không tự chuyển model đã tải: chép thủ công sang thư mục mới (giữ nguyên cấu trúc con) hoặc tải lại." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <DataGrid ItemsSource="{Binding State.Models}" SelectedItem="{Binding Selected}" AutoGenerateColumns="False" IsReadOnly="True" Height="360" CanUserAddRows="False" HeadersVisibility="Column" EnableRowVirtualization="True">
             <DataGrid.Columns>
                 <DataGridTemplateColumn Header="Model / mục đích / ngôn ngữ" Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Margin="5,6">
                     <TextBlock Text="{Binding Descriptor.Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>

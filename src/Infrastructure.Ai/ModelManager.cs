@@ -5,10 +5,10 @@ using NeveMedia.Application.Ai;
 namespace NeveMedia.Infrastructure.Ai;
 
 /// <summary>Explicit downloads only. Atomic install marker plus pinned file hashes are the source of installation truth.</summary>
-public sealed class ModelManager : IModelManager
+public sealed class ModelManager : IModelManager, IModelLocation
 {
     private const string Marker = "installation.json";
-    private readonly string root;
+    private string root;
     private readonly ModelManifest manifest;
     private readonly IAiWorkerClient worker;
     private readonly IAiDiskSpace disk;
@@ -17,6 +17,26 @@ public sealed class ModelManager : IModelManager
     {
         this.worker = worker; this.manifest = manifest ?? ModelManifest.LoadDefault(); this.disk = disk ?? new AiDiskSpace();
         root = Path.GetFullPath(modelsRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia", "Models"));
+    }
+    public string ModelsRoot => root;
+    public async Task ChangeRootAsync(string absolutePath, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(absolutePath) || !Path.IsPathFullyQualified(absolutePath))
+            throw new ArgumentException("Cần đường dẫn đầy đủ tới một thư mục.", nameof(absolutePath));
+        string full = Path.GetFullPath(absolutePath);
+        if (string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), Path.GetPathRoot(full)?.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Không dùng thư mục gốc của ổ đĩa; hãy chọn hoặc tạo một thư mục riêng cho model.", nameof(absolutePath));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (manifest.Models.Any(model => worker.IsModelInUse(model.Descriptor.Id)))
+                throw new InvalidOperationException("Một model đang được dùng; hãy chờ tác vụ AI kết thúc rồi đổi thư mục.");
+            Directory.CreateDirectory(full); EnsureNoLinks(full);
+            string probe = Path.Combine(full, ".nm-write-test-" + Guid.NewGuid().ToString("N"));
+            File.WriteAllText(probe, "x"); File.Delete(probe);          // must be writable
+            root = full;
+        }
+        finally { gate.Release(); }
     }
     private ModelManifestEntry Find(string id) => manifest.Models.SingleOrDefault(m => m.Descriptor.Id == id) ?? throw new ArgumentException("Model không có trong manifest.", nameof(id));
     private string Target(ModelManifestEntry m) => Path.Combine(root, m.Descriptor.Id, m.Descriptor.Revision);

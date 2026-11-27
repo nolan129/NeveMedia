@@ -52,3 +52,9 @@
 - Cài runtime: workers/ai/Install-AiRuntime.ps1 (venv ở %LOCALAPPDATA%\NeveMedia\Runtimes\ai); portable chép mã worker nhưng KHÔNG kèm runtime/model.
 - Chưa làm (M3b): phụ đề trực tiếp (audio pipe MTA1, overlay), ghi hình kèm phụ đề, soft subtitle track, burn-in, trình sửa cue, glossary/LLM. Chưa kiểm GUI thật cho màn 06/Cài đặt model/panel Player (cần người kiểm).
 - Test: lõi 475 (6 skip = opt-in thật: NM_FFMPEG_TESTS, NM_AI_TESTS, NM_AI_DOWNLOAD, NM_AI_PROFILE, NM_AI_DUMP), recorder 86, Windows 317, Python 127, Desktop 192 checks.
+
+## Phản hồi vòng 3 (2026-11-27) — Phụ đề AI/Model (đã sửa)
+- 'Chưa cài model cho lựa chọn hiện tại' dù đã tải 2 model: thực ra thiếu NLLB (model DỊCH). Thông báo giờ nêu đúng model còn thiếu + dung lượng, model đã cài, và gợi ý 'Không dịch' (chỉ chép lời).
+- Chọn thư mục lưu model: Cài đặt > Model & Tài nguyên > 'Đổi thư mục…' (lưu bền vững ở setting ai.modelsRoot; không tự chuyển model cũ; từ chối khi model đang dùng/đường dẫn tương đối/gốc ổ đĩa/không ghi được). 3 test mới.
+- Danh sách model cao hơn (hiện 5 model cùng lúc).
+- Tồn: NativeClipboardTests/Windows suite thỉnh thoảng 1 lỗi khi chạy toàn bộ (lần này 316/317 rồi 317/317) — chập chờn, cần tìm tiến trình tranh clipboard; ListAsync của ModelManager khởi chạy worker chỉ để liệt kê (lãng phí, nên chỉ kiểm file); cột danh sách model còn thanh cuộn ngang.

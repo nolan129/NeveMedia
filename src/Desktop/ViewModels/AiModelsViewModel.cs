@@ -20,6 +20,14 @@ public sealed class AiModelsViewModel : ObservableObject, IDisposable
         InstallCommand = new(() => Selected is { } m ? State.InstallAsync(m.Descriptor.Id) : Task.CompletedTask, Fail, () => gateway.Connected && !State.IsBusy && Selected?.State is ModelInstallState.NotInstalled or ModelInstallState.Failed);
         RemoveCommand = new(() => Selected is { } m ? State.RemoveAsync(m.Descriptor.Id, this.confirm(m.Descriptor.Name)) : Task.CompletedTask, Fail, () => gateway.Connected && !State.IsBusy && Selected?.State == ModelInstallState.Installed);
         CancelCommand = new RelayCommand(_ => State.Cancel(), _ => State.IsBusy);
+        ChooseDirectoryCommand = new(async () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Chọn thư mục lưu model AI", Multiselect = false, InitialDirectory = System.IO.Directory.Exists(gateway.ModelDirectory) ? gateway.ModelDirectory : null };
+            if (dialog.ShowDialog(System.Windows.Application.Current.MainWindow) != true) return;
+            await gateway.ChangeModelDirectoryAsync(dialog.FolderName);
+            Changed(nameof(Directory));
+            await State.RefreshAsync();                      // existing models in the old folder are NOT moved; the list shows what the new folder contains
+        }, Fail, () => gateway.CanChangeModelDirectory && !State.IsBusy);
     }
     private void StateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
@@ -39,6 +47,7 @@ public sealed class AiModelsViewModel : ObservableObject, IDisposable
     public ModelStatus? Selected { get => selected; set { selected = value; Changed(); Changed(nameof(Details)); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); } }
     public string Directory => gateway.ModelDirectory;
     public string Details => Selected is { } m ? $"{m.Descriptor.Purpose}\nNgôn ngữ: {m.Descriptor.Languages}\nTải: {m.Descriptor.DownloadBytes / 1_000_000d:0.##} MB · Trên đĩa: {m.Descriptor.InstalledBytes / 1_000_000d:0.##} MB\nLicense: {m.Descriptor.License}\nTrạng thái: {m.State} {m.DownloadFraction:P0}\n{m.Path}\n{m.Error}" : "Chọn model để xem mục đích, ngôn ngữ, dung lượng, license và trạng thái.";
+    public AsyncCommand ChooseDirectoryCommand { get; }
     public AsyncCommand RefreshCommand { get; }
     public AsyncCommand ProbeCommand { get; }
     public AsyncCommand InstallCommand { get; }

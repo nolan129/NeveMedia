@@ -25,16 +25,28 @@ public sealed class SubtitleGateway
     public Func<string, Task<MediaEditorSource>>? ResolveSource { get; private set; }
     public Func<string, long, Task<MediaEditorSource>>? ResolveFile { get; private set; }
     public string ModelDirectory { get; private set; } = "AI chưa kết nối";
+    public IModelLocation? Location { get; private set; }
+    private Func<string, Task>? persistDirectory;
+    public bool CanChangeModelDirectory => Connected && Location is not null;
+    public async Task ChangeModelDirectoryAsync(string path)
+    {
+        if (Location is null) throw new InvalidOperationException("AI chưa kết nối; không đổi được thư mục model.");
+        await Location.ChangeRootAsync(path);
+        ModelDirectory = Location.ModelsRoot;
+        if (persistDirectory is not null) await persistDirectory(ModelDirectory);   // remembered for the next start
+    }
     public SubtitleJobViewModel? Job { get; internal set; }
     internal AiModelsViewModel? ModelsPage { get; set; }
     public MediaEditorSource? PendingSource { get; private set; }
     public void Configure(ISubtitleService service, IModelManager models, IAiRuntimeProbe runtime, ISharingController sharing,
         string modelDirectory, Func<string, Task<MediaEditorSource>>? resolveSource = null,
-        Func<string, long, Task<MediaEditorSource>>? resolveFile = null)
+        Func<string, long, Task<MediaEditorSource>>? resolveFile = null,
+        IModelLocation? location = null, Func<string, Task>? persistModelDirectory = null)
     {
         if (Job?.State.IsBusy == true || ModelsPage?.State.IsBusy == true) throw new InvalidOperationException("Hủy hoặc chờ tác vụ AI kết thúc trước khi đổi dịch vụ.");
         Service = service; Models = models; Runtime = runtime; Sharing = sharing;
         ModelDirectory = modelDirectory; ResolveSource = resolveSource; ResolveFile = resolveFile;
+        Location = location; persistDirectory = persistModelDirectory;
         Connected = true; ConnectionChanged?.Invoke();
     }
     public Task<MediaEditorSource> Resolve(string id) => ResolveSource?.Invoke(id) ?? MediaEditorGateway.For(shell).Resolve(id);

@@ -119,12 +119,14 @@ internal sealed class CompositionRoot : IDisposable
             {
                 var aiLocator = new AiRuntimeLocator();
                 aiWorker = new AiWorkerHost(aiLocator);
-                var aiModels = new ModelManager(aiWorker);
+                const string ModelsRootSetting = "ai.modelsRoot";
+                string? savedModelsRoot = await storage.Store.ExecuteAsync(s => Task.FromResult(s.GetSetting(ModelsRootSetting)));
+                var aiModels = new ModelManager(aiWorker, string.IsNullOrWhiteSpace(savedModelsRoot) || !Path.IsPathFullyQualified(savedModelsRoot) ? null : savedModelsRoot);
                 var aiProbe = new AiRuntimeProbe(aiWorker, aiLocator);
                 var subtitles = new SubtitleService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
-                string modelDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia", "Models");
-                SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, modelDirectory);
+                SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
+                    location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
             }
             catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
             cleanupHost.Changed += CleanupChanged;

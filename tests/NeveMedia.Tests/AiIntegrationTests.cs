@@ -52,6 +52,7 @@ public class AiIntegrationTests
     [AiIntegrationTheory] [InlineData(0)]
     public async Task Real_model_download_installs_small_model_and_verifies_hashes(int unused)
     {
+        Assert.Equal(0, unused);
         if (Environment.GetEnvironmentVariable("NM_AI_DOWNLOAD") != "1") return;
         string? repo = FindRepo(); Assert.NotNull(repo);
         string root = Path.Combine(Path.GetTempPath(), "nm-model-dl-" + Guid.NewGuid().ToString("N"));

@@ -43,5 +43,12 @@ public interface IModelManager
     Task RemoveAsync(string modelId, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Where models live. Changing it never moves existing files (the user copies them or downloads again); refused while a job uses a model.</summary>
+public interface IModelLocation
+{
+    string ModelsRoot { get; }
+    Task ChangeRootAsync(string absolutePath, CancellationToken cancellationToken = default);
+}
+
 public sealed record AiRuntimeStatus(bool PythonFound, string? PythonPath, bool CudaAvailable, string? GpuName, string? Error);
 public interface IAiRuntimeProbe { Task<AiRuntimeStatus> ProbeAsync(CancellationToken cancellationToken = default); }

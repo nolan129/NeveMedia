@@ -35,6 +35,32 @@ public class AiModelManagerTests
         }
         public void Dispose() => Temp.Dispose();
     }
+    [Fact] public async Task ChangeRoot_moves_future_installs_to_the_new_folder_and_does_not_touch_the_old_one()
+    {
+        using var f = new Fixture(); using var other = new AiTemp();
+        await f.Manager.InstallAsync("small");
+        Assert.Equal(ModelInstallState.Installed, (await f.Manager.ListAsync()).Single().State);
+        await f.Manager.ChangeRootAsync(other.Root);
+        Assert.Equal(Path.GetFullPath(other.Root), f.Manager.ModelsRoot);
+        Assert.Equal(ModelInstallState.NotInstalled, (await f.Manager.ListAsync()).Single().State);   // old copy is not adopted or moved
+        Assert.True(File.Exists(Path.Combine(f.Target, "model.bin")));                                    // old files untouched
+        await f.Manager.InstallAsync("small");
+        Assert.True(File.Exists(Path.Combine(other.Root, "small", f.Entry.Descriptor.Revision, "model.bin")));
+    }
+    [Theory] [InlineData("")] [InlineData("relative\\models")] [InlineData("C:\\")]
+    public async Task ChangeRoot_rejects_relative_empty_and_drive_root(string path)
+    {
+        using var f = new Fixture(); string before = f.Manager.ModelsRoot;
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Manager.ChangeRootAsync(path));
+        Assert.Equal(before, f.Manager.ModelsRoot);
+    }
+    [Fact] public async Task ChangeRoot_is_refused_while_a_model_is_in_use()
+    {
+        using var f = new Fixture(); using var other = new AiTemp(); string before = f.Manager.ModelsRoot;
+        f.Client.Using.Add("small");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Manager.ChangeRootAsync(other.Root));
+        Assert.Equal(before, f.Manager.ModelsRoot);
+    }
     [Fact] public void Default_manifest_pins_all_revisions_and_hashes()
     { var m = ModelManifest.LoadDefault(); Assert.Equal(3, m.Models.Count); Assert.All(m.Models, e => { Assert.Equal(40, e.Descriptor.Revision.Length); Assert.All(e.Files, f => Assert.Equal(64, f.Sha256.Length)); }); Assert.Equal("0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf", m.Models.Single(e => e.Descriptor.Id == ModelManifest.Turbo).Descriptor.Revision); }
     [Fact] public void Manifest_metadata_contains_actual_sizes_and_licenses()

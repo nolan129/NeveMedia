@@ -64,8 +64,15 @@ public sealed class SubtitleSession : INotifyPropertyChanged
                 (m.Descriptor.Id.Contains(required, StringComparison.OrdinalIgnoreCase) || m.Descriptor.Repository.Contains(required, StringComparison.OrdinalIgnoreCase)));
             bool translation = TargetLanguage == SubtitleTargetLanguage.None || list.Any(m => m.State == ModelInstallState.Installed && m.Descriptor.Kind == ModelKind.Translation);
             NeedsSetup = !probe.PythonFound || probe.Error is not null || !asr || !translation;
+            var missing = new List<string>();
+            if (!asr) { var need = list.FirstOrDefault(m => m.Descriptor.Kind == ModelKind.Asr && (m.Descriptor.Id.Contains(required, StringComparison.OrdinalIgnoreCase) || m.Descriptor.Repository.Contains(required, StringComparison.OrdinalIgnoreCase))); missing.Add(need is null ? "Whisper " + required : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB)"); }
+            if (!translation) { var need = list.FirstOrDefault(m => m.Descriptor.Kind == ModelKind.Translation); missing.Add(need is null ? "model dịch NLLB" : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB, dùng để dịch)"); }
+            var have = list.Where(m => m.State == ModelInstallState.Installed).Select(m => m.Descriptor.Name).ToArray();
             Status = !probe.PythonFound || probe.Error is not null ? probe.Error ?? "Chưa cài runtime Python." :
-                !asr || !translation ? "Chưa cài model cho lựa chọn hiện tại. Mở Cài đặt > Model & Tài nguyên." : "Sẵn sàng tạo phụ đề cục bộ.";
+                missing.Count > 0
+                    ? "Còn thiếu: " + string.Join("; ", missing) + ". " + (have.Length > 0 ? "Đã cài: " + string.Join(", ", have) + ". " : "") +
+                      "Mở Cài đặt > Model & Tài nguyên để tải" + (!translation ? ", hoặc chọn “Không dịch” để chỉ chép lời." : ".")
+                    : "Sẵn sàng tạo phụ đề cục bộ.";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception error) { NeedsSetup = true; Status = "Không kiểm tra được AI: " + error.Message; }
