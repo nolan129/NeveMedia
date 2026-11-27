@@ -241,7 +241,7 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(WorkerError):
             validate_translation("hello", " ")
 
-    def test_adapter_context_prefix_and_token_limits(self):
+    def test_adapter_ignores_context_and_forces_only_the_language_prefix(self):
         class Tokenizer:
             eos_token = "</s>"
             src_lang = None
@@ -264,7 +264,10 @@ class TranslationTests(unittest.TestCase):
         self.assertEqual("new translation", result)
         self.assertEqual("eng_Latn", adapter.tokenizer.src_lang)
         self.assertEqual("vie_Latn", adapter.model.kwargs["target_prefix"][0][0])
-        self.assertNotIn("0", adapter.model.inputs[0])
+        # Regression (measured on the real NLLB model): forcing previous translations as a target prefix corrupted the
+        # start of later cues (dropped syllables, empty output, a repeated hallucinated opening). Context must not be encoded.
+        self.assertEqual(["vie_Latn"], adapter.model.kwargs["target_prefix"][0])
+        self.assertEqual(["eng_Latn", "current", "cue", "</s>"], adapter.model.inputs[0])
         self.assertEqual(1, adapter.model.kwargs["beam_size"])
 
 

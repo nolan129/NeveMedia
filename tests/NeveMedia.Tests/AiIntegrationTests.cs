@@ -14,13 +14,15 @@ public sealed class AiIntegrationTheoryAttribute : TheoryAttribute
 
 public class AiIntegrationTests
 {
-    [AiIntegrationTheory] [InlineData("en")] [InlineData("zh")]
+    [AiIntegrationTheory] [InlineData("en")] [InlineData("zh")] [InlineData("auto")]
     public async Task Real_worker_transcribes_sample_and_translates_to_Vietnamese(string language)
     {
         string? repo = FindRepo(); Assert.NotNull(repo);
         using var storage = new StorageFixture();
-        string original = Path.Combine(repo, "poc", "PoC5-AI", "out", language + ".wav"); Assert.True(File.Exists(original), "Thiếu WAV PoC5: " + original);
-        string clip = Path.Combine(storage.DirectoryPath, "sample-" + language + ".wav"); File.Copy(original, clip, false);
+        string? userFile = Environment.GetEnvironmentVariable("NM_AI_FILE");
+        if (language == "auto" && (userFile is null || !File.Exists(userFile))) return;      // only with NM_AI_FILE=<wav/video>
+        string original = language == "auto" ? userFile! : Path.Combine(repo, "poc", "PoC5-AI", "out", language + ".wav"); Assert.True(File.Exists(original), "Thiếu WAV PoC5: " + original);
+        string clip = Path.Combine(storage.DirectoryPath, "sample-" + language + Path.GetExtension(original)); File.Copy(original, clip, false);
         byte[] before = SHA256.HashData(await File.ReadAllBytesAsync(clip));
         var source = new MediaArtifact(EntityId.New(), 1, clip, ArtifactOwnership.ImportedReference, storage.Clock.UtcNow, ArtifactState.Ready)
         { Kind = ArtifactKind.Audio, IntegrityStatus = IntegrityStatus.Verified, Bytes = new FileInfo(clip).Length };

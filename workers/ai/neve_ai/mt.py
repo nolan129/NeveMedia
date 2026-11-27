@@ -78,20 +78,12 @@ class NllbTranslator:
         current = self._tokens(text)
         if len(current) > 384:
             raise WorkerError("TranslationTooLong", "Câu quá dài để dịch an toàn.")
-        # NLLB is not an instruction model: never prepend a prose prompt. Encode
-        # aligned previous cues and force their known translations as target prefix.
-        # Only the newly generated suffix belongs to this cue.
-        aligned = [c for c in context[-2:] if c.get("translatedText") and c.get("sourceLanguage") == source]
-        previous_src, previous_dst = [], []
-        for cue in reversed(aligned):
-            a = self._tokens(cue["sourceText"] + "\n")
-            b = self._tokens(cue["translatedText"] + "\n")
-            if len(a) + len(previous_src) > self.CONTEXT_TOKENS or len(b) + len(previous_dst) > self.CONTEXT_TOKENS:
-                break
-            previous_src = a + previous_src
-            previous_dst = b + previous_dst
-        tokens = [src] + previous_src + current + [self.tokenizer.eos_token]
-        prefix = [dst] + previous_dst
+        # NLLB is not an instruction model and has no real context window. Forcing the previous cues' translations as a
+        # target prefix (the earlier approach) was measured on the real model to corrupt the START of later cues: dropped
+        # first syllables ("Lần" -> "n"), empty outputs, and a hallucinated opening phrase copied across many cues.
+        # Each cue is therefore translated on its own; `context` stays in the signature for engines that can use it.
+        tokens = [src] + current + [self.tokenizer.eos_token]
+        prefix = [dst]
         output = self.model.translate_batch([tokens], target_prefix=[prefix], beam_size=1,
                                             max_input_length=self.INPUT_TOKENS, max_decoding_length=256)[0]
         check_cancel(cancel)
