@@ -44,7 +44,7 @@
   </Target>
 
   <!-- Recorder is a separate x64 process; keep its native/runtime dependencies beside it. -->
-  <Target Name="CopyRecorderWorker" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+  <Target Name="CopyRecorderWorker" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true' and '$(SkipRecorderWorkerCopy)' != 'true'">
     <MSBuild Projects="..\Recorder.Worker\NeveMedia.Recorder.Worker.csproj" Targets="Build" Properties="Configuration=$(Configuration);Platform=x64;NuGetPackageRoot=$(NuGetPackageRoot)" />
     <ItemGroup>
       <RecorderWorkerFiles Include="..\Recorder.Worker\bin\x64\$(Configuration)\net10.0-windows\win-x64\**\*" />

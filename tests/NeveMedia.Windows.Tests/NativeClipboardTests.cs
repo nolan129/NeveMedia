@@ -22,7 +22,7 @@ public sealed class NativeClipboardTests
     [RealClipboardFact]
     public async Task PublishReadBackFromAnotherProcessHasAllSixFormatsAndOneUnicodeFile()
     {
-        using var f = new SharingFixture(); var a = await f.AddAsync();
+        await using var f = new SharingFixture(); var a = await f.AddAsync();
         await using var api = new NativeClipboardApi(); var packet = ClipboardProcess.Packet(a.Path);
         Assert.Equal(ClipboardPublishStatus.Published, (await new ClipboardShareService(api).PublishAsync(packet)).Status);
         var read = await RunChild("--clipboard-read");
@@ -35,29 +35,31 @@ public sealed class NativeClipboardTests
     [RealClipboardFact]
     public async Task ImmediateFileClipboardSurvivesPublisherProcessExit()
     {
-        using var f = new SharingFixture(); var a = await f.AddAsync(); var packet = ClipboardProcess.Packet(a.Path);
-        await RunChild("--clipboard-publish", a.Path, packet.Marker);
+        await using var f = new SharingFixture(); var a = await f.AddAsync(); var packet = ClipboardProcess.Packet(a.Path);
+        var published = JsonSerializer.Deserialize<ClipboardPublishResult>(await RunChild("--clipboard-publish", a.Path, packet.Marker));
+        Assert.NotNull(published);
+        Assert.Equal(ClipboardPublishStatus.Published, published.Status);
         await using var api = new NativeClipboardApi();
-        var contents = await api.OnStaAsync(access => access!.Read());
+        var contents = await ClipboardTestAccess.ReadAsync(api);
         Assert.Equal([a.Path], contents.Paths); Assert.Equal(packet.Marker, contents.Marker);
         await new ClipboardState(api).PrepareForDeletionAsync([a.Path], [packet]);
     }
     [RealClipboardFact]
     public async Task RevokeOwnDoesNotClearDifferentPacket()
     {
-        using var f = new SharingFixture(); var a = await f.AddAsync();
+        await using var f = new SharingFixture(); var a = await f.AddAsync();
         await using var api = new NativeClipboardApi(); var packet = ClipboardProcess.Packet(a.Path);
         await new ClipboardShareService(api).PublishAsync(packet);
         var state = new ClipboardState(api);
         Assert.Equal(ClipboardCleanupResult.ForeignReference,
             await state.PrepareForDeletionAsync([a.Path], [ClipboardProcess.Packet(a.Path)]));
         Assert.Equal(ClipboardCleanupResult.AppPacketRevoked, await state.PrepareForDeletionAsync([a.Path], [packet]));
-        Assert.Empty((await api.OnStaAsync(access => access!.Read())).Paths);
+        Assert.Empty((await ClipboardTestAccess.ReadAsync(api)).Paths);
     }
     [RealClipboardFact]
     public async Task OtherProcessHoldingClipboardMakesPublishAndRevokeBusy()
     {
-        using var f = new SharingFixture(); var a = await f.AddAsync();
+        await using var f = new SharingFixture(); var a = await f.AddAsync();
         using var child = StartChild("--clipboard-hold");
         try
         {
@@ -73,6 +75,43 @@ public sealed class NativeClipboardTests
         {
             await child.StandardInput.WriteLineAsync(); await child.StandardInput.FlushAsync();
             await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+    [RealClipboardFact]
+    public async Task ReadRetriesAfterConfirmedContentionWithoutLosingPublishedContents()
+    {
+        await using var f = new SharingFixture(); var a = await f.AddAsync();
+        await using var api = new NativeClipboardApi(); var packet = ClipboardProcess.Packet(a.Path);
+        Assert.Equal(ClipboardPublishStatus.Published, (await new ClipboardShareService(api).PublishAsync(packet)).Status);
+        using var child = StartChild("--clipboard-hold");
+        var released = false;
+        try
+        {
+            Assert.Equal("locked", await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+            var contents = await ClipboardTestAccess.ReadAsync(api, async (delay, ct) =>
+            {
+                if (!released)
+                {
+                    await child.StandardInput.WriteLineAsync();
+                    await child.StandardInput.FlushAsync();
+                    await child.WaitForExitAsync(ct);
+                    released = true;
+                }
+                else await Task.Delay(delay, ct);
+            });
+            Assert.True(released, "The read must observe the lock before retrying.");
+            Assert.Equal([a.Path], contents.Paths);
+            Assert.Equal(packet.Marker, contents.Marker);
+        }
+        finally
+        {
+            if (!released)
+            {
+                await child.StandardInput.WriteLineAsync();
+                await child.StandardInput.FlushAsync();
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            await new ClipboardState(api).PrepareForDeletionAsync([a.Path], [packet]);
         }
     }
     private static Process StartChild(params string[] args)

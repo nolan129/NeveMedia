@@ -16,7 +16,7 @@ public static class ClipboardProcess
             switch (args.FirstOrDefault())
             {
                 case "--clipboard-read":
-                    var contents = await api.OnStaAsync(a => a?.Read());
+                    var contents = await ClipboardTestAccess.ReadAsync(api);
                     Console.WriteLine(JsonSerializer.Serialize(contents));
                     return contents is null ? 2 : 0;
                 case "--clipboard-publish":

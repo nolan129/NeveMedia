@@ -10,14 +10,24 @@ namespace NeveMedia.Desktop.Services.Recording;
 public sealed class RecordingController : IRecordingController
 {
     private readonly Dispatcher dispatcher;
+    private readonly Func<bool> workerExists;
+    private readonly Func<RecorderProcessHost> createHost;
+    private readonly Func<Task<RecordingStorage>> getStorage;
     private RecordingService? service;
     private RecordingArtifact? result;
     private Task<RecordingArtifact?>? stop;
     private bool starting, disposed, userStop;
     public RecordingController() : this(Dispatcher.CurrentDispatcher) { }
     public RecordingController(Dispatcher dispatcher, Action<string>? notice = null, Action<RecordingArtifact>? automaticResult = null)
+        : this(dispatcher, () => File.Exists(WorkerPath), () => new RecorderProcessHost(new(WorkerPath)),
+            () => RecordingStorage.Current, notice, automaticResult) { }
+    internal RecordingController(Dispatcher dispatcher, Func<bool> workerExists, Func<RecorderProcessHost> createHost,
+        Func<Task<RecordingStorage>> getStorage, Action<string>? notice = null, Action<RecordingArtifact>? automaticResult = null)
     {
         this.dispatcher = dispatcher;
+        this.workerExists = workerExists;
+        this.createHost = createHost;
+        this.getStorage = getStorage;
         if (notice is not null) Notice += (_, message) => notice(message);
         if (automaticResult is not null) AutomaticResult += (_, artifact) => automaticResult(artifact);
     }
@@ -39,7 +49,7 @@ public sealed class RecordingController : IRecordingController
         {
             RecorderBackend.Map(request, new(validationDirectory, Path.Combine(validationDirectory, "capture.partial"),
                 Path.Combine(validationDirectory, "video.mp4"), Guid.NewGuid().ToString()));
-            if (!File.Exists(WorkerPath)) throw new FileNotFoundException("Thiếu Recorder worker bên cạnh ứng dụng.", WorkerPath);
+            if (!workerExists()) throw new FileNotFoundException("Thiếu Recorder worker bên cạnh ứng dụng.", WorkerPath);
         }
         catch { await CancelPrepare(); throw; }
         starting = true;
@@ -47,7 +57,7 @@ public sealed class RecordingController : IRecordingController
         {
             if (service is not null) { Detach(service); await service.DisposeAsync(); }
             result = null; stop = null; userStop = false;
-            var storage = await RecordingStorage.Current;
+            var storage = await getStorage();
             service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
                 new RecorderBackend(request, await TakePreparedHostAsync(request)), new RecordingOutputProbe(),
                 new RecordingDisk(), ProcessLivenessProbe.Current, readyRetention: storage.ReadyRetention);
@@ -72,10 +82,10 @@ public sealed class RecordingController : IRecordingController
         dispatcher.VerifyAccess(); ObjectDisposedException.ThrowIf(disposed, this);
         var old = prepared; prepared = null;
         if (old is not null) _ = DisposePreparedAsync(old);          // replaced: release the previous worker in the background
-        if (!File.Exists(WorkerPath)) return Task.CompletedTask;     // Start reports the real error
-        _ = RecordingStorage.Current;                                 // lazy: SQLite open + roots registry
+        if (!workerExists()) return Task.CompletedTask;             // Start reports the real error
+        _ = getStorage();                                          // lazy: SQLite open + roots registry
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var host = new RecorderProcessHost(new(WorkerPath));
+        var host = createHost();
         var connect = Task.Run(() => host.ConnectAsync(request.SessionId, cts.Token));
         prepared = new(request, host, connect, cts);
         return Task.CompletedTask;
@@ -101,7 +111,7 @@ public sealed class RecordingController : IRecordingController
             catch { await DisposePreparedAsync(warm); }              // fall back to a cold launch
         }
         else if (warm is not null) await DisposePreparedAsync(warm);
-        return new RecorderProcessHost(new(WorkerPath));
+        return createHost();
     }    public Task Pause() => service is { } active ? Task.Run(active.PauseAsync) : Task.CompletedTask;
     public Task Resume() => service is { } active ? Task.Run(active.ResumeAsync) : Task.CompletedTask;
     public Task<RecordingArtifact?> Stop()

@@ -26,7 +26,7 @@ public sealed class RecordingStorage : IDisposable
     public ICleanupService? Cleanup { get; set; }
     public JobAdmissionService Admission => new(Store, Cleanup ?? new CleanupService(Store, Clock, Roots,
         new UnavailableClipboard(), new ArtifactFileSystem(Roots)), Quota);
-    private RecordingStorage(SqliteArtifactStore store, CacheRoots roots) { Store = store; Roots = roots; }
+    internal RecordingStorage(SqliteArtifactStore store, CacheRoots roots) { Store = store; Roots = roots; }
     private static async Task<RecordingStorage> Open()
     {
         string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia");

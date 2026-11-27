@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\..\src\Desktop\Services\Recording\*.cs" Link="Desktop\Recording\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Desktop\Contracts.cs" />
     <Compile Include="..\..\src\Desktop\Services\Overlays\RegionGeometry.cs" Link="Desktop\RegionGeometry.cs" />
     <Compile Include="..\..\src\Desktop\Services\Overlays\RecordingBorderWindow.cs" Link="Desktop\RecordingBorderWindow.cs" />
@@ -31,6 +32,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure.Windows\NeveMedia.Infrastructure.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure.Media\NeveMedia.Infrastructure.Media.csproj" />
     <ProjectReference Include="..\..\src\Application\NeveMedia.Application.csproj" />
     <ProjectReference Include="..\..\src\Domain\NeveMedia.Domain.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure.Storage\NeveMedia.Infrastructure.Storage.csproj" />

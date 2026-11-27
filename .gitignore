@@ -15,3 +15,6 @@ poc/RecorderDriver/obj/
 poc/RecycleCheck/bin/
 poc/RecycleCheck/obj/
 
+packaging/out/
+packaging/artifacts/
+

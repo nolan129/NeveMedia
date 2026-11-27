@@ -6,7 +6,7 @@ using NeveMedia.Infrastructure.Windows.Sharing;
 
 namespace NeveMedia.Windows.Tests;
 
-internal sealed class SharingFixture : IDisposable
+internal sealed class SharingFixture : IDisposable, IAsyncDisposable
 {
     public string Root { get; } = Path.Combine(AppContext.BaseDirectory, ".sharing-test-data", Guid.NewGuid().ToString("N"));
     public string Cache => Path.Combine(Root, "cache");
@@ -60,6 +60,18 @@ internal sealed class SharingFixture : IDisposable
         Store.Dispose();
         // Only this test's explicitly named, unique temporary workspace.
         Directory.Delete(Root, recursive: true);
+    }
+    public async ValueTask DisposeAsync()
+    {
+        Store.Dispose();
+        // Real clipboard listeners may still be inspecting the published file after revocation.
+        // Retry only Windows sharing/lock violations, retaining all other teardown failures.
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Directory.Delete(Root, recursive: true); return; }
+            catch (IOException error) when (attempt < 8 && (error.HResult & 0xffff) is 32 or 33)
+            { await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(25 << attempt, 200))); }
+        }
     }
 }
 internal sealed class TestClock : IClock
