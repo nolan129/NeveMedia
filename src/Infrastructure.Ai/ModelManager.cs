@@ -1,0 +1,159 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using NeveMedia.Application.Ai;
+
+namespace NeveMedia.Infrastructure.Ai;
+
+/// <summary>Explicit downloads only. Atomic install marker plus pinned file hashes are the source of installation truth.</summary>
+public sealed class ModelManager : IModelManager
+{
+    private const string Marker = "installation.json";
+    private readonly string root;
+    private readonly ModelManifest manifest;
+    private readonly IAiWorkerClient worker;
+    private readonly IAiDiskSpace disk;
+    private readonly SemaphoreSlim gate = new(1);
+    public ModelManager(IAiWorkerClient worker, string? modelsRoot = null, ModelManifest? manifest = null, IAiDiskSpace? disk = null)
+    {
+        this.worker = worker; this.manifest = manifest ?? ModelManifest.LoadDefault(); this.disk = disk ?? new AiDiskSpace();
+        root = Path.GetFullPath(modelsRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia", "Models"));
+    }
+    private ModelManifestEntry Find(string id) => manifest.Models.SingleOrDefault(m => m.Descriptor.Id == id) ?? throw new ArgumentException("Model không có trong manifest.", nameof(id));
+    private string Target(ModelManifestEntry m) => Path.Combine(root, m.Descriptor.Id, m.Descriptor.Revision);
+    private static void EnsureNoLinks(string path)
+    {
+        for (DirectoryInfo? d = new(Path.GetFullPath(path)); d is not null; d = d.Parent)
+            if (d.Exists && (d.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Thư mục model chứa reparse point; từ chối ghi/xóa.");
+        if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("File model là liên kết; từ chối ghi/xóa.");
+    }
+    private static void DeleteOwned(string directory)
+    {
+        EnsureNoLinks(directory);
+        if (!Directory.Exists(directory)) return;
+        foreach (string entry in Directory.EnumerateFileSystemEntries(directory))
+        {
+            EnsureNoLinks(entry);
+            if (Directory.Exists(entry)) DeleteOwned(entry); else File.Delete(entry);
+        }
+        Directory.Delete(directory);
+    }
+    public async Task<IReadOnlyList<ModelStatus>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            return await worker.RunExclusiveAsync(async (_, ct) =>
+            {
+                var result = new List<ModelStatus>();
+                foreach (var m in manifest.Models)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    string target = Target(m);
+                    if (await InstalledAsync(m, target, ct)) result.Add(new(m.Descriptor, ModelInstallState.Installed, target, 1, null));
+                    else
+                    {
+                        if (!worker.IsModelInUse(m.Descriptor.Id)) { DeleteOwned(target); DeleteOwned(target + ".installing"); }
+                        result.Add(new(m.Descriptor, ModelInstallState.NotInstalled, null, null, null));
+                    }
+                }
+                return result;
+            }, cancellationToken);
+        }
+        finally { gate.Release(); }
+    }
+
+    public async Task InstallAsync(string modelId, IProgress<ModelStatus>? progress = null, CancellationToken cancellationToken = default)
+    {
+        var m = Find(modelId);
+        await gate.WaitAsync(cancellationToken);
+        string target = Target(m), staging = target + ".installing";
+        try
+        {
+            if (await InstalledAsync(m, target, cancellationToken)) { Report(ModelInstallState.Installed, 1); return; }
+            if (worker.IsModelInUse(modelId)) throw new InvalidOperationException("Model đang được worker sử dụng; hãy tắt AI rồi thử lại.");
+            EnsureNoLinks(staging); EnsureNoLinks(target);
+            long required = checked(m.Descriptor.InstalledBytes + 256L * 1024 * 1024);
+            if (disk.FreeBytes(root) < required) throw new IOException("Không đủ chỗ cài model; cần thêm dung lượng model và 256 MiB dự trữ.");
+            await worker.RunExclusiveAsync(async (session, ct) =>
+            {
+                if (worker.IsModelInUse(modelId)) throw new InvalidOperationException("Model đang được worker sử dụng.");
+                DeleteOwned(staging); DeleteOwned(target); Directory.CreateDirectory(staging);
+                Report(ModelInstallState.Downloading, 0);
+                var reply = await session.CommandAsync("DownloadModel", new { jobId = modelId, modelId, repository = m.Descriptor.Repository,
+                    revision = m.Descriptor.Revision, targetDir = staging, allowPatterns = m.Files.Select(f => f.Name).ToArray() }, e =>
+                {
+                    if (e.Type == "DownloadProgress" && e.Payload.TryGetProperty("fraction", out var f) && f.TryGetDouble(out double fraction) && double.IsFinite(fraction))
+                        Report(ModelInstallState.Downloading, Math.Clamp(fraction, 0, 1));
+                }, cancellationToken: ct);
+                var done = reply.Read<DownloadDone>();
+                if (done.ModelId != modelId || done.Files is null || done.Files.Count != m.Files.Count ||
+                    done.Files.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != done.Files.Count ||
+                    m.Files.Any(f => !done.Files.Any(d => d.Name == f.Name && d.Bytes == f.Bytes && string.Equals(d.Sha256, f.Sha256, StringComparison.OrdinalIgnoreCase))))
+                    throw new IOException("Danh sách file tải về không khớp manifest model đã ghim.");
+                Report(ModelInstallState.Verifying, 1);
+                if (!await VerifyFilesAsync(m, staging, ct)) throw new IOException("Model thiếu file hoặc sai kích thước/SHA256.");
+                // A complete marker is written only after hashing every required file, then directory rename commits.
+                await File.WriteAllTextAsync(Path.Combine(staging, Marker), JsonSerializer.Serialize(m, AiMessage.Json), ct);
+                ct.ThrowIfCancellationRequested(); EnsureNoLinks(target); Directory.Move(staging, target);
+                Report(ModelInstallState.Installed, 1);
+                return true;
+            }, cancellationToken);
+        }
+        catch (Exception e)
+        {
+            DeleteOwned(staging);
+            progress?.Report(new(m.Descriptor, e is OperationCanceledException ? ModelInstallState.NotInstalled : ModelInstallState.Failed, null, null,
+                e is OperationCanceledException ? "Đã hủy cài model." : "Cài model thất bại: kiểm tra dung lượng, file và runtime trong Cài đặt > Model & Tài nguyên."));
+            throw;
+        }
+        finally { gate.Release(); }
+        void Report(ModelInstallState state, double fraction) => progress?.Report(new(m.Descriptor, state, state == ModelInstallState.Installed ? target : null, fraction, null));
+    }
+
+    public async Task RemoveAsync(string modelId, CancellationToken cancellationToken = default)
+    {
+        var m = Find(modelId);
+        if (worker.IsModelInUse(modelId)) throw new InvalidOperationException("Model đang được worker sử dụng; tắt AI và đợi worker đóng trước khi gỡ.");
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            // Serialize removal with a job that may have loaded the model since the initial check.
+            await worker.RunExclusiveAsync((_, ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                if (worker.IsModelInUse(modelId)) throw new InvalidOperationException("Model đang được worker sử dụng.");
+                DeleteOwned(Target(m)); DeleteOwned(Target(m) + ".installing");
+                return Task.FromResult(true);
+            }, cancellationToken);
+        }
+        finally { gate.Release(); }
+    }
+
+    private static async Task<bool> InstalledAsync(ModelManifestEntry m, string directory, CancellationToken ct)
+    {
+        EnsureNoLinks(directory);
+        string marker = Path.Combine(directory, Marker);
+        if (!File.Exists(marker)) return false;
+        EnsureNoLinks(marker);
+        try
+        {
+            var installed = JsonSerializer.Deserialize<ModelManifestEntry>(await File.ReadAllTextAsync(marker, ct), AiMessage.Json);
+            if (installed is null || installed.Descriptor != m.Descriptor || !installed.Files.SequenceEqual(m.Files)) return false;
+            return await VerifyFilesAsync(m, directory, ct);
+        }
+        catch (JsonException) { return false; }
+    }
+    public static async Task<bool> VerifyFilesAsync(ModelManifestEntry model, string directory, CancellationToken ct = default)
+    {
+        foreach (var file in model.Files)
+        {
+            string path = Path.Combine(directory, file.Name); EnsureNoLinks(path);
+            if (!File.Exists(path) || new FileInfo(path).Length != file.Bytes) return false;
+            await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
+            string hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct));
+            if (!hash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase)) return false;
+        }
+        return true;
+    }
+    private sealed record DownloadDone(string ModelId, IReadOnlyList<ModelFile>? Files);
+}

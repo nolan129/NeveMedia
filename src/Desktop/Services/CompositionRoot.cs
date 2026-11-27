@@ -1,5 +1,7 @@
 using System.IO;
+using NeveMedia.Desktop.Services.Ai;
 using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Infrastructure.Ai;
 using NeveMedia.Infrastructure.Media.Ffmpeg;
 using System.Windows;
 using NeveMedia.Desktop.Verification;
@@ -26,6 +28,7 @@ internal sealed class CompositionRoot : IDisposable
     private NativeClipboardApi? clipboardApi;
     private WindowsResumeNotifications? resume;
     private CleanupHostedService? cleanupHost;
+    private AiWorkerHost? aiWorker;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -109,6 +112,21 @@ internal sealed class CompositionRoot : IDisposable
                 MediaEditorGateway.For(model).Configure(media, sharing, reader.Read);
             }
             catch (FileNotFoundException error) { model.AddPlatformNotice(UiText.Format("MediaToolsMissing", error.Message)); }
+
+            // M3a: offline subtitles with local AI (optional). Nothing is loaded or downloaded at startup: the worker starts lazily
+            // on the first AI action and stops itself after 60 s idle; models are installed only when the user asks.
+            try
+            {
+                var aiLocator = new AiRuntimeLocator();
+                aiWorker = new AiWorkerHost(aiLocator);
+                var aiModels = new ModelManager(aiWorker);
+                var aiProbe = new AiRuntimeProbe(aiWorker, aiLocator);
+                var subtitles = new SubtitleService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
+                    storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
+                string modelDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia", "Models");
+                SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, modelDirectory);
+            }
+            catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
             cleanupHost.Changed += CleanupChanged;
             PresentCleanupStatus(cleanupHost.Status);
             MainWindow window = new() { DataContext = model };
@@ -243,6 +261,7 @@ internal sealed class CompositionRoot : IDisposable
             Task.Run(async () => await cleanupHost.DisposeAsync()).GetAwaiter().GetResult();
         }
         resume?.Dispose();
+        if (aiWorker is not null) Task.Run(async () => await aiWorker.DisposeAsync()).GetAwaiter().GetResult();
         if (clipboardApi is not null) Task.Run(async () => await clipboardApi.DisposeAsync()).GetAwaiter().GetResult();
         storage?.Dispose(); instance?.Dispose();
     }

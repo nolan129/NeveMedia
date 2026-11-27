@@ -1,0 +1,121 @@
+"""Single-threaded pipeline. Engines are structural Protocols for offline tests."""
+
+from collections import deque
+import time
+from typing import Iterable, Protocol
+import uuid
+
+from .asr import AudioChunk, CueRules, Segment, decode_chunks
+from .errors import Cancelled, WorkerError, check_cancel, failure
+from .mt import validate_translation
+
+
+class AsrEngine(Protocol):
+    detected_language: str | None
+
+    def transcribe(self, chunk: AudioChunk, language: str, beam_size: int, cancel) -> Iterable[Segment]: ...
+
+
+class TranslationEngine(Protocol):
+    def translate(self, text: str, source: str, target: str, context: list[dict], cancel) -> str: ...
+
+
+def validate_request(request):
+    if not isinstance(request.get("jobId"), str) or not request["jobId"]:
+        raise WorkerError("InvalidRequest", "Thiếu jobId.")
+    if not isinstance(request.get("path"), str) or not request["path"]:
+        raise WorkerError("InvalidRequest", "Thiếu đường dẫn media.")
+    for key in ("startUs", "endUs", "audioStreamIndex"):
+        value = request.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise WorkerError("InvalidRequest", "Mốc media hoặc audio track không hợp lệ.")
+    if request.get("endUs") is not None and request["endUs"] <= (request.get("startUs") or 0):
+        raise WorkerError("InvalidRequest", "Khoảng thời gian media không hợp lệ.")
+    language = request.get("sourceLanguage")
+    if not isinstance(language, str) or (language != "auto" and (len(language) not in (2, 3) or not language.isalpha() or not language.islower())):
+        raise WorkerError("InvalidRequest", "Ngôn ngữ nguồn không hợp lệ.")
+    target = request.get("targetLanguage")
+    if target is not None and (not isinstance(target, str) or len(target) not in (2, 3) or not target.isalpha() or not target.islower()):
+        raise WorkerError("InvalidRequest", "Ngôn ngữ đích không hợp lệ.")
+    if request.get("vad") is not True or type(request.get("beamSize", 1)) is not int or request.get("beamSize", 1) != 1:
+        raise WorkerError("InvalidRequest", "Giao thức v1 yêu cầu VAD và beamSize=1.")
+
+
+def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit, cancel,
+            decoder=decode_chunks, clock=time.monotonic):
+    job_id = request.get("jobId")
+    started = clock()
+    cue_count, processed, total = 0, 0, 0
+    last_progress = float("-inf")
+    rules, context = CueRules(), deque(maxlen=2)
+    detected = None if request.get("sourceLanguage") == "auto" else request.get("sourceLanguage")
+    lower = request.get("startUs") or 0
+
+    def progress(stage, position=None):
+        nonlocal last_progress, processed
+        if position is not None:
+            processed = max(processed, position - lower)
+        now = clock()
+        if now - last_progress < 0.1:
+            return
+        last_progress = now
+        emit("JobProgress", dict(jobId=job_id, fraction=min(0.999, processed / total) if total else 0.0,
+                                 processedUs=processed, cueCount=cue_count,
+                                 realtimeFactor=(now - started) / (processed / 1_000_000) if processed else 0.0,
+                                 stage=stage))
+
+    try:
+        validate_request(request)
+        check_cancel(cancel)
+        if asr is None:
+            raise WorkerError("ModelsNotLoaded", "Cần nạp model ASR trước khi tạo phụ đề.")
+        progress("decode")
+        for chunk in decoder(request, cancel, progress):
+            check_cancel(cancel)
+            total = max(total, chunk.total_us)
+            progress("vad")
+            for segment in asr.transcribe(chunk, request["sourceLanguage"], request.get("beamSize", 1), cancel):
+                check_cancel(cancel)
+                detected = asr.detected_language or detected
+                if detected is None:
+                    raise WorkerError("LanguageNotDetected", "Chưa xác định được ngôn ngữ câu gốc.")
+                progress("asr", chunk.start_us + round(segment.end * 1_000_000))
+                for normalized in rules.cues(segment, chunk.start_us, lower, request.get("endUs")):
+                    check_cancel(cancel)
+                    cue = dict(id=str(uuid.uuid4()), **normalized, translatedText=None,
+                               sourceLanguage=detected, revision=1, status="final")
+                    if request.get("targetLanguage"):
+                        try:
+                            if translator is None:
+                                raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
+                            progress("translate")
+                            translated = translator.translate(cue["sourceText"], detected,
+                                                              request["targetLanguage"], list(context), cancel)
+                            cue["translatedText"] = validate_translation(cue["sourceText"], translated)
+                        except Cancelled:
+                            # Preserve the final ASR cue even if cancellation interrupts MT.
+                            cue["status"] = "translationPending"
+                            emit("CueFinal", dict(jobId=job_id, cue=cue))
+                            cue_count += 1
+                            raise
+                        except Exception as exc:
+                            code, message = failure(exc)
+                            if code == "OutOfMemory":
+                                raise
+                            cue["status"] = "translationPending"
+                            emit("Warning", dict(code=code, message=message))
+                    emit("CueFinal", dict(jobId=job_id, cue=cue))
+                    cue_count += 1
+                    context.append(cue)
+            detected = asr.detected_language or detected
+            # Silence must also advance progress.
+            progress("asr", chunk.end_us)
+        check_cancel(cancel)
+        seconds = max(0, clock() - started)
+        emit("JobDone", dict(jobId=job_id, cueCount=cue_count, detectedLanguage=detected,
+                             seconds=seconds, realtimeFactor=seconds / (processed / 1_000_000) if processed else 0.0))
+    except Cancelled:
+        emit("JobCancelled", dict(jobId=job_id))
+    except Exception as exc:
+        code, message = failure(exc)
+        emit("JobFailed", dict(jobId=job_id, code=code, message=message, terminal=False))

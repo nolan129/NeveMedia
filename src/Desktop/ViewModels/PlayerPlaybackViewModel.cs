@@ -7,7 +7,7 @@ using NeveMedia.Desktop.Services.MediaTools;
 
 namespace NeveMedia.Desktop.ViewModels;
 
-public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
+public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposable
 {
     private IPlayerService? player;
     private readonly Dispatcher dispatcher;
@@ -36,7 +36,7 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
         CutSelectionCommand = new(() => OpenEditor(true), Fail, () => HasSelection && editorShell is not null);
         if (suppliedPlayer is not null) { player = suppliedPlayer; player.Changed += PlayerChanged; Update(player.Snapshot); }
     }
-    public void ConnectEditor(MainViewModel shell) => editorShell = shell;
+    public void ConnectEditor(MainViewModel shell) { editorShell = shell; ConnectSubtitles(shell); }
     public long SelectionIn => selectionIn ?? 0;
     public long SelectionOut => selectionOut ?? Snapshot.DurationUs;
     public bool HasSelection => HasMedia && selectionIn.HasValue && selectionOut.HasValue && SelectionIn < SelectionOut && SelectionOut <= Snapshot.DurationUs;
@@ -92,6 +92,9 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     public AsyncCommand CaptureCommand { get; }
     public async Task Open(string path, bool play = true)
     {
+        subtitleMediaGeneration++;
+        CancelPlayerSubtitleJob();
+        pendingGeneratedSubtitle = null;
         selectionIn = selectionOut = null; SelectionChanged();
         filePath = Path.GetFullPath(path); autoplay = play; Changed(nameof(Title)); Status = "";
         if (player is not null) await player.Open(filePath, autoplay);
@@ -135,6 +138,8 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     private void Update(PlayerSnapshot value)
     {
         snapshot = value;
+        if (value.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended && pendingGeneratedSubtitle is not null)
+            _ = FlushGeneratedSubtitle();
         SelectionChanged();
         var currentTracks = player?.Tracks ?? [];
         var nextAudio = new[] { new PlayerTrack("no", "audio", "", "") }.Concat(currentTracks.Where(t => t.Type == "audio")).ToArray();
@@ -152,6 +157,7 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     }
     public void Dispose()
     {
+        DisconnectSubtitles();
         if (player is not null) { player.Changed -= PlayerChanged; player.Dispose(); player = null; }
         Update(new());
     }

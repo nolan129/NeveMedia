@@ -1,0 +1,131 @@
+[
+  {
+    "files": [
+      {
+        "sha256": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+        "bytes": 2263,
+        "name": "config.json"
+      },
+      {
+        "sha256": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+        "bytes": 1617884929,
+        "name": "model.bin"
+      },
+      {
+        "sha256": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+        "bytes": 340,
+        "name": "preprocessor_config.json"
+      },
+      {
+        "sha256": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+        "bytes": 2710337,
+        "name": "tokenizer.json"
+      },
+      {
+        "sha256": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+        "bytes": 1068114,
+        "name": "vocabulary.json"
+      }
+    ],
+    "descriptor": {
+      "installedBytes": 1621665983,
+      "id": "large-v3-turbo",
+      "downloadBytes": 1500000000,
+      "name": "Whisper large-v3-turbo",
+      "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+      "kind": "asr",
+      "languages": "Multilingual; en, zh được benchmark",
+      "purpose": "ASR cân bằng GPU; transcribe",
+      "license": "MIT",
+      "repository": "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+    }
+  },
+  {
+    "files": [
+      {
+        "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+        "bytes": 2370,
+        "name": "config.json"
+      },
+      {
+        "sha256": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+        "bytes": 483546902,
+        "name": "model.bin"
+      },
+      {
+        "sha256": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+        "bytes": 2203239,
+        "name": "tokenizer.json"
+      },
+      {
+        "sha256": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+        "bytes": 459861,
+        "name": "vocabulary.txt"
+      }
+    ],
+    "descriptor": {
+      "installedBytes": 486212372,
+      "id": "small",
+      "downloadBytes": 450000000,
+      "name": "Whisper small",
+      "revision": "536b0662742c02347bc0e980a01041f333bce120",
+      "kind": "asr",
+      "languages": "Multilingual; en, zh được benchmark",
+      "purpose": "ASR nhẹ; dự phòng CPU int8",
+      "license": "MIT",
+      "repository": "Systran/faster-whisper-small"
+    }
+  },
+  {
+    "files": [
+      {
+        "sha256": "0c2f6fa2057c7264d052fb4a62ba3476eeae70487acddfa8e779a53a00cbf44c",
+        "bytes": 159,
+        "name": "config.json"
+      },
+      {
+        "sha256": "ed1beaf75134de7505315a5223162f56acff397eff6b50638a500d3936fe707b",
+        "bytes": 622595991,
+        "name": "model.bin"
+      },
+      {
+        "sha256": "14bb8dfb35c0ffdea7bc01e56cea38b9e3d5efcdcb9c251d6b40538e1aab555a",
+        "bytes": 4852054,
+        "name": "sentencepiece.bpe.model"
+      },
+      {
+        "sha256": "a132a83330f45514c2476eb81d1d69b3c41762264d16ce0a7ea982e5d6c728e5",
+        "bytes": 2568098,
+        "name": "shared_vocabulary.txt"
+      },
+      {
+        "sha256": "992bd4ed610d644d6823081937bcc91bb8878dd556cea4ae5327f2480361330e",
+        "bytes": 3548,
+        "name": "special_tokens_map.json"
+      },
+      {
+        "sha256": "e316b82de11d0f951f370943b3c438311629547285129b0b81dadabd01bca665",
+        "bytes": 17331176,
+        "name": "tokenizer.json"
+      },
+      {
+        "sha256": "d1aa8c3697d3e35674f97b5b7e9c99d22b010f528e80140257d97316be90d044",
+        "bytes": 564,
+        "name": "tokenizer_config.json"
+      }
+    ],
+    "descriptor": {
+      "installedBytes": 647351590,
+      "id": "nllb-200-distilled-600M-ct2-int8",
+      "downloadBytes": 600000000,
+      "name": "NLLB-200 distilled 600M CT2 int8",
+      "revision": "302d78f00e6fdb50a1064059df7c392b735e9d05",
+      "kind": "translation",
+      "languages": "en -> vi; zh -> vi được benchmark",
+      "purpose": "Dịch local CPU int8; chỉ dùng cá nhân",
+      "license": "CC-BY-NC-4.0",
+      "repository": "JustFrederik/nllb-200-distilled-600M-ct2-int8"
+    }
+  }
+]
+

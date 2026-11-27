@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.Services.Ai;
 using NeveMedia.Desktop.ViewModels;
 
 namespace NeveMedia.Desktop.Views;
@@ -24,6 +25,13 @@ public partial class PlayerPage : UserControl
     private async Task ConsumeRequest()
     {
         if (shell is not null && PlayerActivation.Take(shell) is string path)
-        { try { await playback.Open(path); } catch (Exception error) { playback.Fail(error); } }
+        {
+            try
+            {
+                await playback.Open(path);
+                if (PlayerSubtitleActivation.Take(shell, path) is { } subtitle) await playback.LoadGeneratedSubtitle(subtitle);
+            }
+            catch (Exception error) { playback.Fail(error); }
+        }
     }
 }

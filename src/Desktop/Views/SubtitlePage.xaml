@@ -1,0 +1,54 @@
+<UserControl x:Class="NeveMedia.Desktop.Views.SubtitlePage" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ai="clr-namespace:NeveMedia.Desktop.Services.Ai" AllowDrop="True" Drop="FileDropped" PreviewDragOver="FileDragOver">
+    <UserControl.Resources><ai:SubtitleTimeConverter x:Key="SubtitleTime"/></UserControl.Resources>
+    <StackPanel x:Name="Page">
+        <TextBlock Text="{DynamicResource SubtitleOfflineTitle}" Style="{StaticResource PageTitle}"/>
+        <TabControl>
+            <TabItem Header="{DynamicResource SubtitleFromFileTab}">
+                <StackPanel Margin="0,12,0,0">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <DockPanel><Button Content="{DynamicResource SubtitleChooseAnother}" Command="{Binding PickCommand}" DockPanel.Dock="Right" Padding="12,8" Margin="12,0,0,0"/>
+                            <StackPanel><TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding FileDetails}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,5,0,0"/></StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Grid IsEnabled="{Binding CanEdit}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource Card}"><StackPanel>
+                            <TextBlock Text="{DynamicResource SubtitleSourceLabel}" Style="{StaticResource Label}"/>
+                            <ComboBox ItemsSource="{Binding Sources}" SelectedIndex="{Binding SourceIndex}" Margin="0,4,0,10" AutomationProperties.Name="Ngôn ngữ nguồn"/>
+                            <TextBlock Text="{DynamicResource SubtitleTargetLabel}" Style="{StaticResource Label}"/>
+                            <ComboBox ItemsSource="{Binding Targets}" SelectedIndex="{Binding TargetIndex}" Margin="0,4,0,10" AutomationProperties.Name="Dịch sang"/>
+                            <TextBlock Text="{DynamicResource SubtitleProfileLabel}" Style="{StaticResource Label}"/>
+                            <ComboBox ItemsSource="{Binding Profiles}" SelectedIndex="{Binding ProfileIndex}" Margin="0,4,0,8" AutomationProperties.Name="Chất lượng / model"/>
+                            <TextBlock Text="{Binding ResourceHint}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel></Border>
+                        <Border Grid.Column="2" Style="{StaticResource Card}"><StackPanel>
+                            <TextBlock Text="Tùy chọn xuất" Style="{StaticResource SectionTitle}"/>
+                            <TextBlock Text="{DynamicResource SubtitleExportLabel}" TextWrapping="Wrap"/>
+                            <WrapPanel Margin="0,8,0,14"><CheckBox Content="SRT" IsChecked="{Binding State.ExportSrt}" Margin="0,0,14,0"/><CheckBox Content="VTT" IsChecked="{Binding State.ExportVtt}" Margin="0,0,14,0"/><CheckBox Content="TXT" IsChecked="{Binding State.ExportTxt}"/></WrapPanel>
+                            <CheckBox Content="{DynamicResource SubtitleSoftM3b}" IsEnabled="False" Margin="0,0,0,5"/>
+                            <TextBlock Text="{DynamicResource SubtitleM3bHint}" Style="{StaticResource Muted}" Margin="22,0,0,10"/>
+                            <CheckBox Content="{DynamicResource SubtitleBurnM3b}" IsEnabled="False" Margin="0,0,0,5"/>
+                            <TextBlock Text="{DynamicResource SubtitleM3bHint}" Style="{StaticResource Muted}" Margin="22,0,0,10"/>
+                            <TextBlock Text="File nguồn không bị sửa. Bản xuất là artifact mới, giữ 24 giờ." Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                        </StackPanel></Border>
+                    </Grid>
+                    <DockPanel Margin="0,12,0,8"><Button Content="{DynamicResource SubtitleStartAction}" Command="{Binding RunCommand}" Padding="24,9" Background="{StaticResource AccentBrush}" Foreground="White"/><Button Content="{DynamicResource SubtitleCancelAction}" Command="{Binding CancelCommand}" Padding="16,9" Margin="10,0,0,0"/><TextBlock Text="{Binding Connection}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12,0,0,0"/></DockPanel>
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                        <StackPanel><TextBlock Text="{Binding Status}" TextWrapping="Wrap"/><ProgressBar Value="{Binding State.Progress.Fraction}" Maximum="1" Height="6" Margin="0,10,0,6"/><TextBlock Text="{Binding ProgressText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                            <StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding State.NeedsSetup}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
+                                <TextBlock Text="Chưa cài model / runtime cho lựa chọn hiện tại" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,5"/><Button Content="Cài đặt > Model &amp; Tài nguyên" Command="{Binding ModelsCommand}" HorizontalAlignment="Left" Padding="10,6"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Cue theo thời gian nguồn · cập nhật dần" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+                    <DataGrid ItemsSource="{Binding State.Cues}" AutoGenerateColumns="False" IsReadOnly="True" Height="190" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column">
+                        <DataGrid.Columns><DataGridTextColumn Header="Bắt đầu" Binding="{Binding StartUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Kết thúc" Binding="{Binding EndUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Gốc" Binding="{Binding SourceText}" Width="*"/><DataGridTextColumn Header="Dịch" Binding="{Binding TranslatedText}" Width="*"/></DataGrid.Columns>
+                    </DataGrid>
+                    <WrapPanel Margin="0,12,0,0" IsEnabled="{Binding HasOutput}"><ComboBox ItemsSource="{Binding Files}" DisplayMemberPath="Format" SelectedItem="{Binding SelectedOutput}" Width="90" Margin="0,0,8,8" AutomationProperties.Name="Định dạng bản xuất"/><Button Content="Lưu SRT/VTT…" Command="{Binding SaveCommand}" Margin="0,0,8,8" Padding="10,7"/><Button Content="Mở thư mục" Command="{Binding LocationCommand}" Margin="0,0,8,8" Padding="10,7"/><Button Content="Sao chép đường dẫn" Command="{Binding CopyPathCommand}" Margin="0,0,8,8" Padding="10,7"/><Button Content="Mở trong trình phát với phụ đề" Command="{Binding PlayerCommand}" Margin="0,0,0,8" Padding="10,7"/></WrapPanel>
+                </StackPanel>
+            </TabItem>
+            <TabItem Header="{DynamicResource SubtitleLiveM3b}" IsEnabled="False" ToolTip="Phụ đề trực tiếp có ở M3b"/>
+        </TabControl>
+    </StackPanel>
+</UserControl>
+

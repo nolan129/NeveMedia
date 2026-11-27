@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <EmbeddedResource Include="model-manifest.json" LogicalName="NeveMedia.Ai.Models.json" />
     <ProjectReference Include="..\Application\NeveMedia.Application.csproj" />
     <ProjectReference Include="..\Domain\NeveMedia.Domain.csproj" />
   </ItemGroup>

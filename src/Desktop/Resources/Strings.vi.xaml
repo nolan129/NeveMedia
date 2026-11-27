@@ -221,6 +221,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="BorderRegionFormat">vùng {0}×{1}</sys:String>
     <sys:String x:Key="MediaToolsMissing">Nén / cắt video chưa dùng được: {0}</sys:String>
     <sys:String x:Key="LibraryEdit">Nén / Cắt…</sys:String>
+    <sys:String x:Key="AiUnavailable">Phụ đề AI chưa dùng được: {0}</sys:String>
     <sys:String x:Key="Starting">Đang khởi động…</sys:String>
     <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
     <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
@@ -369,4 +370,25 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="MediaOpenEditor">Cắt / Nén…</sys:String>
     <sys:String x:Key="EditorSetInShort">Điểm vào ← vị trí phát</sys:String>
     <sys:String x:Key="EditorSetOutShort">Điểm ra ← vị trí phát</sys:String>
+    <sys:String x:Key="SubtitleOfflineTitle">Tạo phụ đề AI</sys:String>
+    <sys:String x:Key="SubtitleFromFileTab">Từ file</sys:String>
+    <sys:String x:Key="SubtitleLiveM3b">Trực tiếp · Có ở M3b</sys:String>
+    <sys:String x:Key="SubtitleChooseAnother">Chọn file khác…</sys:String>
+    <sys:String x:Key="SubtitleSourceLabel">Ngôn ngữ nguồn</sys:String>
+    <sys:String x:Key="SubtitleTargetLabel">Dịch sang</sys:String>
+    <sys:String x:Key="SubtitleProfileLabel">Chất lượng / model</sys:String>
+    <sys:String x:Key="SubtitleExportLabel">Tạo phụ đề (SRT/VTT/TXT)</sys:String>
+    <sys:String x:Key="SubtitleSoftM3b">Nhúng phụ đề bật-tắt được</sys:String>
+    <sys:String x:Key="SubtitleBurnM3b">Gắn chữ vào hình</sys:String>
+    <sys:String x:Key="SubtitleM3bHint">Có ở M3b</sys:String>
+    <sys:String x:Key="SubtitleStartAction">Bắt đầu tạo</sys:String>
+    <sys:String x:Key="SubtitleCancelAction">Hủy</sys:String>
+    <sys:String x:Key="SubtitlePanelTitle">Phụ đề &amp; Dịch</sys:String>
+    <sys:String x:Key="SubtitleCurrentClipAction">Tạo phụ đề cho clip đang mở</sys:String>
+    <sys:String x:Key="AiModelPanelTitle">Model &amp; Tài nguyên</sys:String>
+    <sys:String x:Key="AiModelInstallAction">Tải về</sys:String>
+    <sys:String x:Key="AiModelCancelAction">Hủy tải</sys:String>
+    <sys:String x:Key="AiModelRemoveAction">Xóa…</sys:String>
+    <sys:String x:Key="AiModelRefreshAction">Làm mới</sys:String>
+    <sys:String x:Key="AiModelProbeAction">Kiểm tra runtime</sys:String>
 </ResourceDictionary>

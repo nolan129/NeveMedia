@@ -1,0 +1,147 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NeveMedia.Application.Ai;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.Ai;
+using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Desktop.Views;
+
+internal static class Runner
+{
+    static readonly List<string> checks = [];
+    static void Check(bool condition, string name) { if (!condition) throw new InvalidOperationException("FAIL " + name); checks.Add("PASS " + name); }
+    [STAThread] public static int Main(string[] args)
+    {
+        string root = Path.GetFullPath(args[0]); string output = Path.Combine(root, "src/Desktop/artifacts"); Directory.CreateDirectory(output);
+        var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Dispatcher.BeginInvoke(async () =>
+        {
+            int exit = 1;
+            try { await Run(output); checks.Add($"TOTAL {checks.Count} passed; 0 failed"); exit = 0; }
+            catch (Exception error) { checks.Add(error.ToString()); Console.Error.WriteLine(error); }
+            finally { File.WriteAllLines(Path.Combine(output, "subtitle-sta.log"), checks); app.Shutdown(exit); }
+        });
+        return app.Run();
+    }
+    static async Task Run(string output)
+    {
+        foreach (string path in new[] { "Theme/Dark.xaml", "Resources/Strings.vi.xaml", "Views/PageTemplates.xaml" })
+            System.Windows.Application.Current.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/NeveMedia.Desktop;component/" + path, UriKind.Relative) });
+        using var recorder = new FakeRecordingController(automaticTicks: false);
+        var sharing = new Sharing();
+        using var shell = new MainViewModel(recorder, sharing, new FakeCaptureSourceProvider(), new Interaction(), new Overlays());
+        var gateway = SubtitleGateway.For(shell);
+        var job = new SubtitleJobViewModel(shell);
+        Check(!gateway.Connected && !job.RunCommand.CanExecute(null) && job.Connection == "AI chưa kết nối", "default connection is explicitly unavailable");
+        var fixture = Path.Combine(output, "subtitle-fixtures"); Directory.CreateDirectory(fixture);
+        string sourcePath = Path.Combine(fixture, "input-fixture.mp4"); File.WriteAllBytes(sourcePath, [1, 2, 3, 4]);
+        var source = new MediaEditorSource(new(Guid.NewGuid().ToString("N"), sourcePath, 380_000_000, 24_800_000, 1920, 1080, true));
+        var fake = new FakeSubtitleService(fixture); var models = new FakeModelManager();
+        gateway.Configure(fake, models, models, sharing, "fixture://models · GIẢ LẬP",
+            id => Task.FromResult(id == source.Artifact.Id ? source : fake.Artifacts[id]), (_, _) => Task.FromResult(source));
+        job.Load(source); job.TargetIndex = 1; job.State.ExportVtt = true; job.State.ExportTxt = true;
+        await job.RunCommand.ExecuteAsync();
+        Check(job.HasOutput && job.State.Cues.Count == 4 && job.Files.Count == 3, "fake completes with verified derived SRT VTT TXT and incremental cues");
+        Check(File.ReadAllBytes(sourcePath).SequenceEqual(new byte[] {1,2,3,4}), "source bytes remain unchanged");
+        await job.SaveCommand.ExecuteAsync(); Check(sharing.LastId == job.SelectedOutput!.ArtifactId && sharing.LastId != source.Artifact.Id, "save receives derived artifact identity");
+        await job.CopyPathCommand.ExecuteAsync(); Check(sharing.LastAction == "path", "copy path goes through sharing controller");
+        await job.LocationCommand.ExecuteAsync(); Check(sharing.LastAction == "location", "open location goes through sharing controller");
+        var player = new Player(); using var playback = new PlayerPlaybackViewModel(player); playback.ConnectEditor(shell);
+        await playback.Open(sourcePath); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await playback.GenerateSubtitlesCommand.ExecuteAsync();
+        Check(job.TargetIndex == 1 && job.State.Cues.All(c => c.TranslatedText is not null), "player source resolution preserves selected translation and export choices");
+        Check(player.Added.Count == 1 && player.Snapshot.State == PlayerState.Playing && player.Pauses == 0 && player.Opens == 1, "AI sub-add keeps playback running without reopening or pausing");
+        Check(playback.SubtitleTracks.Any(t => t.Id == "existing") || player.Tracks.Any(t => t.Id == "existing"), "existing subtitle track remains available");
+        await playback.Open(sourcePath, false); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await playback.GenerateSubtitlesCommand.ExecuteAsync(); Check(player.Snapshot.State == PlayerState.Paused, "AI never resumes a user-paused clip");
+        int loaded = player.Added.Count;
+        var generating = playback.GenerateSubtitlesCommand.ExecuteAsync();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await playback.Open(sourcePath); await generating;
+        Check(player.Added.Count == loaded, "reopening even the same path cancels stale AI output attachment");
+        player.Loading = true;
+        await playback.Open(sourcePath);
+        await playback.LoadGeneratedSubtitle("fixture.srt"); Check(player.Added.Count == loaded, "subtitle activation waits while mpv is loading");
+        player.Ready(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(player.Added.Count == loaded + 1, "subtitle activation flushes after file-loaded state");
+        player.Loading = false;
+        await job.GenerateAsync();
+        var bindings = new StringBuilder(); using var writer = new StringWriter(bindings); var listener = new TextWriterTraceListener(writer);
+        PresentationTraceSources.DataBindingSource.Listeners.Add(listener); PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        try
+        {
+            foreach (var (width, height) in new[] { (1000, 760), (820, 620) })
+            {
+                var page = new SubtitlePage(); page.Bind(job);
+                await Render(page, width, height, Path.Combine(output, $"06-subtitle-{width}x{height}.png"));
+                Check(page.Job == job, $"screen 06 actual view rendered {width}x{height}");
+            }
+            using var model = new AiModelsViewModel(shell, _ => false); await model.State.RefreshAsync(); await model.State.ProbeAsync(); model.Selected = model.State.Models.Last();
+            var modelView = new AiModelsView(); modelView.Bind(model);
+            var settingsTemplate = (DataTemplate)System.Windows.Application.Current.FindResource(new DataTemplateKey(typeof(SettingsViewModel)));
+            var settingsView = (FrameworkElement)settingsTemplate.LoadContent(); settingsView.DataContext = shell.Settings;
+            await Render(settingsView, 1000, 760, Path.Combine(output, "08-ai-models-1000x760.png"), () =>
+            {
+                var tabs = Descendants(settingsView).OfType<TabControl>().Single(); tabs.SelectedIndex = 4; settingsView.UpdateLayout();
+                var actual = Descendants(settingsView).OfType<AiModelsView>().Single(); actual.Bind(model); settingsView.UpdateLayout();
+                Check(tabs.SelectedIndex == 4, "actual Settings template renders Model and Resources tab");
+            });
+            var pageView = new PlayerPage();
+            var stack = (StackPanel)pageView.FindName("Page"); var grid = (Grid)stack.Children[1]; var panel = (StackPanel)grid.Children[1]; grid.Children.Remove(panel); panel.DataContext = playback;
+            await Render(panel, 360, 900, Path.Combine(output, "05-subtitle-panel.png"));
+            listener.Flush(); File.WriteAllText(Path.Combine(output, "subtitle-binding.log"), bindings.ToString());
+            Check(bindings.Length == 0, "G3 rendered views have zero WPF binding warnings");
+        }
+        finally { PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); }
+        var selected = job.SelectedOutput!; var good = fake.Artifacts[selected.ArtifactId];
+        fake.Artifacts[selected.ArtifactId] = good with { Metadata = good.Metadata! with { ParentId = "wrong-parent" } };
+        sharing.LastAction = null; await job.SaveCommand.ExecuteAsync();
+        Check(sharing.LastAction is null && job.Status.Contains("Chưa xác minh"), "sharing revalidates parent identity at action time");
+    }
+    static async Task Render(FrameworkElement content, int width, int height, string path, Action? layout = null)
+    {
+        var view = new Border { Background = (Brush)System.Windows.Application.Current.FindResource("WindowBrush"), Padding = new Thickness(20), Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        view.Measure(new Size(width, height)); view.Arrange(new Rect(0,0,width,height)); view.UpdateLayout();
+        layout?.Invoke(); view.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        await Task.Delay(150);
+        var image = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); image.Render(view);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image)); using var file = File.Create(path); encoder.Save(file);
+    }
+    static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var descendant in Descendants(child)) yield return descendant; } }
+    sealed class Player : IPlayerService
+    {
+        public PlayerSnapshot Snapshot { get; private set; } = new(); public List<string> Added = []; public int Pauses, Opens; public bool Loading;
+        public IReadOnlyList<PlayerTrack> Tracks => new[] { new PlayerTrack("existing", "sub", "Track có sẵn", "en") }.Concat(Added.Select((p,i) => new PlayerTrack(i.ToString(), "sub", "AI hai dòng · GIẢ LẬP", "vi"))).ToArray();
+        public event EventHandler<PlayerSnapshot>? Changed;
+        public Task Open(string path, bool autoplay = true) { Opens++; Snapshot = new(Loading ? PlayerState.Loading : autoplay ? PlayerState.Playing : PlayerState.Paused, path, DurationUs: 380_000_000); Changed?.Invoke(this, Snapshot); return Task.CompletedTask; }
+        public void Ready() { Snapshot = Snapshot with { State = PlayerState.Playing }; Changed?.Invoke(this, Snapshot); }
+        public Task AddSubtitle(string path) { Added.Add(path); Changed?.Invoke(this, Snapshot); return Task.CompletedTask; }
+        public Task Pause() { Pauses++; Snapshot = Snapshot with { State = PlayerState.Paused }; return Task.CompletedTask; }
+        public Task Play() => Task.CompletedTask; public Task Stop() => Task.CompletedTask; public Task Seek(long us) => Task.CompletedTask;
+        public Task SetVolume(double v) => Task.CompletedTask; public Task SetMute(bool v) => Task.CompletedTask; public Task SetSpeed(double v) => Task.CompletedTask;
+        public Task SetFullscreen(bool v) => Task.CompletedTask; public Task SelectAudio(string v) => Task.CompletedTask; public Task SelectSubtitle(string v) => Task.CompletedTask;
+        public Task SetSubtitleDelay(long v) => Task.CompletedTask; public Task SetSubtitleFontSize(double v) => Task.CompletedTask; public Task CaptureFrame(string v) => Task.CompletedTask; public void Dispose() { }
+    }
+    sealed class Sharing : ISharingController
+    {
+        public string? LastId, LastAction;
+        Task<ShareReceipt> Record(RecordingArtifact a, string action) { LastId = a.Id; LastAction = action; return Task.FromResult(new ShareReceipt(true, true)); }
+        public Task<ShareReceipt> SaveAs(RecordingArtifact a) => Record(a, "save"); public Task<ShareReceipt> CopyPath(RecordingArtifact a) => Record(a, "path"); public Task<ShareReceipt> OpenLocation(RecordingArtifact a) => Record(a, "location");
+        public Task<ShareReceipt> CopyForSend(RecordingArtifact a) => Record(a, "copy"); public RetentionInfo GetRetention(RecordingArtifact a) => new(DateTimeOffset.UtcNow.AddHours(24), true);
+        public ShareDragPayload DragPayload(RecordingArtifact a) => new([], true); public Task DeleteTemporary(RecordingArtifact a) => Task.CompletedTask; public Task<RetentionInfo> ExtendRetention(RecordingArtifact a) => Task.FromResult(GetRetention(a));
+    }
+    sealed class Interaction : IUserInteraction { public bool Confirm(string key) => false; public string? ChooseSavePath() => null; public void ShowMain() { } }
+    sealed class Overlays : IRecordingOverlays
+    { public Task<PixelRect?> SelectRegion(CaptureSource s, CancellationToken t) => Task.FromResult<PixelRect?>(null); public Task<bool> Countdown(int s, CaptureSource c, CancellationToken t) => Task.FromResult(false); }
+}
+
