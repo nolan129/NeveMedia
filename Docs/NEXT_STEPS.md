@@ -33,3 +33,13 @@
 - Test hiện tại: lõi 219, recorder 46, Windows 218, Desktop 99 checks + render; build 0 lỗi 0 cảnh báo.
 - Tiếp: anh kiểm tay theo ACCEPTANCE.md (14 bước) + điền COMPATIBILITY.md; M2 (nén/cắt video màn 07, H.265, process audio, hiệu ứng click, player nâng cao); M3 AI; M4.
 - Lưu ý vận hành: không chạy nhiều worker/tiến trình test cùng lúc khi test dùng clipboard thật.
+
+## M2 (2026-11-27) — đã làm
+- Dịch vụ nén/cắt/chuyển đổi/chụp frame bằng ffmpeg (Infrastructure.Media/Ffmpeg, Application/Media): target-size NVENC CBR + tinh chỉnh khi hụt, tối đa 3 lần, chỉ báo đạt khi byte thật <= mục tiêu. Đo thật (90s 1080p60 -> 720p30): H.264 10 MB -> 9,86 MB (98,6%, 28s), 20 MB -> 19,56 MB (97,8%, 22s); H.265 10 MB -> 8,84 MB (88,4%, 3 lần thử, 68s).
+- Lỗi đã sửa: probe NVENC dùng 128x128 (dưới tối thiểu NVENC) nên luôn rơi về CPU (chậm gấp 3); đổi 256x256.
+- Màn 07 Nén/Cắt/Chuyển đổi (3 tab, ước tính dung lượng, tiến độ, hủy, chia sẻ output mới); nút Nén thêm/Cắt đoạn ở Kết quả; Cắt / Nén + đánh dấu điểm vào/ra + chụp frame ở Player; menu 'Nén / Cắt…' ở File gần đây.
+- REC-09 hiệu ứng click chuột; REC-07 thu âm theo ứng dụng (Windows build >= 20348).
+- Portable: kèm Tools\ffmpeg.exe + ffprobe.exe (830 MB thư mục, zip 340 MB).
+- Test: lõi 320 (4 skip = ffmpeg thật opt-in NM_FFMPEG_TESTS=1, NM_FFMPEG_SOURCE=<video>), recorder 86, Windows 271, Desktop 192 checks.
+- Chưa kiểm thật bằng GUI: màn 07 end-to-end, hiệu ứng click, thu âm theo ứng dụng (cần người kiểm); H.265 MKV; cắt nhanh lệch keyframe; hủy giữa chừng.
+- Tồn: giảm dung lượng portable (ffmpeg essentials thay full build); 3 lần thử H.265 vẫn hụt 88% — cân nhắc tinh chỉnh; process audio isolation chưa kiểm.
