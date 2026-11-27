@@ -2,7 +2,7 @@
     <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
         <StackPanel>
             <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource PageTitle}" />
-            <TabControl TabStripPlacement="Left">
+            <TabControl TabStripPlacement="Top">
                 <TabItem Header="{DynamicResource General}">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>

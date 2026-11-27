@@ -17,7 +17,11 @@
             <Grid>
                 <DataGrid ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserSortColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="48" Height="230" SelectionMode="Single" EnableRowVirtualization="True" EnableColumnVirtualization="True" HorizontalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridCheckBoxColumn Width="30" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                        <DataGridCheckBoxColumn Width="40" Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}">
+                            <DataGridCheckBoxColumn.Header>
+                                <CheckBox MinWidth="0" Padding="0" HorizontalAlignment="Center" VerticalAlignment="Center" IsChecked="{Binding DataContext.AllSelected, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}, Mode=TwoWay}" ToolTip="{DynamicResource LibrarySelectPage}" AutomationProperties.Name="{DynamicResource LibrarySelectPage}" />
+                            </DataGridCheckBoxColumn.Header>
+                        </DataGridCheckBoxColumn>
                         <DataGridTextColumn Header="{DynamicResource FileName}" Binding="{Binding Name}" Width="*" MinWidth="140" IsReadOnly="True" />
                         <DataGridTextColumn Header="{DynamicResource Kind}" Binding="{Binding Kind}" Width="60" IsReadOnly="True" />
                         <DataGridTextColumn Header="{DynamicResource SizeLabel}" Binding="{Binding Size}" Width="80" IsReadOnly="True" />
@@ -76,8 +80,8 @@
                 <TextBlock Text="{Binding PageLabel}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
             </DockPanel>
             <WrapPanel>
-                <ui:Button Content="{DynamicResource LibrarySelectPage}" Command="{Binding SelectAllCommand}" Margin="0,0,8,8" />
                 <ui:Button Content="{DynamicResource DeleteSelected}" Command="{Binding DeleteCommand}" Margin="0,0,8,8" />
+                <ui:Button Content="{DynamicResource LibraryRecycle}" Command="{Binding RecycleCheckedCommand}" Margin="0,0,8,8" />
                 <ui:Button Content="{Binding CleanupLabel}" Command="{Binding CleanupCommand}" Margin="0,0,0,8" />
             </WrapPanel>
             <WrapPanel>
@@ -91,8 +95,6 @@
                             <MenuItem Header="{DynamicResource LibraryPath}" Command="{Binding PathCommand}" />
                             <MenuItem Header="{DynamicResource LibraryExtendDay}" Command="{Binding ExtendDayCommand}" />
                             <MenuItem Header="{DynamicResource LibraryExtendWeek}" Command="{Binding ExtendWeekCommand}" />
-                            <Separator />
-                            <MenuItem Header="{DynamicResource LibraryRecycle}" Command="{Binding RecycleCommand}" />
                         </ContextMenu>
                     </ToggleButton.ContextMenu>
                 </ToggleButton>

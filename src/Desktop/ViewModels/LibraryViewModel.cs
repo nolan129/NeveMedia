@@ -11,9 +11,10 @@ namespace NeveMedia.Desktop.ViewModels;
 public sealed class LibraryFileItem : ObservableObject
 {
     private bool selected;
+    private readonly RecentViewModel owner;
     public LibraryFileItem(LibraryRow row, RecentViewModel owner)
     {
-        Row = row;
+        Row = row; this.owner = owner;
         OpenCommand = owner.RowCommand(this, LibraryAction.Play, () => IsReady);
         CopyCommand = owner.RowCommand(this, LibraryAction.Copy, () => IsReady);
         SaveCommand = owner.RowCommand(this, LibraryAction.Save, () => IsReady && IsTemporary);
@@ -22,7 +23,7 @@ public sealed class LibraryFileItem : ObservableObject
         ExtendDayCommand = owner.RowCommand(this, LibraryAction.ExtendDay, () => IsReady && IsTemporary);
         ExtendWeekCommand = owner.RowCommand(this, LibraryAction.ExtendWeek, () => IsReady && IsTemporary);
         DeleteCommand = owner.RowCommand(this, LibraryAction.Delete, () => true);
-        RecycleCommand = owner.RowCommand(this, LibraryAction.Recycle, () => !IsTemporary && !Row.Missing);
+        RecycleCommand = owner.RowCommand(this, LibraryAction.Recycle, () => !Row.Missing);
     }
     public LibraryRow Row { get; }
     public string Id => Row.Artifact.Id;
@@ -36,7 +37,7 @@ public sealed class LibraryFileItem : ObservableObject
     public string Expiry => Row.Expiry(DateTimeOffset.UtcNow);
     public bool IsReady => Row.Available;
     public bool IsTemporary => Row.Temporary;
-    public bool IsSelected { get => selected; set { if (Set(ref selected, value)) CommandManager.InvalidateRequerySuggested(); } }
+    public bool IsSelected { get => selected; set { if (Set(ref selected, value)) owner.SelectionChanged(); } }
     public AsyncCommand OpenCommand { get; }
     public AsyncCommand CopyCommand { get; }
     public AsyncCommand SaveCommand { get; }
@@ -79,9 +80,9 @@ public sealed class RecentViewModel : PageViewModel
         PathCommand = SelectedCommand(LibraryAction.Path, f => f.IsReady);
         ExtendDayCommand = SelectedCommand(LibraryAction.ExtendDay, f => f.IsReady && f.IsTemporary);
         ExtendWeekCommand = SelectedCommand(LibraryAction.ExtendWeek, f => f.IsReady && f.IsTemporary);
-        RecycleCommand = SelectedCommand(LibraryAction.Recycle, f => !f.IsTemporary && !f.Row.Missing);
+        RecycleCommand = SelectedCommand(LibraryAction.Recycle, f => !f.Row.Missing);
+        RecycleCheckedCommand = new(RecycleChecked, Fail, () => CanAct && files.Any(f => f.IsSelected && !f.Row.Missing));
         DeleteCommand = new(DeleteSelected, Fail, () => CanAct && files.Any(f => f.IsSelected));
-        SelectAllCommand = new RelayCommand(_ => { bool select = files.Any(f => !f.IsSelected); foreach (var f in files) f.IsSelected = select; }, _ => !IsWorking && files.Count > 0);
         RefreshCommand = new(() => RefreshFiles(), Fail, () => !IsWorking && library is not null);
         NextCommand = new(async () =>
         {
@@ -125,7 +126,14 @@ public sealed class RecentViewModel : PageViewModel
     public AsyncCommand ExtendWeekCommand { get; }
     public AsyncCommand RecycleCommand { get; }
     public AsyncCommand DeleteCommand { get; }
-    public ICommand SelectAllCommand { get; }
+    public AsyncCommand RecycleCheckedCommand { get; }
+    // Header check box: tick = select every row on the page, untick = clear. Mixed selection reads as unchecked, so one click selects all.
+    public bool AllSelected
+    {
+        get => files.Count > 0 && files.All(f => f.IsSelected);
+        set { foreach (var f in files) f.IsSelected = value; }
+    }
+    internal void SelectionChanged() { Changed(nameof(AllSelected)); CommandManager.InvalidateRequerySuggested(); }
     public AsyncCommand RefreshCommand { get; }
     public AsyncCommand NextCommand { get; }
     public AsyncCommand PreviousCommand { get; }
@@ -169,7 +177,7 @@ public sealed class RecentViewModel : PageViewModel
         {
             if (action == LibraryAction.Recycle)
             {
-                await Task.Run(() => LibraryWindowsOperations.Recycle(library!, item.Id));
+                await RecycleOne(item);
                 message = UiText.Get("LibraryRecycled");
             }
             else
@@ -194,6 +202,33 @@ public sealed class RecentViewModel : PageViewModel
         }
         finally { await RefreshFiles(); acting = false; Notify(); }
         if (message is not null) { Status = message; Shell.ReportMessage(message); }
+    }
+    private Task RecycleOne(LibraryFileItem f)
+    {
+        if (f.IsTemporary)
+        {   // managed temporary clip: delete through the share/cleanup service (respects leases and the clipboard)
+            var a = f.Row.Artifact;
+            return sharing!.DeleteTemporary(new(a.Id, a.Path, a.DurationUs, a.Bytes, 0, 0, false));
+        }
+        return Task.Run(() => LibraryWindowsOperations.Recycle(library!, f.Id));
+    }
+    private async Task RecycleChecked()
+    {
+        var items = files.Where(f => f.IsSelected && !f.Row.Missing).ToArray();
+        if (items.Length == 0 || interaction?.Confirm("LibraryConfirmRecycle") != true) return;
+        acting = true; Notify();
+        var errors = new List<string>(); int done = 0;
+        try
+        {
+            foreach (var f in items)
+            {
+                try { await RecycleOne(f); done++; }
+                catch (Exception error) { errors.Add(f.Name + ": " + error.Message); }
+            }
+        }
+        finally { await RefreshFiles(); acting = false; Notify(); }
+        Status = UiText.Format("LibraryDeleteSummary", done, errors.Count) + (errors.Count == 0 ? "" : " " + string.Join("; ", errors));
+        Shell.ReportMessage(Status);
     }
     private Task DeleteSelected() => DeleteItems(files.Where(f => f.IsSelected).ToArray());
     private async Task DeleteItems(IReadOnlyList<LibraryFileItem> items)
@@ -225,7 +260,7 @@ public sealed class RecentViewModel : PageViewModel
     private void Fail(Exception error) { Status = error.Message; Shell.ReportError(error); }
     private void Notify()
     {
-        foreach (string name in new[] { nameof(Files), nameof(IsWorking), nameof(IsEmpty), nameof(AllLabel), nameof(SavedLabel),
+        foreach (string name in new[] { nameof(Files), nameof(AllSelected), nameof(IsWorking), nameof(IsEmpty), nameof(AllLabel), nameof(SavedLabel),
             nameof(TemporaryLabel), nameof(OpenedLabel), nameof(PageLabel), nameof(CleanupLabel) }) Changed(name);
         CommandManager.InvalidateRequerySuggested();
     }

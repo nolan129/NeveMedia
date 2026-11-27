@@ -23,6 +23,7 @@
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding SystemAudio}" AutomationProperties.Name="{DynamicResource SystemAudio}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource SystemAudio}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Microphone}" AutomationProperties.Name="{DynamicResource Microphone}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Microphone}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Cursor}" AutomationProperties.Name="{DynamicResource Cursor}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Settings.ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding Shell.Settings.CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" /></DockPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />

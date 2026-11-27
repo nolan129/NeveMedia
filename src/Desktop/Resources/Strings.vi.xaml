@@ -340,14 +340,14 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="LibraryDelete">Xóa bản tạm / Xóa khỏi danh sách</sys:String>
     <sys:String x:Key="LibraryRecycle">Xóa file khỏi máy…</sys:String>
     <sys:String x:Key="LibraryConfirmDelete">Xóa các bản tạm đã chọn (có thể hoãn nếu file đang được sử dụng)? Với Đã lưu/Đã mở và Thiếu file, chỉ xóa khỏi danh sách, giữ nguyên file trên máy.</sys:String>
-    <sys:String x:Key="LibraryConfirmRecycle">Chuyển file đang chọn vào Thùng rác Windows? Đây là thao tác xóa file khỏi máy, khác với xóa khỏi danh sách.</sys:String>
+    <sys:String x:Key="LibraryConfirmRecycle">Xóa các file đã chọn khỏi máy? File đã lưu / đã mở được chuyển vào Thùng rác Windows (khôi phục được); bản tạm sẽ bị xóa. Khác với xóa khỏi danh sách.</sys:String>
     <sys:String x:Key="LibraryRecycled">Đã chuyển file vào Thùng rác.</sys:String>
     <sys:String x:Key="LibraryActionDone">Đã thực hiện thao tác với file.</sys:String>
     <sys:String x:Key="LibraryActionFailed">Thao tác chưa hoàn tất. File có thể đã bị xóa hoặc clipboard đang bận.</sys:String>
     <sys:String x:Key="LibraryDeleteSummary">Đã xóa/gỡ {0} file; hoãn hoặc lỗi {1} file.</sys:String>
     <sys:String x:Key="LibraryPrevious">‹ Trước</sys:String>
     <sys:String x:Key="LibraryNext">Sau ›</sys:String>
-    <sys:String x:Key="LibrarySelectPage">Chọn tất cả trang này</sys:String>
+    <sys:String x:Key="LibrarySelectPage">Chọn / bỏ chọn tất cả file trong trang</sys:String>
     <sys:String x:Key="LibraryVideo">Video</sys:String>
     <sys:String x:Key="LibraryAudio">Âm thanh</sys:String>
     <sys:String x:Key="LibrarySubtitle">Phụ đề</sys:String>

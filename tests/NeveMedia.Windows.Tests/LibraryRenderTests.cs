@@ -88,6 +88,23 @@ public sealed class LibraryRenderTests
                         Assert.Equal(8, grid.Columns.Count);
                         Assert.Equal("Hết hạn", grid.Columns[5].Header);
                         var rows = ((IEnumerable)recent.GetType().GetProperty("Files")!.GetValue(recent)!).Cast<object>().ToArray();
+                        // header check box: tick selects every row, mixed reads as unchecked, untick clears
+                        var allSelected = recent.GetType().GetProperty("AllSelected")!;
+                        var isSelected = rows[0].GetType().GetProperty("IsSelected")!;
+                        allSelected.SetValue(recent, true);
+                        Assert.All(rows, r => Assert.True((bool)isSelected.GetValue(r)!));
+                        isSelected.SetValue(rows[0], false);
+                        Assert.False((bool)allSelected.GetValue(recent)!);
+                        allSelected.SetValue(recent, true); allSelected.SetValue(recent, false);
+                        Assert.All(rows, r => Assert.False((bool)isSelected.GetValue(r)!));
+                        // 'Xóa file khỏi máy' is available for every file that still exists, temporary clips included
+                        foreach (var r in rows)
+                        {
+                            var row = r.GetType().GetProperty("Row")!.GetValue(r)!;
+                            bool gone = (bool)row.GetType().GetProperty("Missing")!.GetValue(row)!;
+                            var recycle = (System.Windows.Input.ICommand)r.GetType().GetProperty("RecycleCommand")!.GetValue(r)!;
+                            Assert.Equal(!gone, recycle.CanExecute(null));
+                        }
                         var missingRow = rows.Single(r => (string)r.GetType().GetProperty("Status")!.GetValue(r)! == "Thiếu file");
                         var command = (System.Windows.Input.ICommand)missingRow.GetType().GetProperty("OpenCommand")!.GetValue(missingRow)!;
                         Assert.False(command.CanExecute(null));

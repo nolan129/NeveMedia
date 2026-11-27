@@ -19,3 +19,10 @@
 - D3 (rà soát chỉ-đọc) 6 phát hiện: Claude đã sửa 1-4 (RecordingController: Prepare chồng nhau/Start lỗi/hủy handshake; 'Xong' ở chọn vùng) và 6 (resize làm chẵn); 5 do D2 sửa. Chưa có test tự động cho vòng đời Prepare/Start (cần worker/Dispatcher giả) — việc cho đợt sau.
 - Tồn: người kiểm tay: quay video không chứa viền, kéo nhanh/phím thật, đổi màn hình khác DPI, Thùng rác/Explorer của màn 09.
 - Tiếp: đợt C nghiệm thu ACC/MED + compatibility matrix + đóng gói portable; M2 (nén/cắt, H.265, process audio).
+
+## Phản hồi vòng 2 của anh (2026-11-27) — đã sửa
+- 'Xóa file khỏi máy' không chạy: nút bị tắt với bản tạm. Giờ bật cho mọi file còn trên đĩa (đã lưu/đã mở -> Thùng rác; bản tạm -> xóa qua cleanup, tôn trọng lease/clipboard); thêm nút 'Xóa file khỏi máy…' ở thanh dưới tác động lên các dòng đã tick.
+- Ô chọn tất cả: chuyển thành ô kiểm ở đầu cột tên file (tick chọn hết, bỏ tick bỏ hết); bỏ nút 'Chọn tất cả trang này'.
+- Công tắc viền: có ở Cài đặt > Quay màn hình và thêm ngay trên màn Quay.
+- Tab Cài đặt dàn ngang phía trên.
+- Tồn: NativeClipboardTests.ImmediateFileClipboardSurvivesPublisherProcessExit chập chờn (~1/3 lần, NullReferenceException) — test clipboard thật liên tiến trình, không liên quan thay đổi này; cần điều tra.
