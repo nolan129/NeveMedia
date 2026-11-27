@@ -6,6 +6,8 @@ using NeveMedia.Desktop.Services;
 using NeveMedia.Desktop.Services.Player;
 using NeveMedia.Domain;
 
+using NeveMedia.Desktop.Services.MediaTools;
+
 namespace NeveMedia.Desktop.ViewModels;
 
 public sealed class LibraryFileItem : ObservableObject
@@ -15,6 +17,7 @@ public sealed class LibraryFileItem : ObservableObject
     public LibraryFileItem(LibraryRow row, RecentViewModel owner)
     {
         Row = row; this.owner = owner;
+        EditCommand = owner.RowCommand(this, LibraryAction.Edit, () => IsReady);
         OpenCommand = owner.RowCommand(this, LibraryAction.Play, () => IsReady);
         CopyCommand = owner.RowCommand(this, LibraryAction.Copy, () => IsReady);
         SaveCommand = owner.RowCommand(this, LibraryAction.Save, () => IsReady && IsTemporary);
@@ -38,6 +41,7 @@ public sealed class LibraryFileItem : ObservableObject
     public bool IsReady => Row.Available;
     public bool IsTemporary => Row.Temporary;
     public bool IsSelected { get => selected; set { if (Set(ref selected, value)) owner.SelectionChanged(); } }
+    public AsyncCommand EditCommand { get; }
     public AsyncCommand OpenCommand { get; }
     public AsyncCommand CopyCommand { get; }
     public AsyncCommand SaveCommand { get; }
@@ -48,7 +52,7 @@ public sealed class LibraryFileItem : ObservableObject
     public AsyncCommand DeleteCommand { get; }
     public AsyncCommand RecycleCommand { get; }
 }
-public enum LibraryAction { Play, Copy, Save, Location, Path, ExtendDay, ExtendWeek, Delete, Recycle }
+public enum LibraryAction { Edit, Play, Copy, Save, Location, Path, ExtendDay, ExtendWeek, Delete, Recycle }
 
 public sealed class RecentViewModel : PageViewModel
 {
@@ -73,6 +77,7 @@ public sealed class RecentViewModel : PageViewModel
             library = new(store, new SystemClock(), new LibraryDiskFiles());
             LibraryPlayerObserver.Register(shell, library);
         }
+        EditCommand = SelectedCommand(LibraryAction.Edit, f => f.IsReady);
         OpenCommand = SelectedCommand(LibraryAction.Play, f => f.IsReady);
         CopyCommand = SelectedCommand(LibraryAction.Copy, f => f.IsReady);
         SaveCommand = SelectedCommand(LibraryAction.Save, f => f.IsReady && f.IsTemporary);
@@ -117,6 +122,7 @@ public sealed class RecentViewModel : PageViewModel
     public string OpenedLabel => UiText.Format("LibraryOpenedCount", page?.Opened ?? 0);
     public string PageLabel => UiText.Format("LibraryPage", pageIndex + 1, page?.Matching ?? 0);
     public string CleanupLabel => UiText.Format("LibraryCleanupCount", page?.CleanupCount ?? 0, FormatBytes(page?.CleanupBytes ?? 0));
+    public AsyncCommand EditCommand { get; }
     public AsyncCommand OpenCommand { get; }
     public AsyncCommand CopyCommand { get; }
     public AsyncCommand SaveCommand { get; }
@@ -188,6 +194,7 @@ public sealed class RecentViewModel : PageViewModel
                 ShareReceipt? receipt = null;
                 switch (action)
                 {
+                    case LibraryAction.Edit: await MediaEditorGateway.Open(Shell, a.Id); break;
                     case LibraryAction.Play: PlayerActivation.Open(Shell, a.Path); break;
                     case LibraryAction.Copy: receipt = await sharing!.CopyForSend(artifact); break;
                     case LibraryAction.Save: receipt = await sharing!.SaveAs(artifact); break;

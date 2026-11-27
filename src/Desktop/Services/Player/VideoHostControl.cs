@@ -11,6 +11,7 @@ public sealed class VideoHostControl : HwndHost
     public event Action? EscapePressed;
     public event Action? PointerMoved;
     public event Action? BeforeDestroy;
+    public event Action<bool>? SelectionMarkPressed;
     protected override HandleRef BuildWindowCore(HandleRef parent)
     {
         Child = CreateWindowExW(0, "static", "NeveMedia video", 0x50000000 | 0x04000000, 0, 0, 1, 1, parent.Handle, 0, 0, 0);
@@ -21,6 +22,8 @@ public sealed class VideoHostControl : HwndHost
     protected override bool TranslateAcceleratorCore(ref MSG msg, ModifierKeys modifiers)
     {
         if (msg.message == 0x100 && msg.wParam == 0x1b) { EscapePressed?.Invoke(); return true; }
+        if (msg.message == 0x100 && modifiers == ModifierKeys.None && (msg.wParam == 0x49 || msg.wParam == 0x4f))
+        { SelectionMarkPressed?.Invoke(msg.wParam == 0x49); return true; }
         return base.TranslateAcceleratorCore(ref msg, modifiers);
     }
     protected override nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)

@@ -52,6 +52,7 @@
                                         <ToggleButton.ContextMenu>
                                             <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                                 <MenuItem Header="{DynamicResource LibraryPlay}" Command="{Binding OpenCommand}" Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}" />
+                                                <MenuItem Header="{DynamicResource LibraryEdit}" Command="{Binding EditCommand}" Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}" />
                                                 <MenuItem Header="{DynamicResource LibraryCopy}" Command="{Binding CopyCommand}" Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}" />
                                                 <MenuItem Header="{DynamicResource LibrarySave}" Command="{Binding SaveCommand}" />
                                                 <Separator />
@@ -87,6 +88,7 @@
             <WrapPanel>
                 <ui:Button Content="{DynamicResource LibraryPlay}" Command="{Binding OpenCommand}" Visibility="{Binding ShowPlaybackActions, Converter={StaticResource BoolToVisibility}}" Margin="0,0,8,8" />
                 <ui:Button Content="{DynamicResource LibraryCopy}" Command="{Binding CopyCommand}" Visibility="{Binding ShowPlaybackActions, Converter={StaticResource BoolToVisibility}}" Margin="0,0,8,8" />
+                <ui:Button Content="{DynamicResource LibraryEdit}" Command="{Binding EditCommand}" Visibility="{Binding ShowPlaybackActions, Converter={StaticResource BoolToVisibility}}" Margin="0,0,8,8" />
                 <ui:Button Content="{DynamicResource LibrarySave}" Command="{Binding SaveCommand}" Margin="0,0,8,8" />
                 <ToggleButton Content="{DynamicResource LibraryMoreSelected}" Padding="12,7" Margin="0,0,8,8" IsChecked="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}, Mode=TwoWay}">
                     <ToggleButton.ContextMenu>

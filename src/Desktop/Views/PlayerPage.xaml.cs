@@ -14,6 +14,7 @@ public partial class PlayerPage : UserControl
         Loaded += async (_, _) =>
         {
             shell = (DataContext as PlayerViewModel)?.Shell;
+            if (shell is not null) playback.ConnectEditor(shell);
             PlayerActivation.FileRequested += Requested;
             await ConsumeRequest();
         };

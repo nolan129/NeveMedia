@@ -17,6 +17,7 @@ public sealed class WorkerCaptureSourceProvider : ICaptureSourceProvider
     private HashSet<long> windows = [];
     public IReadOnlyList<CaptureAudioDevice> SystemDevices { get; private set; } = [];
     public IReadOnlyList<CaptureAudioDevice> MicrophoneDevices { get; private set; } = [];
+    public IReadOnlyList<CaptureAudioApplication> Applications { get; private set; } = [];
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         await refresh.WaitAsync(ct);
@@ -29,7 +30,8 @@ public sealed class WorkerCaptureSourceProvider : ICaptureSourceProvider
             var newWindows = sources.GetProperty("windows").EnumerateArray().Select(w => w.GetProperty("windowHandle").GetInt64()).ToHashSet();
             var system = Devices(sources.GetProperty("systemDevices"));
             var microphones = Devices(sources.GetProperty("microphoneDevices"));
-            monitors = newMonitors; windows = newWindows; SystemDevices = system; MicrophoneDevices = microphones;
+            var applications = ApplicationSourceInventory.FromProbe(sources.GetProperty("windows"), Environment.ProcessId);
+            monitors = newMonitors; windows = newWindows; SystemDevices = system; MicrophoneDevices = microphones; Applications = applications;
         }
         finally { refresh.Release(); }
     }

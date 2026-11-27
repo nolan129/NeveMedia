@@ -14,7 +14,8 @@ public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, Pi
 }
 public sealed record RecordingRequest(string SessionId, CaptureSource Source, PixelRect? Region,
     int MaxWidth, int MaxHeight, int Fps, int VideoKbps, int AudioKbps,
-    bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceKey, string MicrophoneDeviceKey);
+    bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceKey, string MicrophoneDeviceKey,
+    bool ClickEffect = true, bool ApplicationAudio = false, int? ProcessId = null);
 public sealed record RecordingArtifact(string Id, string Path, long DurationMicroseconds,
     long Bytes, int Width, int Height, bool IsSimulated);
 public sealed record RecordingSnapshot(RecordingState State, long DurationMicroseconds,

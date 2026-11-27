@@ -33,6 +33,18 @@ $mpv = Join-Path $root 'poc/PoC2-Mpv/deps/libmpv-2.dll'
 if (-not (Test-Path (Join-Path $app 'libmpv-2.dll'))) {
     if (Test-Path $mpv) { Copy-Item $mpv $app } else { Write-Warning 'libmpv-2.dll missing: the player will not work (see Player README).' }
 }
+# ffmpeg/ffprobe for compress / cut / convert / snapshot (GPL build, personal use). Found via PATH or the winget package; placed in Tools\ beside the app.
+$tools = Join-Path $app 'Tools'
+New-Item -ItemType Directory -Force $tools | Out-Null
+foreach ($name in 'ffmpeg.exe', 'ffprobe.exe') {
+    $found = $null
+    $cmd = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { $item = Get-Item $cmd.Source; $found = if ($item.Target) { [string]($item.Target | Select-Object -First 1) } else { $item.FullName } }
+    if (-not $found -or -not (Test-Path $found)) {
+        $found = Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages" -Recurse -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+    }
+    if ($found -and (Test-Path $found)) { Copy-Item $found $tools -Force } else { Write-Warning "$name not found: compress/cut will be unavailable in this package." }
+}
 Copy-Item (Join-Path $PSScriptRoot 'README-portable.txt') (Join-Path $app 'README.txt') -ErrorAction SilentlyContinue
 
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum

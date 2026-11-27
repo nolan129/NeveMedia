@@ -20,9 +20,10 @@
                             <ComboBox ItemsSource="{Binding AvailableSources}" SelectedItem="{Binding SelectedSource}" DisplayMemberPath="Label" AutomationProperties.Name="{DynamicResource Screen}" />
                         </DockPanel>
                         <StackPanel Visibility="{Binding IsRegionTab, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,10"><TextBlock Text="{Binding RegionSummary}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" /><ui:Button Content="{DynamicResource ChooseRegion}" Command="{Binding Shell.ChooseRegionCommand}" /></StackPanel>
-                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding SystemAudio}" AutomationProperties.Name="{DynamicResource SystemAudio}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource SystemAudio}" VerticalAlignment="Center" /></DockPanel>
-                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Microphone}" AutomationProperties.Name="{DynamicResource Microphone}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Microphone}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding SystemAudio}" IsEnabled="{Binding UseAudioSwitches}" AutomationProperties.Name="{Binding LoopbackAudioLabel}" OnContent="" OffContent="" /><TextBlock Text="{Binding LoopbackAudioLabel}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Microphone}" IsEnabled="{Binding UseAudioSwitches}" AutomationProperties.Name="{DynamicResource Microphone}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Microphone}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Cursor}" AutomationProperties.Name="{DynamicResource Cursor}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5" ToolTip="Hiệu ứng được ghi vào video khi bật con trỏ."><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ClickEffect}" IsEnabled="{Binding CanUseClickEffect}" AutomationProperties.Name="Hiệu ứng click chuột" OnContent="" OffContent="" /><TextBlock Text="Hiệu ứng click chuột" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Settings.ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding Shell.Settings.CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" /></DockPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
@@ -43,15 +44,22 @@
                         <TextBlock Text="{DynamicResource Countdown}" Style="{StaticResource Label}" />
                         <ComboBox ItemsSource="{Binding Countdowns}" SelectedIndex="{Binding CountdownIndex}" AutomationProperties.Name="{DynamicResource Countdown}" Margin="0,0,0,10" />
                         <TextBlock Text="{DynamicResource OutputDevice}" Style="{StaticResource Label}" />
-                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding OutputDeviceIndex}" IsEnabled="{Binding SystemAudio}" AutomationProperties.Name="{DynamicResource OutputDevice}" Margin="0,0,0,10" />
+                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding OutputDeviceIndex}" IsEnabled="{Binding CanSelectSystemDevice}" AutomationProperties.Name="{DynamicResource OutputDevice}" Margin="0,0,0,10" />
                         <TextBlock Text="{DynamicResource MicrophoneDevice}" Style="{StaticResource Label}" />
-                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding MicrophoneDeviceIndex}" IsEnabled="{Binding Microphone}" AutomationProperties.Name="{DynamicResource MicrophoneDevice}" Margin="0,0,0,10" />
+                        <ComboBox ItemsSource="{Binding AudioDevices}" SelectedIndex="{Binding MicrophoneDeviceIndex}" IsEnabled="{Binding CanSelectMicrophoneDevice}" AutomationProperties.Name="{DynamicResource MicrophoneDevice}" Margin="0,0,0,10" />
                         <StackPanel Visibility="{Binding Shell.AudioMeterAvailable, Converter={StaticResource BoolToVisibility}}"><TextBlock Text="{DynamicResource AudioMeter}" Style="{StaticResource Label}" /><ProgressBar Value="{Binding Shell.SystemAudioLevel, Mode=OneWay}" Height="5" Maximum="100" Margin="0,0,0,6" /><ProgressBar Value="{Binding Shell.MicrophoneLevel, Mode=OneWay}" Height="5" Maximum="100" Margin="0,0,0,10" /></StackPanel>
                         <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}" />
                         <ComboBox ItemsSource="{Binding Shell.Settings.AfterActions}" SelectedIndex="{Binding Shell.Settings.ActionIndex}" Margin="0,0,0,10" />
                         <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}" />
                         <DockPanel Margin="0,0,0,10"><ui:Button DockPanel.Dock="Right" Content="…" Command="{Binding Shell.Settings.ChooseFolderCommand}" AutomationProperties.Name="{DynamicResource SaveFolder}" Margin="6,0,0,0" /><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
-                        <TextBlock Text="{DynamicResource ApplicationMode}" Style="{StaticResource Label}" /><ComboBox SelectedIndex="0" IsEnabled="False" ToolTipService.ShowOnDisabled="True" ToolTip="{DynamicResource AudioModePending}"><ComboBoxItem Content="{DynamicResource AllAudio}" /><ComboBoxItem Content="{DynamicResource AppAudio}" /></ComboBox>
+                        <TextBlock Text="{DynamicResource ApplicationMode}" Style="{StaticResource Label}" />
+                        <ComboBox ItemsSource="{Binding AudioModes}" SelectedIndex="{Binding AudioModeIndex}" IsEnabled="{Binding CanSelectApplicationAudio}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding ApplicationAudioHint}" AutomationProperties.Name="Chế độ thu âm ứng dụng" />
+                        <StackPanel Visibility="{Binding IsApplicationAudio, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
+                            <TextBlock Text="Ứng dụng cần thu âm" Style="{StaticResource Label}" />
+                            <ComboBox ItemsSource="{Binding Applications}" SelectedItem="{Binding SelectedApplication}" DisplayMemberPath="Label" AutomationProperties.Name="Ứng dụng cần thu âm" />
+                            <ui:Button Content="Dùng công tắc hệ thống / microphone" Command="{Binding ResetAudioModeCommand}" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ApplicationAudioHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         <TextBlock Text="{DynamicResource EncoderProbeHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" />
                     </StackPanel></Border>
                 </Expander>

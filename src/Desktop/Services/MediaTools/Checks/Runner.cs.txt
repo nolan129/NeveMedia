@@ -1,0 +1,200 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NeveMedia.Application.Media;
+using NeveMedia.Desktop;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Desktop.Views;
+using NeveMedia.Domain;
+
+internal static class Runner
+{
+    static readonly List<string> checks = [];
+    static void Check(bool condition, string message)
+    { if (!condition) throw new InvalidOperationException("FAIL " + message); checks.Add("PASS " + message); Console.WriteLine(checks[^1]); }
+    [STAThread] public static int Main(string[] args)
+    {
+        var root = Path.GetFullPath(args[0]);
+        var output = Path.Combine(root, "src/Desktop/artifacts"); Directory.CreateDirectory(output);
+        var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        app.Dispatcher.BeginInvoke(async () =>
+        {
+            int exit = 1;
+            try { await Run(output); checks.Add($"TOTAL {checks.Count} passed; 0 failed"); exit = 0; }
+            catch (Exception error) { checks.Add(error.ToString()); Console.Error.WriteLine(error); }
+            finally { File.WriteAllLines(Path.Combine(output, "editor-sta.log"), checks); app.Shutdown(exit); }
+        });
+        return app.Run();
+    }
+    static async Task Run(string output)
+    {
+        var app = System.Windows.Application.Current;
+        foreach (string path in new[] { "Theme/Dark.xaml", "Resources/Strings.vi.xaml", "Views/PageTemplates.xaml" })
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/NeveMedia.Desktop;component/" + path, UriKind.Relative) });
+        using var recorder = new FakeRecordingController(automaticTicks: false);
+        var interaction = new Interaction(); var sharing = new Sharing();
+        using var shell = new MainViewModel(recorder, sharing, new FakeCaptureSourceProvider(), interaction, new Overlays());
+        var gateway = MediaEditorGateway.For(shell);
+        var source = new MediaEditorSource(new RecordingArtifact(Guid.NewGuid().ToString(), Path.Combine(output, "editor-input-fixture.mp4"), 380_000_000, 24_800_000, 1920, 1080, true), "H.264 / AAC · giả lập, không giải mã video");
+        var service = new Tools();
+        var sourceBytes = new byte[] { 1, 2, 3, 4 }; File.WriteAllBytes(source.Artifact.Path, sourceBytes);
+        var now = DateTimeOffset.UtcNow;
+        var child = new MediaArtifact(Guid.NewGuid().ToString(), 1, Path.Combine(output, "editor-output-fixture.mp4"), ArtifactOwnership.ManagedTemporary, now, ArtifactState.Ready)
+        { ParentId = source.Artifact.Id, Bytes = 100, DurationUs = 10_000_000, IntegrityStatus = IntegrityStatus.Verified, RetainUntilUtc = now.AddHours(24), Streams = [new("video", "h264", 1280, 720)] };
+        File.WriteAllBytes(child.Path, new byte[100]);
+        var editor = new MediaEditorViewModel(shell);
+        editor.Load(source);
+        Check(!editor.Connected && !editor.RunCommand.CanExecute(null) && editor.Connection.Contains("Chưa kết nối"), "disconnected service cannot fabricate success");
+        gateway.Configure(service, sharing, id => Task.FromResult(id == source.Artifact.Id ? source : MediaEditorGateway.Map(child)), resolvePlaying: (_, _) => Task.FromResult(source));
+        editor.ConnectionChanged();
+        Check(editor.RunCommand.CanExecute(null), "injected media service enables export");
+        editor.TargetIndex = 4; editor.CustomMb = "12,5";
+        Check(editor.Options().TargetBytes == 12_500_000, "UI custom MB produces exact integer bytes");
+        editor.QualityMode = true; editor.CustomMb = "invalid";
+        Check(editor.Options().Compress(source.Artifact.Id).TargetBytes is null, "quality mode ignores invalid custom target");
+        editor.QualityMode = false; editor.CustomMb = "10"; editor.FormatIndex = 1; editor.ResolutionIndex = 2;
+        Check(editor.Options().Codec == VideoCodecChoice.H265 && editor.Options().MaxHeight == 720, "codec and resolution flow to request");
+        service.Next = new(true, child.Id, child.Path, 100, false, 3, null);
+        await editor.RunCommand.ExecuteAsync();
+        Check(editor.Status.StartsWith("Chưa đạt") && editor.HasOutput, "unmet target is explicit but verified new artifact can be saved");
+        await editor.CopyCommand.ExecuteAsync(); Check(sharing.LastId == child.Id, "Copy sends output identity only");
+        await editor.SaveCommand.ExecuteAsync(); Check(sharing.LastId == child.Id, "Save sends output identity only");
+        await editor.LocationCommand.ExecuteAsync(); Check(sharing.LastId == child.Id, "location sends output identity only");
+        Check(File.ReadAllBytes(source.Artifact.Path).SequenceEqual(sourceBytes), "export and sharing preserve input bytes");
+        service.Next = service.Next with { TargetMet = true }; await editor.RunCommand.ExecuteAsync();
+        Check(editor.Status.StartsWith("Đạt dung lượng:"), "only measured target success claims target met");
+        service.Next = service.Next with { OutputArtifactId = source.Artifact.Id }; await editor.RunCommand.ExecuteAsync();
+        Check(!editor.HasOutput && !editor.CopyCommand.CanExecute(null), "source identity returned as output is rejected");
+        service.Next = new(true, child.Id, child.Path, 101, true, 1, null); await editor.RunCommand.ExecuteAsync();
+        Check(!editor.HasOutput, "wrong measured output bytes rejected");
+        service.Next = new(true, child.Id, child.Path, 100, true, 1, null);
+        editor.TabIndex = 1; editor.StartText = "00:03.000"; editor.EndText = "00:02.000";
+        int before = service.Calls; await editor.RunCommand.ExecuteAsync();
+        Check(service.Calls == before && editor.Status.Contains("Điểm vào"), "invalid range blocked before service call");
+        editor.StartText = "00:01.250"; editor.EndText = "00:11.250"; editor.Exact = true; editor.CustomMb = "invalid";
+        await editor.RunCommand.ExecuteAsync();
+        Check(service.Cut is { StartUs: 1_250_000, EndUs: 11_250_000, Exact: true }, "exact trim uses microseconds and ignores compression target");
+        editor.TabIndex = 2; editor.FormatIndex = 2; await editor.RunCommand.ExecuteAsync();
+        Check(service.Convert is { Container: ContainerChoice.Mkv, MaxHeight: 720 }, "conversion request has container and resolution");
+        service.Hold = true;
+        var running = editor.RunCommand.ExecuteAsync();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Check(editor.IsBusy && shell.IsBusy && !editor.CanEdit && !editor.CopyCommand.CanExecute(null), "job locks UI, shell close path and sharing");
+        editor.CancelCommand.Execute(null); await running;
+        Check(!editor.IsBusy && !shell.IsBusy && !editor.HasOutput && editor.Status.Contains("Đã hủy"), "cancel settles job without publishing output");
+        service.Hold = false;
+        editor.TabIndex = 0; editor.TargetIndex = 0; editor.CustomMb = "10";
+        service.LowQuality = true; editor.ResolutionIndex = 1; await Task.Delay(350);
+        Check(editor.Warning.Contains("giảm độ phân giải"), "quality floor has Vietnamese actionable warning");
+        service.FailEstimate = true; editor.ResolutionIndex = 2; await Task.Delay(350);
+        Check(editor.Warning.Contains("Thiếu ffmpeg"), "missing ffmpeg estimate is friendly");
+        service.FailEstimate = false; service.LowQuality = false;
+        shell.Result.Load(source.Artifact);
+        await shell.Result.CompressCommand.ExecuteAsync();
+        Check(shell.CurrentPage is EditorViewModel && editor.TabIndex == 0, "Result compression entry opens screen 07");
+        await shell.Result.TrimCommand.ExecuteAsync(); Check(editor.TabIndex == 1, "Result trim entry selects trim tab");
+        using (var playerService = new TestPlayer())
+        using (var player = new PlayerPlaybackViewModel(playerService))
+        {
+            player.ConnectEditor(shell); await player.Open(source.Artifact.Path, false); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var surface = new PlayerSurface { DataContext = player };
+            var transportWindow = new Window { Content = surface, Width = 800, Height = 450, Left = -16000, Top = -16000, ShowActivated = false };
+            transportWindow.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            surface.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(transportWindow), 0, Key.I) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            await playerService.Seek(5_000_000); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            surface.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(transportWindow), 0, Key.O) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Check(player.HasSelection, "Player routed I/O keys establish valid range");
+            surface.UpdateLayout();
+            Check(Descendants(surface).OfType<Grid>().Where(g => g.Height == 3).SelectMany(g => g.Children.OfType<Border>()).Any(b => b.ActualWidth > 0), "selected range has a visible band above seek track");
+            await player.CutSelectionCommand.ExecuteAsync();
+            Check(editor.TabIndex == 1 && editor.StartUs == 1_000_000 && editor.EndUs == 5_000_000, "Player selected range opens exact Editor range");
+            await player.CaptureFrame(Path.Combine(output, "editor-snapshot-fixture.png"));
+            Check(service.SnapshotPosition == 5_000_000, "Player snapshot uses IMediaToolsService at current position"); transportWindow.Close();
+        }
+        editor.TargetIndex = 0; editor.TabIndex = 0; editor.FormatIndex = 0; editor.ResolutionIndex = 0; editor.Exact = false; editor.Load(source);
+        var bindings = new StringWriter(); var listener = new TextWriterTraceListener(bindings);
+        PresentationTraceSources.DataBindingSource.Listeners.Add(listener); PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        var window = new MainWindow { DataContext = shell, ShowActivated = false, Left = -16000, Top = -16000 }; app.MainWindow = window;
+        window.Show();
+        try
+        {
+            foreach (var size in new[] { new Size(1000, 760), new Size(820, 620) })
+            {
+                window.Width = size.Width; window.Height = size.Height;
+                foreach (int tab in new[] { 0, 1, 2 })
+                {
+                    editor.TabIndex = tab; window.UpdateLayout(); await Task.Delay(350); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var view = Descendants(window).OfType<MediaEditorView>().Single();
+                    Check(view.ActualWidth > 450, $"screen 07 tab {tab} lays out at {size.Width}x{size.Height}");
+                    var export = Descendants(view).OfType<Button>().Single(b => ReferenceEquals(b.Command, editor.RunCommand));
+                    Check(export.ActualWidth > 200 && export.TranslatePoint(new Point(), view).X + export.ActualWidth <= view.ActualWidth + 1, "export action fits horizontally");
+                    if (tab == 1)
+                    {
+                        var times = Descendants(view).OfType<TextBox>().Where(t => System.Windows.Data.BindingOperations.GetBinding(t, TextBox.TextProperty)?.Path.Path is "StartText" or "EndText").ToArray();
+                        Check(times.Length == 2 && times.All(t => t.Text == (System.Windows.Data.BindingOperations.GetBinding(t, TextBox.TextProperty)!.Path.Path == "StartText" ? editor.StartText : editor.EndText) && t.Text.Length > 0), "trim inputs display both source range endpoints");
+                    }
+                    var bitmap = new RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(window);
+                    var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var file = File.Create(Path.Combine(output, $"07-editor-{size.Width}x{size.Height}-tab{tab}.png")); encoder.Save(file);
+                }
+            }
+            listener.Flush(); File.WriteAllText(Path.Combine(output, "editor-binding.log"), bindings.ToString());
+            Check(bindings.ToString().Length == 0, "screen 07 zero WPF binding warnings");
+        }
+        finally { window.Close(); PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); editor.Dispose(); }
+    }
+    static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    { for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var d in Descendants(child)) yield return d; } }
+    sealed class Interaction : IUserInteraction
+    { public bool Confirm(string key) => false; public string? ChooseSavePath() => null; public void ShowMain() { } }
+    sealed class Overlays : IRecordingOverlays
+    { public Task<PixelRect?> SelectRegion(CaptureSource source, CancellationToken ct) => Task.FromResult<PixelRect?>(null); public Task<bool> Countdown(int seconds, CaptureSource source, CancellationToken ct) => Task.FromResult(false); }
+    sealed class Sharing : ISharingController
+    {
+        public string? LastId;
+        Task<ShareReceipt> Receipt(RecordingArtifact a) { LastId = a.Id; return Task.FromResult(new ShareReceipt(true, true)); }
+        public RetentionInfo GetRetention(RecordingArtifact a) => new(DateTimeOffset.UtcNow.AddHours(24), true);
+        public Task<ShareReceipt> CopyForSend(RecordingArtifact a) => Receipt(a);
+        public Task<ShareReceipt> SaveAs(RecordingArtifact a) => Receipt(a);
+        public ShareDragPayload DragPayload(RecordingArtifact a) => new([], true);
+        public Task DeleteTemporary(RecordingArtifact a) => Task.CompletedTask;
+        public Task<RetentionInfo> ExtendRetention(RecordingArtifact a) => Task.FromResult(GetRetention(a));
+        public Task<ShareReceipt> CopyPath(RecordingArtifact a) => Receipt(a);
+        public Task<ShareReceipt> OpenLocation(RecordingArtifact a) => Receipt(a);
+    }
+    sealed class Tools : IMediaToolsService
+    {
+        public MediaJobResult Next = new(false, null, null, 0, false, 0, "test");
+        public CutRequest? Cut; public ConvertRequest? Convert; public int Calls; public bool Hold, LowQuality, FailEstimate; public long SnapshotPosition;
+        public Task<SizeEstimate> EstimateAsync(CompressRequest r, CancellationToken ct = default) => FailEstimate ? Task.FromException<SizeEstimate>(new IOException("ffmpeg executable not found")) : Task.FromResult(new SizeEstimate(9_600_000, 24_800_000, 61, LowQuality, null));
+        async Task<MediaJobResult> Run(CancellationToken ct) { Calls++; if (Hold) await Task.Delay(Timeout.Infinite, ct); return Next; }
+        public Task<MediaJobResult> CompressAsync(CompressRequest r, IProgress<MediaJobProgress>? p = null, CancellationToken ct = default) => Run(ct);
+        public Task<MediaJobResult> CutAsync(CutRequest r, IProgress<MediaJobProgress>? p = null, CancellationToken ct = default) { Cut = r; return Run(ct); }
+        public Task<MediaJobResult> ConvertAsync(ConvertRequest r, IProgress<MediaJobProgress>? p = null, CancellationToken ct = default) { Convert = r; return Run(ct); }
+        public Task<string> SnapshotAsync(string id, long position, string destination, CancellationToken ct = default) { SnapshotPosition = position; return Task.FromResult(destination); }
+    }
+    sealed class TestPlayer : IPlayerService
+    {
+        public PlayerSnapshot Snapshot { get; private set; } = new(); public IReadOnlyList<PlayerTrack> Tracks => [];
+        public event EventHandler<PlayerSnapshot>? Changed;
+        void Update(PlayerSnapshot value) { Snapshot = value; Changed?.Invoke(this, value); }
+        public Task Open(string path, bool autoplay = true) { Update(new(PlayerState.Paused, path, 1_000_000, 380_000_000)); return Task.CompletedTask; }
+        public Task Seek(long us) { Update(Snapshot with { PositionUs = us }); return Task.CompletedTask; }
+        public Task Play() => Task.CompletedTask; public Task Pause() => Task.CompletedTask; public Task Stop() => Task.CompletedTask;
+        public Task SetVolume(double v) => Task.CompletedTask; public Task SetMute(bool v) => Task.CompletedTask; public Task SetSpeed(double v) => Task.CompletedTask;
+        public Task SetFullscreen(bool v) => Task.CompletedTask; public Task SelectAudio(string id) => Task.CompletedTask; public Task SelectSubtitle(string id) => Task.CompletedTask;
+        public Task AddSubtitle(string p) => Task.CompletedTask; public Task SetSubtitleDelay(long us) => Task.CompletedTask; public Task SetSubtitleFontSize(double s) => Task.CompletedTask;
+        public Task CaptureFrame(string p) => Task.CompletedTask; public void Dispose() { }
+    }
+}
+
+
+

@@ -66,11 +66,15 @@ public static partial class RecorderProtocol
 }
 
 public enum CaptureSourceKind { Monitor, Window, Region }
-public enum CaptureAudioMode { Off, System, Microphone, SystemAndMicrophone }
+public enum CaptureAudioMode { Off, System, Microphone, SystemAndMicrophone, Application, ApplicationAndMicrophone }
 public enum CapturePreset { VerySmall, QuickSend, ReadableText, Motion }
 public sealed record PixelRect(int X, int Y, int Width, int Height);
 public sealed record CaptureSource(CaptureSourceKind Kind, string? MonitorDeviceName = null, long? WindowHandle = null, PixelRect? Region = null);
-public sealed record CaptureAudio(CaptureAudioMode Mode = CaptureAudioMode.System, string? SystemDeviceId = null, string? MicrophoneDeviceId = null);
+public sealed record CaptureAudio(CaptureAudioMode Mode = CaptureAudioMode.System, string? SystemDeviceId = null, string? MicrophoneDeviceId = null,
+    int? ProcessId = null)
+{
+    [JsonIgnore] public bool UsesApplication => Mode is CaptureAudioMode.Application or CaptureAudioMode.ApplicationAndMicrophone;
+}
 public sealed record EncodingProfile(int MaxWidth, int MaxHeight, int Fps, int VideoBitrate, int AudioBitrate)
 {
     public static EncodingProfile For(CapturePreset preset) => preset switch
@@ -93,7 +97,7 @@ public sealed record EncodingProfile(int MaxWidth, int MaxHeight, int Fps, int V
 }
 public sealed record StartCaptureRequest(string SessionDirectory, string PartialPath, string OutputPath, string ArtifactId,
     CaptureSource Source, CaptureAudio Audio, CapturePreset Preset = CapturePreset.QuickSend,
-    EncodingProfile? CustomProfile = null, bool IncludeCursor = true)
+    EncodingProfile? CustomProfile = null, bool IncludeCursor = true, bool IncludeClickEffect = false)
 {
     [JsonIgnore] public EncodingProfile Profile => CustomProfile ?? EncodingProfile.For(Preset);
     public void Validate()
@@ -101,6 +105,8 @@ public sealed record StartCaptureRequest(string SessionDirectory, string Partial
         if (!RecorderProtocol.IsId(ArtifactId) || Source is null || Audio is null ||
             !Enum.IsDefined(Source.Kind) || !Enum.IsDefined(Audio.Mode) || !Enum.IsDefined(Preset))
             throw new ProtocolException("InvalidPayload", "Invalid capture selection or artifact ID");
+        if (Audio.UsesApplication && Audio.ProcessId is not > 0)
+            throw new ProtocolException("InvalidPayload", "Thu âm ứng dụng cần processId nguyên dương.");
         var p = Profile;
         if (p.MaxWidth < 2 || p.MaxHeight < 2 || p.MaxWidth > 7680 || p.MaxHeight > 7680 ||
             p.Fps is < 1 or > 60 || p.VideoBitrate is < 100_000 or > 100_000_000 || p.AudioBitrate is not (64_000 or 96_000))

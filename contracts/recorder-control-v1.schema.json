@@ -538,7 +538,15 @@
             "off",
             "system",
             "microphone",
-            "systemAndMicrophone"
+            "systemAndMicrophone",
+            "application",
+            "applicationAndMicrophone"
+          ]
+        },
+        "processId": {
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+            { "type": "null" }
           ]
         },
         "systemDeviceId": {
@@ -564,6 +572,15 @@
       },
       "required": [
         "mode"
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "enum": ["application", "applicationAndMicrophone"] } } },
+          "then": {
+            "required": ["processId"],
+            "properties": { "processId": { "type": "integer", "minimum": 1, "maximum": 2147483647 } }
+          }
+        }
       ],
       "additionalProperties": false
     },
@@ -610,7 +627,12 @@
           ]
         },
         "includeCursor": {
-          "type": "boolean"
+          "type": "boolean",
+          "default": true
+        },
+        "includeClickEffect": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [

@@ -1,4 +1,6 @@
 using System.IO;
+using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Infrastructure.Media.Ffmpeg;
 using System.Windows;
 using NeveMedia.Desktop.Verification;
 using NeveMedia.Desktop.ViewModels;
@@ -95,6 +97,18 @@ internal sealed class CompositionRoot : IDisposable
                 path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
+            // M2: compress / cut / convert / snapshot through ffmpeg (Tools\ beside the app, or PATH).
+            // Without ffmpeg the editor stays in its honest "not connected" state instead of faking results.
+            try
+            {
+                var tools = new FfmpegLocator().Locate();
+                var runner = new ProcessRunner();
+                var media = new FfmpegMediaToolsService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
+                    storage.Quota, ProcessLivenessProbe.Current, tools, runner);
+                var reader = new MediaEditorSourceReader(storage.Store, new Ffprobe(tools, runner));
+                MediaEditorGateway.For(model).Configure(media, sharing, reader.Read);
+            }
+            catch (FileNotFoundException error) { model.AddPlatformNotice(UiText.Format("MediaToolsMissing", error.Message)); }
             cleanupHost.Changed += CleanupChanged;
             PresentCleanupStatus(cleanupHost.Status);
             MainWindow window = new() { DataContext = model };

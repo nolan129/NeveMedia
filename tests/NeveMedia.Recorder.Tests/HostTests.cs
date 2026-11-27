@@ -2,6 +2,7 @@ using System.IO.Pipes;
 using System.Runtime.Versioning;
 using NeveMedia.Infrastructure.Media;
 using NeveMedia.Recorder.Protocol;
+using NeveMedia.Recorder.Worker;
 
 namespace NeveMedia.Recorder.Tests;
 
@@ -10,6 +11,22 @@ public sealed class HostTests
 {
     private static RecorderHostOptions Options => new("unused.exe")
     { ConnectTimeout = TimeSpan.FromSeconds(3), CommandTimeout = TimeSpan.FromSeconds(3), FinalizeTimeout = TimeSpan.FromSeconds(5) };
+
+    [Theory]
+    [InlineData(19045, true, "ApplicationAudioUnsupported")]
+    [InlineData(26100, false, "ApplicationProcessUnavailable")]
+    public async Task Process_audio_preflight_failure_is_reported_without_capture_or_fallback(int build, bool alive, string code)
+    {
+        var backend = new FakeBackend { PreflightBuild = build, ProcessAlive = alive };
+        await using var host = Host(backend);
+        var request = ProtocolTests.Request() with { Audio = new(CaptureAudioMode.Application, ProcessId: 123) };
+        var error = await Assert.ThrowsAsync<ProtocolException>(() => host.StartAsync(ProtocolTests.Id(), request));
+        Assert.Equal(code, error.Code);
+        Assert.Equal("Failed", host.Snapshot.State);
+        Assert.Equal(0, backend.Starts);
+        Assert.False(File.Exists(request.PartialPath));
+        Assert.False(File.Exists(request.OutputPath));
+    }
 
     [Fact]
     public async Task Finalize_timings_arrive_before_artifact_ready()
@@ -193,6 +210,8 @@ public sealed class HostTests
         public int Starts, Stops;
         public TimeSpan StartDelay, StopDelay;
         public bool ReportTimings;
+        public int? PreflightBuild;
+        public bool ProcessAlive = true;
         private readonly List<FinalizeTiming> timings = [];
         public IReadOnlyList<FinalizeTiming> DrainTimings() { var result = timings.ToArray(); timings.Clear(); return result; }
         public TaskCompletionSource StopEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -201,6 +220,7 @@ public sealed class HostTests
         public object ProbeSources() => new { monitors = Array.Empty<string>() };
         public async Task StartAsync(StartCaptureRequest value, CancellationToken ct)
         {
+            if (PreflightBuild is { } build) CapturePreflight.ValidateAudio(value.Audio, build, _ => ProcessAlive);
             Starts++; request = value; await Task.Delay(StartDelay, ct); Snapshot = new("Recording", 1_000_000);
         }
         public Task PauseAsync(CancellationToken ct) { Snapshot = Snapshot with { State = "Paused" }; return Task.CompletedTask; }

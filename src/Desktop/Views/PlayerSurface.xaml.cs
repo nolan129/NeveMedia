@@ -22,10 +22,16 @@ public partial class PlayerSurface : UserControl
     public PlayerSurface()
     {
         InitializeComponent();
+        PreviewKeyDown += MarkKey;
         Loaded += OnLoaded; Unloaded += OnUnloaded;
         Video.Loaded += async (_, _) => { if (model is not null && (!PreviewMode || SourcePath is not null)) await model.Attach(Video.Child); };
         Video.BeforeDestroy += () => model?.Dispose();
         Video.EscapePressed += ExitFullscreen;
+        Video.SelectionMarkPressed += markIn =>
+        {
+            if (PreviewMode || model is null) return;
+            (markIn ? model.MarkInCommand : model.MarkOutCommand).Execute(null);
+        };
         Video.PointerMoved += RevealControls;
         PreviewMouseMove += (_, _) => RevealControls();
         PreviewKeyDown += (_, e) => { RevealControls(); if (e.Key == Key.Escape) { ExitFullscreen(); e.Handled = true; } };
@@ -35,6 +41,7 @@ public partial class PlayerSurface : UserControl
     {
         if (moving || model is not null || DataContext is not PlayerPlaybackViewModel value) return;
         model = value; model.PropertyChanged += ModelChanged;
+        EditorTransport.Visibility = PreviewMode ? Visibility.Collapsed : Visibility.Visible;
         owner = Window.GetWindow(this);
         if (owner is not null && !PreviewMode) { ownerAllowedDrop = owner.AllowDrop; owner.AddHandler(DragDrop.DropEvent, new DragEventHandler(FileDropped), true); owner.AllowDrop = true; }
         if (SourcePath is not null) await OpenSource();
@@ -66,6 +73,12 @@ public partial class PlayerSurface : UserControl
         catch (Exception error) { value.Fail(error); }
     }
     private bool seeking;
+    private void MarkKey(object sender, KeyEventArgs e)
+    {
+        if (PreviewMode || model is null || e.OriginalSource is TextBox || Keyboard.Modifiers != ModifierKeys.None) return;
+        var command = e.Key == Key.I ? model.MarkInCommand : e.Key == Key.O ? model.MarkOutCommand : null;
+        if (command?.CanExecute(null) == true) { command.Execute(null); e.Handled = true; }
+    }
     private void BeginSeek(Slider slider)
     {
         if (seeking) return;
@@ -100,6 +113,7 @@ public partial class PlayerSurface : UserControl
                 WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Content = Surface, DataContext = model };
             fullscreen.PreviewKeyDown += (_, e) => { RevealControls(); if (e.Key == Key.Escape) { ExitFullscreen(); e.Handled = true; } };
+            fullscreen.PreviewKeyDown += MarkKey;
             fullscreen.MouseMove += (_, _) => RevealControls();
             if (!PreviewMode) { fullscreen.AllowDrop = true; fullscreen.AddHandler(DragDrop.DropEvent, new DragEventHandler(FileDropped), true); }
             fullscreen.Closing += (_, _) => RestoreSurface();

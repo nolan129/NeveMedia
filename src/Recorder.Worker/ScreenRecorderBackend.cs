@@ -68,6 +68,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     {
         var __sw = System.Diagnostics.Stopwatch.StartNew(); void T(string s) { try { if (Environment.GetEnvironmentVariable("NM_TRACE") == "1") File.AppendAllText(Path.Combine(Path.GetTempPath(), "nm-worker-trace.log"), $"{__sw.ElapsedMilliseconds,5}ms {s}\r\n"); } catch { } }
         capture.Validate();
+        CapturePreflight.ValidateAudio(capture.Audio, ProcessAudioCapability.CurrentWindowsBuild);
         VerifySessionPaths(capture); T("validated");
         if (recorder is not null) throw new InvalidOperationException("Recorder already created");
         request = capture;
@@ -114,7 +115,14 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             // Native API forwards this enum as AAC bytes/sec, including 8000 (64 kbps).
             AudioOptions = new AudioOptions { IsAudioEnabled = capture.Audio.Mode != CaptureAudioMode.Off,
                 Bitrate = (AudioBitrate)(capture.Profile.AudioBitrate / 8), Channels = AudioChannels.Stereo },
-            MouseOptions = new MouseOptions { IsMousePointerEnabled = capture.IncludeCursor, IsMouseClicksDetected = false },
+            MouseOptions = new MouseOptions
+            {
+                IsMousePointerEnabled = capture.IncludeCursor,
+                IsMouseClicksDetected = capture.IncludeCursor && capture.IncludeClickEffect,
+                MouseClickDetectionMode = MouseDetectionMode.Polling,
+                MouseLeftClickDetectionColor = "#FFD54F", MouseRightClickDetectionColor = "#64B5F6",
+                MouseClickDetectionRadius = 18, MouseClickDetectionDuration = 250
+            },
             SnapshotOptions = new SnapshotOptions { SnapshotsWithVideo = false },
             LogOptions = new LogOptions { IsLogEnabled = false }
         };
@@ -124,7 +132,9 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 ?? throw new InvalidOperationException("Selected system audio device is unavailable");
             options.AudioOptions.AudioSources.Add(device);
         }
-        if (capture.Audio.Mode is CaptureAudioMode.Microphone or CaptureAudioMode.SystemAndMicrophone)
+        if (capture.Audio.UsesApplication)
+            options.AudioOptions.AudioSources.Add(new ProcessAudioSource(capture.Audio.ProcessId!.Value));
+        if (capture.Audio.Mode is CaptureAudioMode.Microphone or CaptureAudioMode.SystemAndMicrophone or CaptureAudioMode.ApplicationAndMicrophone)
         {
             var device = NativeRecorder.GetSystemAudioCaptureDevices().FirstOrDefault(d => capture.Audio.MicrophoneDeviceId is { } id ? d.DeviceName == id : d.IsDefaultDevice)
                 ?? throw new InvalidOperationException("Selected microphone is unavailable");

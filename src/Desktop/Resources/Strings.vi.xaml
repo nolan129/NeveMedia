@@ -219,6 +219,8 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="RegionDone">Xong</sys:String>
     <sys:String x:Key="BorderRecordingFormat">Đang quay · {0}</sys:String>
     <sys:String x:Key="BorderRegionFormat">vùng {0}×{1}</sys:String>
+    <sys:String x:Key="MediaToolsMissing">Nén / cắt video chưa dùng được: {0}</sys:String>
+    <sys:String x:Key="LibraryEdit">Nén / Cắt…</sys:String>
     <sys:String x:Key="Starting">Đang khởi động…</sys:String>
     <sys:String x:Key="Preparing">Đang chuẩn bị / đếm ngược</sys:String>
     <sys:String x:Key="Finalizing">Đang hoàn tất video…</sys:String>
@@ -353,4 +355,18 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="LibrarySubtitle">Phụ đề</sys:String>
     <sys:String x:Key="LibraryOther">Khác</sys:String>
     <sys:String x:Key="LibraryMoreSelected">Thao tác khác ▾</sys:String>
+    <sys:String x:Key="EditorCustomTarget">Tự nhập số MB</sys:String>
+    <sys:String x:Key="EditorMbHint">MB thập phân: 1 MB = 1.000.000 byte; ví dụ 12,5</sys:String>
+    <sys:String x:Key="EditorFastCut">Cắt nhanh (lệch tới keyframe)</sys:String>
+    <sys:String x:Key="EditorExactCut">Cắt chính xác (mã hóa lại)</sys:String>
+    <sys:String x:Key="EditorCutHint">Cắt nhanh có thể lệch điểm cắt tới keyframe. Cắt chính xác chậm hơn và mã hóa lại. Bản nguồn luôn được giữ nguyên.</sys:String>
+    <sys:String x:Key="EditorProgress">Tiến độ xử lý video</sys:String>
+    <sys:String x:Key="MediaMarkIn">Điểm vào (I)</sys:String>
+    <sys:String x:Key="MediaMarkOut">Điểm ra (O)</sys:String>
+    <sys:String x:Key="MediaSetIn">Đặt điểm vào tại vị trí hiện tại</sys:String>
+    <sys:String x:Key="MediaSetOut">Đặt điểm ra tại vị trí hiện tại</sys:String>
+    <sys:String x:Key="MediaCutSelection">Cắt đoạn đang chọn</sys:String>
+    <sys:String x:Key="MediaOpenEditor">Cắt / Nén…</sys:String>
+    <sys:String x:Key="EditorSetInShort">Điểm vào ← vị trí phát</sys:String>
+    <sys:String x:Key="EditorSetOutShort">Điểm ra ← vị trí phát</sys:String>
 </ResourceDictionary>

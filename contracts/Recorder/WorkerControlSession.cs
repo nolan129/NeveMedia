@@ -196,7 +196,8 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
         }
         catch (Exception ex) when (ex is not OutOfMemoryException && !ct.IsCancellationRequested)
         {
-            bool terminal = validated && ex is not ProtocolException;
+            // A backend Start failure cannot leave the session stuck in Starting, even for a preflight error.
+            bool terminal = validated && (ex is not ProtocolException || state == "Starting");
             if (ex is OperationCanceledException && operation.IsCancellationRequested)
             {
                 state = "Cancelled";

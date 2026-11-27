@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using NeveMedia.Desktop.Services;
+using ProcessAudioCapability = NeveMedia.Recorder.Protocol.ProcessAudioCapability;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -11,12 +12,17 @@ public sealed class RecordViewModel : PageViewModel
     private CaptureSource? selectedSource;
     private IReadOnlyList<CaptureSource> availableSources = [];
     private bool sourceInventoryReady;
+    private bool clickEffect = true;
+    private int audioModeIndex;
+    private CaptureAudioApplication? selectedApplication;
+    private IReadOnlyList<CaptureAudioApplication> applications = [];
     private static readonly (int Width, int Height)[] Sizes = [(854, 480), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)];
     private static readonly int[] Bitrates = [500, 1000, 1600, 3000];
     public RecordViewModel(MainViewModel shell, ICaptureSourceProvider sources) : base(shell)
     {
         this.sources = sources;
         RefreshSourcesCommand = new RelayCommand(_ => RefreshSources(), _ => Shell.CanConfigure);
+        ResetAudioModeCommand = new RelayCommand(_ => AudioModeIndex = 0, _ => Shell.CanConfigure);
         RefreshSources(true);
     }
     public string[] Presets { get; } = [UiText.Get("PresetTiny"), UiText.Get("PresetQuick"), UiText.Get("PresetText"), UiText.Get("PresetMotion"), UiText.Get("PresetCustom")];
@@ -28,6 +34,29 @@ public sealed class RecordViewModel : PageViewModel
     private IReadOnlyList<CaptureAudioDevice> audioDevices = [];
     public int OutputDeviceIndex { get; set; }
     public int MicrophoneDeviceIndex { get; set; }
+    public ICommand ResetAudioModeCommand { get; }
+    public string[] AudioModes { get; } = ["Theo công tắc hệ thống / microphone", "Ứng dụng", "Ứng dụng + microphone"];
+    public IReadOnlyList<CaptureAudioApplication> Applications => applications;
+    public CaptureAudioApplication? SelectedApplication { get => selectedApplication; set => Set(ref selectedApplication, value); }
+    public bool CanSelectApplicationAudio => ApplicationAudioUnavailableReason is null;
+    public string? ApplicationAudioUnavailableReason => ProcessAudioCapability.UnavailableReason(ProcessAudioCapability.CurrentWindowsBuild, Applications.Count > 0);
+    public string ApplicationAudioHint => ApplicationAudioUnavailableReason ?? "Thu theo cây tiến trình; trình duyệt có thể gồm mọi tab, không chọn riêng một tab.";
+    public int AudioModeIndex
+    {
+        get => audioModeIndex;
+        set
+        {
+            if (value is < 0 or > 2 || value > 0 && !CanSelectApplicationAudio || !Set(ref audioModeIndex, value)) return;
+            Changed(nameof(IsApplicationAudio)); Changed(nameof(UseAudioSwitches)); Changed(nameof(CanSelectSystemDevice));
+            Changed(nameof(CanSelectMicrophoneDevice)); Changed(nameof(SystemAudio)); Changed(nameof(Microphone)); Changed(nameof(Estimate));
+            Changed(nameof(LoopbackAudioLabel));
+        }
+    }
+    public bool IsApplicationAudio => AudioModeIndex > 0;
+    public bool UseAudioSwitches => !IsApplicationAudio;
+    public string LoopbackAudioLabel => IsApplicationAudio ? "Âm thanh ứng dụng đã chọn" : UiText.Get("SystemAudio");
+    public bool CanSelectSystemDevice => !IsApplicationAudio && SystemAudio;
+    public bool CanSelectMicrophoneDevice => IsApplicationAudio ? AudioModeIndex == 2 : Microphone;
     public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
     public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); Changed(nameof(RegionSummary)); CommandManager.InvalidateRequerySuggested(); } } }
     public bool IsRegionTab => SourceIndex == 2;
@@ -58,6 +87,11 @@ public sealed class RecordViewModel : PageViewModel
             AudioDevices = new[] { UiText.Get("DefaultDevice") }.Concat(audioDevices.Select(d => d.Label)).ToArray();
             OutputDeviceIndex = MicrophoneDeviceIndex = 0;
             Changed(nameof(AudioDevices)); Changed(nameof(OutputDeviceIndex)); Changed(nameof(MicrophoneDeviceIndex));
+            int? selectedPid = SelectedApplication?.ProcessId;
+            applications = worker.Applications;
+            SelectedApplication = selectedPid is null ? applications.FirstOrDefault() : applications.FirstOrDefault(a => a.ProcessId == selectedPid);
+            Changed(nameof(Applications)); Changed(nameof(CanSelectApplicationAudio));
+            Changed(nameof(ApplicationAudioUnavailableReason)); Changed(nameof(ApplicationAudioHint));
             ApplySources(selectFirst);
         }
         catch (Exception error) { Shell.ReportError(error); }
@@ -89,16 +123,27 @@ public sealed class RecordViewModel : PageViewModel
     public int QualityIndex { get => qualityIndex; set { if (value >= 0 && value < Bitrates.Length && Set(ref qualityIndex, value)) Customize(); } }
     public int CountdownIndex { get => countdownIndex; set { if (value is >= 0 and <= 2) Set(ref countdownIndex, value); } }
     public int CountdownSeconds => CountdownIndex switch { 1 => 3, 2 => 5, _ => 0 };
-    public bool SystemAudio { get => systemAudio; set { if (Set(ref systemAudio, value)) Changed(nameof(Estimate)); } }
-    public bool Microphone { get => microphone; set { if (Set(ref microphone, value)) Changed(nameof(Estimate)); } }
-    public bool Cursor { get => cursor; set => Set(ref cursor, value); }
+    public bool SystemAudio { get => IsApplicationAudio || systemAudio; set { if (Set(ref systemAudio, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectSystemDevice)); } } }
+    public bool Microphone { get => IsApplicationAudio ? AudioModeIndex == 2 : microphone; set { if (Set(ref microphone, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectMicrophoneDevice)); } } }
+    public bool Cursor { get => cursor; set { if (Set(ref cursor, value)) Changed(nameof(CanUseClickEffect)); } }
+    public bool ClickEffect { get => clickEffect; set => Set(ref clickEffect, value); }
+    public bool CanUseClickEffect => Cursor;
     public int VideoKbps => Bitrates[qualityIndex];
     public int AudioKbps => qualityIndex == 3 ? 96 : 64;
-    public long EstimatedBytesPerMinute => RecordingMath.EstimateBytes(VideoKbps, SystemAudio || Microphone ? AudioKbps : 0, 60_000_000);
+    public long EstimatedBytesPerMinute => RecordingMath.EstimateBytes(VideoKbps, IsApplicationAudio || SystemAudio || Microphone ? AudioKbps : 0, 60_000_000);
     public string Estimate => UiText.Format("EstimateFormat", EstimatedBytesPerMinute / 1_000_000m);
-    public RecordingRequest CreateRequest(CaptureSource source, PixelRect? region) => new(Guid.NewGuid().ToString(), source, region,
-        Sizes[resolutionIndex].Width, Sizes[resolutionIndex].Height, fpsIndex == 0 ? 15 : 30, VideoKbps, AudioKbps,
-        SystemAudio, Microphone, Cursor, DeviceKey(OutputDeviceIndex, true), DeviceKey(MicrophoneDeviceIndex, false));
+    public RecordingRequest CreateRequest(CaptureSource source, PixelRect? region)
+    {
+        if (IsApplicationAudio && (!CanSelectApplicationAudio || SelectedApplication is null || !Applications.Contains(SelectedApplication)))
+            throw new InvalidOperationException(ApplicationAudioUnavailableReason ?? "Ứng dụng đã chọn không còn khả dụng. Hãy làm mới và chọn lại ứng dụng.");
+        bool mic = IsApplicationAudio ? AudioModeIndex == 2 : Microphone;
+        return new(Guid.NewGuid().ToString(), source, region,
+            Sizes[resolutionIndex].Width, Sizes[resolutionIndex].Height, fpsIndex == 0 ? 15 : 30, VideoKbps, AudioKbps,
+            // Preserve loopback bandwidth reservation; ApplicationAudio selects the actual source in RecorderBackend.
+            SystemAudio, mic, Cursor, IsApplicationAudio ? "default" : DeviceKey(OutputDeviceIndex, true),
+            mic ? DeviceKey(MicrophoneDeviceIndex, false) : "default", ClickEffect, IsApplicationAudio,
+            IsApplicationAudio ? SelectedApplication!.ProcessId : null);
+    }
     private string DeviceKey(int index, bool output)
     {
         if (index == 0) return "default";

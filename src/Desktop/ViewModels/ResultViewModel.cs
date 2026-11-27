@@ -1,4 +1,5 @@
 using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.MediaTools;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -14,6 +15,7 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
         Func<RecordingArtifact, Task<IDisposable>>? acquirePreview = null) : base(shell)
     {
         this.sharing = sharing;
+        MediaEditorGateway.For(shell).RegisterSharing(sharing, acquirePreview);
         actions = new(sharing, interaction);
         if (acquirePreview is not null) previewLease = new(acquirePreview);
         CopyCommand = Command(async () => ReportReceipt(await sharing.CopyForSend(RequiredArtifact), "Copied", "FakeCopied"));
@@ -31,6 +33,16 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
             var receipt = await sharing.OpenLocation(RequiredArtifact);
             if (receipt.Completed && receipt.IsSimulated) Shell.Report("FakeOpenLocation");
         });
+        CompressCommand = Command(() => OpenEditor(0));
+        TrimCommand = Command(() => OpenEditor(1));
+    }
+    public AsyncCommand CompressCommand { get; }
+    public AsyncCommand TrimCommand { get; }
+    private async Task OpenEditor(int tab)
+    {
+        var source = RequiredArtifact;
+        if (source.IsSimulated) MediaEditorGateway.Open(Shell, new MediaEditorSource(source, "H.264 / AAC · dữ liệu giả lập"), tab);
+        else await MediaEditorGateway.Open(Shell, source.Id, tab);
     }
     private AsyncCommand Command(Func<Task> action, bool temporaryOnly = false) => new(async () =>
     {
@@ -42,7 +54,7 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
             RefreshRetention(); Shell.SharingActivityChanged();
             if (visible && Available && previewLease?.IsHeld == false) Enter();
         }
-    }, Shell.ReportError, () => Available && !working && (!temporaryOnly || retention?.IsTemporary == true));
+    }, Shell.ReportError, () => Available && !IsWorking && (!temporaryOnly || retention?.IsTemporary == true));
     private void ReportReceipt(ShareReceipt receipt, string realKey, string fakeKey)
     { if (receipt.Completed) Shell.Report(receipt.IsSimulated ? fakeKey : realKey); }
     private async Task Extend(TimeSpan extension)
@@ -51,7 +63,7 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
     public PlayerPlaybackViewModel Preview { get; } = new();
     public string? PreviewPath => visible && Available && artifact is { IsSimulated: false } && previewLease?.IsHeld == true ? artifact.Path : null;
     private RecordingArtifact RequiredArtifact => artifact ?? throw new InvalidOperationException("No result.");
-    public bool IsWorking => working;
+    public bool IsWorking => working || MediaEditorGateway.IsBusy(Shell);
     public bool Available => artifact is not null && retention?.IsDeleted == false;
     public string Duration => artifact is null ? "—" : RecordingMath.FormatDuration(artifact.DurationMicroseconds);
     public string Size => artifact is null ? "—" : UiText.Format(artifact.IsSimulated ? "SimulatedSizeFormat" : "SizeFormat", artifact.Bytes / 1_000_000m);

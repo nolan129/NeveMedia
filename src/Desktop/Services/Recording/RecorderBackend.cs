@@ -22,15 +22,18 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
         var source = new NeveMedia.Recorder.Protocol.CaptureSource(kind,
             kind == CaptureSourceKind.Window ? null : request.Source.NativeTarget, window,
             request.Region is { } r ? new(r.X, r.Y, r.Width, r.Height) : null);
-        var mode = (request.SystemAudio, request.Microphone) switch
+        var mode = request.ApplicationAudio
+            ? request.Microphone ? CaptureAudioMode.ApplicationAndMicrophone : CaptureAudioMode.Application
+            : (request.SystemAudio, request.Microphone) switch
         {
             (true, true) => CaptureAudioMode.SystemAndMicrophone, (true, false) => CaptureAudioMode.System,
             (false, true) => CaptureAudioMode.Microphone, _ => CaptureAudioMode.Off
         };
         var start = new StartCaptureRequest(paths.SessionDirectory, paths.PartialPath, paths.OutputPath, paths.ArtifactId,
-            source, new(mode, Device(request.OutputDeviceKey), Device(request.MicrophoneDeviceKey)),
+            source, new(mode, request.ApplicationAudio ? null : Device(request.OutputDeviceKey), Device(request.MicrophoneDeviceKey),
+                request.ApplicationAudio ? request.ProcessId : null),
             CustomProfile: new(request.MaxWidth, request.MaxHeight, request.Fps, checked(request.VideoKbps * 1000), checked(request.AudioKbps * 1000)),
-            IncludeCursor: request.Cursor);
+            IncludeCursor: request.Cursor, IncludeClickEffect: request.Cursor && request.ClickEffect);
         start.Validate();
         if (request.Source.Kind == CaptureKind.Region)
         {

@@ -4,14 +4,18 @@
         <Border Background="Black" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"><player:VideoHostControl x:Name="Video"/></Border>
         <!-- WPF controls occupy a separate row; no overlay on the child HWND. -->
         <StackPanel x:Name="Transport" Grid.Row="1" Margin="4,8,4,4">
-            <Slider Minimum="0" Maximum="{Binding DurationUs}" Value="{Binding PositionUs, Mode=OneWay}" SmallChange="5000000" LargeChange="30000000" IsMoveToPointEnabled="True" IsEnabled="{Binding HasMedia}" AutomationProperties.Name="{DynamicResource PlayerSeek}" PreviewMouseLeftButtonDown="SeekStarted" PreviewMouseLeftButtonUp="SeekReleased" PreviewKeyDown="SeekKeyStarted" PreviewKeyUp="SeekKeyReleased" LostMouseCapture="SeekCaptureLost"/>
+            <Grid Height="3" Margin="8,0,8,0" IsHitTestVisible="False" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding SelectionBefore, Mode=OneWay}"/><ColumnDefinition Width="{Binding SelectionLength, Mode=OneWay}"/><ColumnDefinition Width="{Binding SelectionAfter, Mode=OneWay}"/></Grid.ColumnDefinitions>
+                <Border Grid.Column="1" Background="{DynamicResource AccentBrush}" CornerRadius="1"/>
+            </Grid>
+            <Slider Minimum="0" Maximum="{Binding DurationUs}" Value="{Binding PositionUs, Mode=OneWay}" IsSelectionRangeEnabled="{Binding HasSelection}" SelectionStart="{Binding SelectionIn, Mode=OneWay}" SelectionEnd="{Binding SelectionOut, Mode=OneWay}" SmallChange="5000000" LargeChange="30000000" IsMoveToPointEnabled="True" IsEnabled="{Binding HasMedia}" AutomationProperties.Name="{DynamicResource PlayerSeek}" PreviewMouseLeftButtonDown="SeekStarted" PreviewMouseLeftButtonUp="SeekReleased" PreviewKeyDown="SeekKeyStarted" PreviewKeyUp="SeekKeyReleased" LostMouseCapture="SeekCaptureLost"/>
             <Grid Margin="0,6,0,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Content="{Binding PlayLabel}" Command="{Binding PlayPauseCommand}" Padding="7,3" Margin="0,0,4,0"/>
                     <Button Content="■" Command="{Binding StopCommand}" ToolTip="{DynamicResource PlayerStop}" AutomationProperties.Name="{DynamicResource PlayerStop}" Padding="7,3" Margin="0,0,6,0"/>
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding Time}" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11"/>
+                <TextBlock Grid.Column="1" Text="{Binding Time}" ToolTip="{Binding Time}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" HorizontalAlignment="Center" FontSize="11"/>
                 <Button Grid.Column="2" Content="⛶" Command="{Binding FullscreenCommand}" ToolTip="{DynamicResource PlayerFullscreen}" AutomationProperties.Name="{DynamicResource PlayerFullscreen}" Padding="8,3"/>
             </Grid>
             <DockPanel Margin="0,6,0,0">
@@ -22,6 +26,14 @@
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite">
                 <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Status}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
             </TextBlock>
+            <StackPanel x:Name="EditorTransport" Margin="0,6,0,0">
+                <WrapPanel>
+                    <Button Content="{DynamicResource MediaMarkIn}" Command="{Binding MarkInCommand}" Padding="6,3" Margin="0,0,6,4"/>
+                    <Button Content="{DynamicResource MediaMarkOut}" Command="{Binding MarkOutCommand}" Padding="6,3" Margin="0,0,6,4"/>
+                    <Button Content="{DynamicResource MediaCutSelection}" Command="{Binding CutSelectionCommand}" Padding="6,3" Margin="0,0,0,4"/>
+                </WrapPanel>
+                <TextBlock Text="{Binding SelectionText}" FontSize="11" TextWrapping="Wrap"/>
+            </StackPanel>
         </StackPanel>
     </Grid>
 </UserControl>

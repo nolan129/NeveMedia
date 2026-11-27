@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><EnableDefaultItems>false</EnableDefaultItems>
+    <IntermediateOutputPath>$(MSBuildProjectDirectory)/.build/$(Configuration)/</IntermediateOutputPath>
+    <ProjectAssetsFile>$(MSBuildProjectDirectory)/../../../../../poc/PoC2-Mpv/obj/project.assets.json</ProjectAssetsFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms"/><Using Remove="System.Drawing"/>
+    <Compile Include="Runner.cs.txt"/>
+    <Reference Include="../../../bin/Debug/net10.0-windows/*.dll" Exclude="../../../bin/Debug/net10.0-windows/libmpv-2.dll"/>
+  </ItemGroup>
+  <Target Name="EditorChecks" AfterTargets="VSTest" DependsOnTargets="Build">
+    <Exec Command="&quot;$(TargetDir)$(TargetName).exe&quot; &quot;$(MSBuildProjectDirectory)/../../../../..&quot;"/>
+  </Target>
+</Project>

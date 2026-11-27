@@ -158,7 +158,7 @@ public sealed class LibraryRenderTests
     private static async Task VerifyPlayerObservation(Assembly assembly, object shell, SharingFixture f, Func<string, object?[], object> create)
     {
         // Simulate a successfully decoded public snapshot; never load mpv or start playback.
-        object player = create("ViewModels.PlayerPlaybackViewModel", []);
+        object player = create("ViewModels.PlayerPlaybackViewModel", [null]);
         var surface = (FrameworkElement)create("Views.PlayerSurface", []);
         surface.DataContext = player;
         var owner = new Window { DataContext = shell, Content = surface };

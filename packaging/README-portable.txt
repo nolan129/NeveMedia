@@ -13,9 +13,9 @@ Cách dùng nhanh
 3. Bản tạm tự giữ 24 giờ rồi được dọn (chỉnh trong Cài đặt). Lưu vào máy nếu muốn giữ lâu dài.
 4. File gần đây: xem lại bản tạm / đã lưu / đã mở; xóa khỏi danh sách hoặc xóa file (vào Thùng rác).
 
-Giới hạn hiện tại: nén/cắt video (M2) và phụ đề AI (M3) chưa có. Một số cửa sổ/ứng dụng được bảo vệ nội dung
+Nén / cắt / chuyển đổi video: dùng ffmpeg trong thư mục Tools\ (bản GPL, dùng cá nhân). Phụ đề AI (M3) chưa có. Một số cửa sổ/ứng dụng được bảo vệ nội dung
 có thể không quay được. Dán video bằng Ctrl+V phụ thuộc ứng dụng nhận; nếu không dán được hãy kéo thả hoặc dùng
 nút Đính kèm rồi chọn bản tạm ("Sao chép đường dẫn" trong menu ⋯).
 
-Giấy phép bên thứ ba: libmpv (GPL/LGPL, bản build shinchiro), ScreenRecorderLib (MIT), WPF-UI (MIT).
+Giấy phép bên thứ ba: ffmpeg (GPL, bản build gyan.dev), libmpv (GPL/LGPL, bản build shinchiro), ScreenRecorderLib (MIT), WPF-UI (MIT).
 Bản này dùng cá nhân.

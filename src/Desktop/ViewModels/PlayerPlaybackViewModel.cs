@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using NeveMedia.Desktop.Services;
 using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.Services.MediaTools;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -13,8 +14,10 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     private PlayerSnapshot snapshot = new();
     private string status = "", filePath = "";
     private bool autoplay = true;
+    private MainViewModel? editorShell;
+    private long? selectionIn, selectionOut;
     private IReadOnlyList<PlayerTrack> audioTracks = [], subtitleTracks = [];
-    public PlayerPlaybackViewModel()
+    public PlayerPlaybackViewModel(IPlayerService? suppliedPlayer = null)
     {
         dispatcher = Dispatcher.CurrentDispatcher;
         OpenCommand = new(async () => { OpenFileDialog dialog = new() { Filter = UiText.Get("PlayerVideoFilter"), CheckFileExists = true }; if (dialog.ShowDialog() == true) await Open(dialog.FileName); }, Fail);
@@ -27,6 +30,40 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
             SaveFileDialog dialog = new() { Filter = "PNG|*.png", FileName = $"Frame-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}.png", OverwritePrompt = true };
             if (dialog.ShowDialog() == true) await CaptureFrame(dialog.FileName);
         }, Fail, () => HasMedia);
+        MarkInCommand = new RelayCommand(_ => { selectionIn = Snapshot.PositionUs; SelectionChanged(); }, _ => HasMedia);
+        MarkOutCommand = new RelayCommand(_ => { selectionOut = Snapshot.PositionUs; SelectionChanged(); }, _ => HasMedia);
+        EditCommand = new(() => OpenEditor(false), Fail, () => HasMedia && editorShell is not null);
+        CutSelectionCommand = new(() => OpenEditor(true), Fail, () => HasSelection && editorShell is not null);
+        if (suppliedPlayer is not null) { player = suppliedPlayer; player.Changed += PlayerChanged; Update(player.Snapshot); }
+    }
+    public void ConnectEditor(MainViewModel shell) => editorShell = shell;
+    public long SelectionIn => selectionIn ?? 0;
+    public long SelectionOut => selectionOut ?? Snapshot.DurationUs;
+    public bool HasSelection => HasMedia && selectionIn.HasValue && selectionOut.HasValue && SelectionIn < SelectionOut && SelectionOut <= Snapshot.DurationUs;
+    public System.Windows.GridLength SelectionBefore => new(Math.Clamp(SelectionIn / (double)DurationUs, 0, 1), System.Windows.GridUnitType.Star);
+    public System.Windows.GridLength SelectionLength => new(Math.Clamp((SelectionOut - SelectionIn) / (double)DurationUs, 0, 1), System.Windows.GridUnitType.Star);
+    public System.Windows.GridLength SelectionAfter => new(Math.Clamp(1 - SelectionOut / (double)DurationUs, 0, 1), System.Windows.GridUnitType.Star);
+    public string SelectionText => $"Điểm vào: {EditorTime.Format(SelectionIn)} · Điểm ra: {EditorTime.Format(Math.Max(0, SelectionOut))}";
+    public RelayCommand MarkInCommand { get; }
+    public RelayCommand MarkOutCommand { get; }
+    public AsyncCommand EditCommand { get; }
+    public AsyncCommand CutSelectionCommand { get; }
+    private void SelectionChanged()
+    {
+        foreach (var name in new[] { nameof(SelectionIn), nameof(SelectionOut), nameof(HasSelection), nameof(SelectionText), nameof(SelectionBefore), nameof(SelectionLength), nameof(SelectionAfter) }) Changed(name);
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
+    }
+    public void SelectRange(long? start, long? end) { selectionIn = start; selectionOut = end; SelectionChanged(); }
+    private async Task OpenEditor(bool selected)
+    {
+        if (editorShell is null) return;
+        var shell = editorShell;
+        string path = filePath;
+        long duration = Snapshot.DurationUs, start = SelectionIn, end = SelectionOut;
+        if (selected) EditorTime.ValidateRange(start, end, duration);
+        var source = await MediaEditorGateway.For(shell).ResolvePlaying(path, duration);
+        if (path != filePath) return;
+        MediaEditorGateway.Open(shell, source, selected ? 1 : 0, selected ? start : null, selected ? end : null);
     }
     private IPlayerService Required => player ?? throw new InvalidOperationException(UiText.Get("PlayerUnavailable"));
     public PlayerSnapshot Snapshot => snapshot;
@@ -55,6 +92,7 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     public AsyncCommand CaptureCommand { get; }
     public async Task Open(string path, bool play = true)
     {
+        selectionIn = selectionOut = null; SelectionChanged();
         filePath = Path.GetFullPath(path); autoplay = play; Changed(nameof(Title)); Status = "";
         if (player is not null) await player.Open(filePath, autoplay);
     }
@@ -70,7 +108,19 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
         catch (Exception error) { Dispose(); Fail(error); }
     }
     public async Task ExitFullscreen() { if (player is not null) await player.SetFullscreen(false); }
-    public async Task CaptureFrame(string newPngPath) { await Required.CaptureFrame(newPngPath); Status = UiText.Get("PlayerFrameSaved"); }
+    public async Task CaptureFrame(string newPngPath)
+    {
+        if (editorShell is null) { await Required.CaptureFrame(newPngPath); }
+        else
+        {
+            var gateway = MediaEditorGateway.For(editorShell);
+            string path = filePath;
+            long position = Snapshot.PositionUs, duration = Snapshot.DurationUs;
+            var source = await gateway.ResolvePlaying(path, duration);
+            await gateway.Service.SnapshotAsync(source.Artifact.Id, position, newPngPath);
+        }
+        Status = UiText.Get("PlayerFrameSaved");
+    }
     private async void Run(Func<IPlayerService, Task> action)
     {
         try { if (player is not null) await action(player); }
@@ -85,6 +135,7 @@ public sealed class PlayerPlaybackViewModel : ObservableObject, IDisposable
     private void Update(PlayerSnapshot value)
     {
         snapshot = value;
+        SelectionChanged();
         var currentTracks = player?.Tracks ?? [];
         var nextAudio = new[] { new PlayerTrack("no", "audio", "", "") }.Concat(currentTracks.Where(t => t.Type == "audio")).ToArray();
         var nextSubs = new[] { new PlayerTrack("no", "sub", "", "") }.Concat(currentTracks.Where(t => t.Type == "sub")).ToArray();
