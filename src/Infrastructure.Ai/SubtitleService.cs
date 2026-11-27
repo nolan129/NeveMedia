@@ -31,6 +31,8 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
     private async Task<SubtitleResult> GenerateCoreAsync(SubtitleRequest request, IProgress<SubtitleProgress>? progress,
         IProgress<SubtitleCue>? cues, CancellationToken cancellationToken)
     {
+        using var activity = worker.Activities.TryEnter(false);
+        if (activity is null) return Failed("AI đang bận phụ đề trực tiếp. Hãy dừng phụ đề trực tiếp trước.");
         OperationLease? sourceLease = null;
         Job? job = null;
         using var work = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

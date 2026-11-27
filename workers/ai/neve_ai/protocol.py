@@ -19,7 +19,8 @@ from .errors import WorkerError, failure
 
 MAX_FRAME = 256 * 1024
 EMPTY_ID = str(uuid.UUID(int=0))
-COMMANDS = {"ProbeRuntime", "DownloadModel", "LoadModels", "UnloadModels", "TranscribeFile", "CancelJob", "Shutdown"}
+COMMANDS = {"ProbeRuntime", "DownloadModel", "LoadModels", "UnloadModels", "TranscribeFile", "CancelJob", "Shutdown",
+            "StartLive", "StopLive"}
 
 
 class ProtocolError(ValueError):
@@ -165,36 +166,89 @@ def dispatch(kind, payload, models, emit, cancel):
         emit("JobFailed", dict(code="UnknownCommand", message="Lệnh AI không được hỗ trợ.", terminal=False))
 
 
-def _engine_main(connection):
+def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory=None):
     # Avoid hub progress/model logs disclosing media text or flooding stdio.
     import logging
     logging.disable(logging.CRITICAL)
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     from .models import ModelStore
-    models = ModelStore()
+    from .live import LiveSession, validate_start
+    models = (model_factory or ModelStore)()
     cancel = threading.Event()
+    send_lock = threading.RLock()
+    live = None
+
+    def emit(event, body):
+        with send_lock:
+            connection.send((event, body))
+
     try:
         while True:
             kind, payload = connection.recv()
             if kind == "_Shutdown":
                 break
-            def emit(event, body):
+            def job_emit(event, body):
                 if event == "JobFailed" and body.get("code") == "OutOfMemory":
                     models.unload()
-                connection.send((event, body))
+                emit(event, body)
             try:
-                dispatch(kind, payload, models, emit, cancel)
+                if kind == "StartLive":
+                    validate_start(payload)
+                    if live is not None and not live.done.is_set():
+                        raise WorkerError("LiveBusy", "AI đang bận phụ đề trực tiếp.")
+                    if models.deferred_translator is not None:
+                        raise WorkerError("InvalidRequest", "Qwen chỉ hỗ trợ phụ đề từ file.")
+                    if models.asr is None:
+                        raise WorkerError("ModelsNotLoaded", "Cần nạp model ASR trước khi bật trực tiếp.")
+                    audio = None
+                    try:
+                        audio = (pipe_factory or open_pipe)(payload["audioPipe"]["name"], timeout=0.5)
+                        view = memoryview((payload["audioPipe"]["token"] + "\n").encode("ascii"))
+                        while view:
+                            written = audio.write(view)
+                            if not written:
+                                raise WorkerError("AudioProtocol", "Không gửi được token pipe audio.")
+                            view = view[written:]
+                        audio.flush()
+                        live_id = payload["liveId"]
+                        def completed(count, live_id=live_id):
+                            with send_lock:
+                                emit("LiveStopped", dict(liveId=live_id, cueCount=count))
+                                emit("_Complete", {})
+                        live = (live_factory or LiveSession)(payload, audio, models.asr, models.translator,
+                                                            emit, on_done=completed)
+                        emit("LiveStarted", dict(liveId=live_id))
+                        live.start()
+                    except Exception:
+                        if audio is not None:
+                            audio.close()
+                        raise
+                    continue
+                if kind == "StopLive":
+                    if live is None or live.request["liveId"] != payload.get("liveId"):
+                        raise WorkerError("JobNotFound", "Không có phiên trực tiếp tương ứng.")
+                    if not live.stop():
+                        emit("_LiveStopBlocked", dict(cueCount=live.cue_count))
+                    continue
+                if live is not None and not live.done.is_set():
+                    raise WorkerError("LiveBusy", "AI đang bận phụ đề trực tiếp.")
+                dispatch(kind, payload, models, job_emit, cancel)
             except Exception as exc:
                 code, message = failure(exc)
                 if kind == "LoadModels" and code == "RuntimeError":
                     code, message = "ModelLoadFailed", "Không nạp được model local."
                 emit("JobFailed", dict(code=code, message=message, terminal=False, **(
-                    {"jobId": payload["jobId"]} if "jobId" in payload else {})))
-            connection.send(("_Complete", {}))
+                    {key: payload[key] for key in ("jobId", "liveId") if key in payload})))
+            emit("_Complete", {})
     except (EOFError, BrokenPipeError, OSError):
         pass
     finally:
+        if live is not None and not live.stop():
+            # The parent reaps uncooperative native inference; do not unload a
+            # model while its inference thread still uses it.
+            connection.close()
+            return
         models.unload()
         connection.close()
 
@@ -258,14 +312,21 @@ class Controller:
         self.session, self.send = session, send
         self.engine_factory = engine_factory
         self.engine = self.active = None
+        self.emit_lock = threading.RLock()
+        self.stop_command = None
+        self.stop_deadline = None
+        self.last_live = None
+        self.live_cue_count = 0
 
     def emit(self, kind, payload, correlation=None):
-        self.send(self.session.event(kind, payload, correlation))
+        with self.emit_lock:
+            self.send(self.session.event(kind, payload, correlation))
 
     def failed(self, command, code, message):
         payload = dict(code=code, message=message, terminal=False)
-        if "jobId" in command["payload"]:
-            payload["jobId"] = command["payload"]["jobId"]
+        for key in ("jobId", "liveId"):
+            if key in command["payload"]:
+                payload[key] = command["payload"][key]
         self.emit("JobFailed", payload, command["messageId"])
 
     def command(self, command):
@@ -283,16 +344,39 @@ class Controller:
         elif kind == "CancelJob":
             job_id = payload.get("jobId")
             current = self.active["payload"] if self.active else {}
-            active_id = current.get("jobId", current.get("modelId"))
+            active_id = current.get("jobId", current.get("modelId", current.get("liveId")))
             if not job_id or not self.active or job_id != active_id:
                 self.failed(command, "JobNotFound", "Không có tác vụ tương ứng đang chạy.")
             else:
+                if self.active["type"] == "StartLive":
+                    self._stop_live(command)
+                    return True
                 self.close()
                 self.emit("JobCancelled", dict(jobId=job_id), command["messageId"])
                 self.emit("Warning", dict(code="ModelsUnloadedAfterCancel", message="Đã hủy process AI; cần nạp lại model."))
+        elif kind == "StopLive":
+            live_id = payload.get("liveId")
+            if not isinstance(live_id, str) or not live_id.strip():
+                self.failed(command, "InvalidRequest", "Thiếu liveId.")
+            elif self.active and self.active["type"] == "StartLive" and live_id == self.active["payload"]["liveId"]:
+                self._stop_live(command)
+            elif self.last_live and live_id == self.last_live["liveId"]:
+                self.emit("LiveStopped", self.last_live, command["messageId"])
+            else:
+                self.failed(command, "JobNotFound", "Không có phiên trực tiếp tương ứng.")
+        elif self.active and (kind == "StartLive" or self.active["type"] == "StartLive"):
+            self.failed(command, "LiveBusy", "AI đang bận một tác vụ khác.")
         elif self.active:
             self.failed(command, "Busy", "Worker đang xử lý một tác vụ khác.")
         else:
+            if kind == "StartLive":
+                from .live import validate_start
+                try:
+                    validate_start(payload)
+                except WorkerError as exc:
+                    self.failed(command, exc.code, str(exc))
+                    return True
+                self.live_cue_count = 0
             try:
                 if self.engine is None:
                     self.engine = self.engine_factory()
@@ -303,6 +387,22 @@ class Controller:
                 code, message = failure(exc)
                 self.failed(command, code, message)
         return True
+
+    def _stop_live(self, command):
+        if self.stop_command is None:
+            self.stop_command = command
+            self.stop_deadline = time.monotonic() + 0.65
+            self.engine.submit("StopLive", dict(liveId=self.active["payload"]["liveId"]))
+
+    def _force_stop_live(self):
+        command = self.stop_command or self.active
+        body = dict(liveId=self.active["payload"]["liveId"], cueCount=self.live_cue_count)
+        self.close()
+        self.last_live = body
+        self.emit("LiveStopped", body, command["messageId"])
+        if command["type"] == "CancelJob":
+            self.emit("JobCancelled", dict(jobId=body["liveId"]), command["messageId"])
+        self.emit("Warning", dict(code="ModelsUnloadedAfterCancel", message="Đã dừng process AI; cần nạp lại model."))
 
     def poll(self):
         if self.engine is None:
@@ -318,16 +418,36 @@ class Controller:
                     self.failed(self.active, "WorkerExited", "Process model đã kết thúc bất ngờ.")
                 self.close()
                 break
+            if kind == "_LiveStopBlocked" and self.active and self.active["type"] == "StartLive":
+                self.live_cue_count = payload["cueCount"]
+                self._force_stop_live()
+                break
             if kind == "_Complete":
                 self.active = None
+                self.stop_command = self.stop_deadline = None
             elif self.active:
                 # All v1 events belong to the command, including streamed cues.
-                self.emit(kind, payload, self.active["messageId"])
+                if kind == "LiveCue" and payload["cue"]["status"] != "partial":
+                    self.live_cue_count += 1
+                correlation = (self.stop_command if kind == "LiveStopped" and self.stop_command else self.active)["messageId"]
+                self.emit(kind, payload, correlation)
+                if kind == "LiveStopped":
+                    self.last_live = payload
+                    if self.stop_command and self.stop_command["type"] == "CancelJob":
+                        self.emit("JobCancelled", dict(jobId=payload["liveId"]), correlation)
+        if self.stop_deadline is not None and time.monotonic() >= self.stop_deadline:
+            self._force_stop_live()
 
     def close(self, graceful=False):
         if self.engine:
+            if self.active and self.active["type"] == "StartLive" and self.stop_command is None:
+                try:
+                    self.engine.submit("StopLive", dict(liveId=self.active["payload"]["liveId"]))
+                except (OSError, EOFError):
+                    pass  # A disconnected model process is reaped below.
             self.engine.close(graceful=graceful)
         self.engine = self.active = None
+        self.stop_command = self.stop_deadline = None
 
 
 def serve(stream, token, engine_factory=EngineProcess):
@@ -419,6 +539,8 @@ class PollingPipe:
         self._k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         self._handle = ctypes.c_void_p(msvcrt.get_osfhandle(raw.fileno()))
         self._ctypes = ctypes
+        self._closed = threading.Event()
+        self._io_lock = threading.Lock()
 
     def __enter__(self):
         return self
@@ -427,7 +549,9 @@ class PollingPipe:
         self.close()
 
     def close(self):
-        self._raw.close()
+        self._closed.set()
+        with self._io_lock:
+            self._raw.close()
 
     def flush(self):
         pass
@@ -438,18 +562,20 @@ class PollingPipe:
     def read(self, size=4096):
         ct = self._ctypes
         available = ct.c_ulong(0)
-        while True:
-            if not self._k32.PeekNamedPipe(self._handle, None, 0, None, ct.byref(available), None):
-                return b""                      # broken pipe / host closed
-            if available.value:
-                break
-            time.sleep(0.003)
-        want = min(size, available.value)
-        buffer = ct.create_string_buffer(want)
-        read = ct.c_ulong(0)
-        if not self._k32.ReadFile(self._handle, buffer, want, ct.byref(read), None):
-            return b""
-        return buffer.raw[:read.value]
+        while not self._closed.is_set():
+            with self._io_lock:
+                if self._closed.is_set() or not self._k32.PeekNamedPipe(
+                        self._handle, None, 0, None, ct.byref(available), None):
+                    return b""
+                if available.value:
+                    want = min(size, available.value)
+                    buffer = ct.create_string_buffer(want)
+                    read = ct.c_ulong(0)
+                    if not self._k32.ReadFile(self._handle, buffer, want, ct.byref(read), None):
+                        return b""
+                    return buffer.raw[:read.value]
+            self._closed.wait(0.003)
+        return b""
 
 def open_pipe(name, timeout=15):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}", name):

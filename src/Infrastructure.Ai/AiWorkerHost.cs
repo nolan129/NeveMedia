@@ -14,6 +14,7 @@ public interface IAiWorkerSession
 }
 public interface IAiWorkerClient
 {
+    AiActivityGate Activities => AiActivityGate.For(this);
     bool IsModelInUse(string modelId);
     Task<T> RunExclusiveAsync<T>(Func<IAiWorkerSession, CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default);
 }
@@ -60,6 +61,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
     private long sequence, received;
     private int disposed;
     private Exception? failure;
+    private Pending? livePending;
 
     public AiWorkerHost(AiRuntimeLocator? locator = null, AiWorkerHostOptions? options = null,
         Func<AiWorkerLaunchContext, CancellationToken, Task<IAiWorkerProcess>>? launcher = null)
@@ -158,12 +160,15 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         if (pending.Count >= 4096 && !pending.ContainsKey(id)) throw new AiWorkerException("CommandLimit", "Đã đạt giới hạn lệnh của worker; hãy khởi động lại AI.");
         var entry = pending.GetOrAdd(id, candidate);
         if (entry.Fingerprint != candidate.Fingerprint) throw new AiWorkerException("MessageIdConflict", "messageId đã dùng cho một lệnh khác.");
+        if (type == "StartLive") Volatile.Write(ref livePending, entry);
         using var deadline = new CancellationTokenSource(type is "TranscribeFile" or "DownloadModel" ? options.JobTimeout : options.CommandTimeout, options.TimeProvider);
         using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         try
         {
             if (ReferenceEquals(candidate, entry)) await WriteAsync(type, element, id, bounded.Token);
-            return await entry.Reply.Task.WaitAsync(bounded.Token);
+            var reply = await entry.Reply.Task.WaitAsync(bounded.Token);
+            if (type is "StopLive" or "UnloadModels") Volatile.Write(ref livePending, null);
+            return reply;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -210,6 +215,13 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
                 if (seen.Count > 1_000_000) throw new AiWorkerException("EventLimit", "Worker vượt giới hạn thông điệp.");
                 if (m.Sequence <= received) throw new AiWorkerException("InvalidSequence", "Worker trả sequence không tăng.");
                 received = m.Sequence;
+                var live = Volatile.Read(ref livePending);
+                if (live is not null && m.Type is "LiveCue" or "LiveStatus" or "Warning" or "JobFailed")
+                {
+                    bool matches = !m.Payload.TryGetProperty("liveId", out var liveId) ||
+                        liveId.ValueKind == JsonValueKind.String && live.Payload.GetProperty("liveId").GetString() == liveId.GetString();
+                    if (matches) live.OnEvent?.Invoke(m);
+                }
                 pending.TryGetValue(m.CorrelationId, out var p);
                 // Cancellation replies may correlate to CancelJob rather than TranscribeFile.
                 if (p is null && m.Type == "JobCancelled" && m.Payload.TryGetProperty("jobId", out var job))
@@ -224,7 +236,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
                     if (m.Payload.TryGetProperty("terminal", out var terminal) && terminal.GetBoolean()) { Fail(error); return; }
                     continue;
                 }
-                if (m.Type is "CueFinal" or "JobProgress" or "DownloadProgress" or "Warning") p.OnEvent?.Invoke(m);
+                if (m.Type is "CueFinal" or "JobProgress" or "DownloadProgress" || m.Type == "Warning" && !ReferenceEquals(p, live)) p.OnEvent?.Invoke(m);
                 if (!IsReply(p.Type, m.Type)) continue;
                 if (m.Type == "ModelsLoaded")
                 {
@@ -248,11 +260,14 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
     {
         ("ProbeRuntime", "RuntimeInfo") or ("DownloadModel", "DownloadDone") or ("LoadModels", "ModelsLoaded") or
         ("UnloadModels", "ModelsUnloaded") or ("TranscribeFile", "JobDone" or "JobCancelled") or ("CancelJob", "JobCancelled") => true,
+        ("StartLive", "LiveStarted") or ("StopLive", "LiveStopped") => true,
         _ => false
     };
     private void Fail(Exception error)
     {
         Interlocked.CompareExchange(ref failure, error, null);
+        var live = Interlocked.Exchange(ref livePending, null);
+        live?.OnEvent?.Invoke(AiMessage.Create("JobFailed", new { code = "WorkerUnavailable", terminal = true }, sessionId, received + 1));
         foreach (var p in pending.Values) p.Reply.TrySetException(failure!);
         child?.Terminate();
     }
@@ -291,6 +306,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         if (monitor is not null) await monitor;
         if (process is not null) { await process.Completion; await process.DisposeAsync(); }
         pending.Clear();
+        Volatile.Write(ref livePending, null);
         child = null; server = null; pipe = null; reader = monitor = null;
         connectionLife?.Dispose(); connectionLife = null;
         lock (modelLock) loaded.Clear();

@@ -1,4 +1,4 @@
-# NeveMedia AI worker v1 — M3a / M3b-0
+# NeveMedia AI worker v1 — M3a / M3b-0 / M3b-1
 
 Worker Python tùy chọn cho phụ đề offline. Chỉ thay đổi `workers/ai/**`;
 không thay chữ ký M3a, C#, solution, PoC hay bộ tài liệu trạng thái của orchestrator.
@@ -45,6 +45,7 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
 | `neve_ai/asr.py` | PyAV PTS → PCM 16 kHz mono, faster-whisper adapter, cue rules |
 | `neve_ai/mt.py` | NLLB/Qwen CT2, tokenizer local, LRU cache, kiểm số/tên |
 | `neve_ai/job.py` | Pipeline trên một thread, engine Protocol, progress/RTF, streaming CueFinal |
+| `neve_ai/live.py` | MTA1 reader, queue drop-oldest, VAD, partial/final/gap, dịch final và trạng thái live |
 | `neve_ai/errors.py` | Lỗi công khai đã loại nội dung nhạy cảm, OOM/CUDA/computeType |
 | `tests/test_*.py` | unittest, fake engine/decoder/transport/model/download; process con giả không hợp tác |
 
@@ -131,6 +132,28 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
   gồm 127 test cũ giữ nguyên và 34 test mới bằng fake engine/tokenizer/factory/CUDA.
   Không cài package, không tải model, không mạng/Hugging Face, không inference model thật.
   Chưa xác minh chất lượng bản dịch, tốc độ hoặc đỉnh VRAM 6 GB với Qwen thật.
+
+## M3b-1: phụ đề trực tiếp
+
+- Sau `LoadModels`, host gửi `StartLive{liveId,sourceLanguage,targetLanguage,audioPipe:{name,token}}`.
+  Worker mở pipe audio bằng cùng `PollingPipe` như control, gửi token 64-hex + LF trước audio;
+  host xác thực token (giao thức không có ACK). Trả `LiveStarted`, sau đó `LiveCue`/`LiveStatus`.
+- MTA1: header LE 48 byte theo spec 12.5; PCM16 mono 16000 Hz, tối đa 32000 byte/block.
+  EOF giữa header/payload hoặc header sai → `JobFailed AudioProtocol`; EOF sạch kết thúc utterance.
+- Reader và inference chạy riêng trong model process. Queue ≤8 giây và ≤512 block;
+  quá giới hạn bỏ block cũ nhất, gộp khoảng bỏ thành cue `gap`, Warning `LiveBacklog`, state `degraded`.
+  Sequence/PTS gián đoạn đóng utterance, phát gap + `AudioGap`. Audio không ghi xuống đĩa.
+- Silero VAD dùng asset đã cài của faster-whisper; thiếu runtime/asset thì dùng RMS gate.
+  Live ASR không chạy lại VAD bên trong Whisper; beam 1, task `transcribe`, cố định ngôn ngữ sau lần nhận diện đầu.
+  Partial chỉ khi text đổi, cách nhau ≥700 ms; cùng id/tăng revision. Im lặng ≥500 ms hoặc đủ 10 giây → final.
+  Buffer utterance ≤10 giây, partial window ≤8 giây; thời gian lấy từ header, bỏ phần im lặng cuối khỏi cue.
+- Chỉ dịch final khi có target; dùng NLLB/cache/validation hiện có. Lỗi dịch hoặc thiếu translator →
+  `translationPending`, `translatedText=null`, Warning. Qwen bị từ chối cho live (`InvalidRequest`).
+- `StopLive{liveId}` đóng pipe và hủy buffer; `LiveStopped.cueCount` đếm final/pending/gap, không đếm partial.
+  EOF audio tự phát `LiveStopped`; StopLive lặp cho phiên vừa dừng trả lại kết quả. File/live và load/unload loại trừ nhau (`LiveBusy`).
+  Native inference không chịu dừng sẽ bị terminate trong khoảng 1 giây; cần `LoadModels` lại sau Warning `ModelsUnloadedAfterCancel`.
+  Shutdown/EOF control cũng dừng live và đóng process/pipe. Test dùng fake engine/PCM/pipe, không model/mạng;
+  chất lượng tiếng thật, độ trễ GPU và tích hợp named pipe với host vẫn cần nghiệm thu thực tế.
 
 ## Tải model và quyền sở hữu output
 

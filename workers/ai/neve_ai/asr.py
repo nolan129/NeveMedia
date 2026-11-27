@@ -185,10 +185,18 @@ class WhisperAsr:
         self.detected_language = None
 
     def transcribe(self, chunk, language, beam_size, cancel):
+        yield from self._transcribe(chunk, language, beam_size, cancel, vad_filter=True)
+
+    def transcribe_live(self, chunk, language, beam_size, cancel):
+        # LiveSession already gates audio. Reapplying Silero here would defeat
+        # the RMS fallback when the optional VAD runtime/assets are unavailable.
+        yield from self._transcribe(chunk, language, beam_size, cancel, vad_filter=False)
+
+    def _transcribe(self, chunk, language, beam_size, cancel, *, vad_filter):
         check_cancel(cancel)
         segments, info = self.model.transcribe(
             chunk.samples, task="transcribe", language=None if language == "auto" else language,
-            beam_size=beam_size, vad_filter=True, vad_parameters={"min_silence_duration_ms": 500},
+            beam_size=beam_size, vad_filter=vad_filter, vad_parameters={"min_silence_duration_ms": 500},
             condition_on_previous_text=False, word_timestamps=True)
         self.detected_language = info.language
         for segment in segments:

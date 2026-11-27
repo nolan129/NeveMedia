@@ -1,7 +1,8 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.13" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <ProjectReference Include="..\Application\NeveMedia.Application.csproj" />
   </ItemGroup>
 
@@ -12,3 +13,4 @@
   </PropertyGroup>
 
 </Project>
+
