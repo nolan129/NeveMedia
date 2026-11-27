@@ -58,3 +58,8 @@
 - Chọn thư mục lưu model: Cài đặt > Model & Tài nguyên > 'Đổi thư mục…' (lưu bền vững ở setting ai.modelsRoot; không tự chuyển model cũ; từ chối khi model đang dùng/đường dẫn tương đối/gốc ổ đĩa/không ghi được). 3 test mới.
 - Danh sách model cao hơn (hiện 5 model cùng lúc).
 - Tồn: NativeClipboardTests/Windows suite thỉnh thoảng 1 lỗi khi chạy toàn bộ (lần này 316/317 rồi 317/317) — chập chờn, cần tìm tiến trình tranh clipboard; ListAsync của ModelManager khởi chạy worker chỉ để liệt kê (lãng phí, nên chỉ kiểm file); cột danh sách model còn thanh cuộn ngang.
+
+## Tiep theo (sau M3b-0)
+1. Anh nhap key Google Translate (Cai dat > Dich phu de) va bam 'Thu ket noi'; thu Gemini neu muon.
+2. M3b con lai: audio pipe MTA1 + live ASR + overlay, ghi hinh kem phu de (remap SubtitleTimeline), soft track + burn-in, editor cue; live dung engine trong ai.engine.live (fallback NLLB khi thieu key).
+3. Gop cue ngan (<~1s) truoc khi dich; ModelManager.ListAsync khong nen khoi dong worker chi de liet ke.

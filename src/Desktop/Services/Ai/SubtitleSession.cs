@@ -18,12 +18,14 @@ public sealed class SubtitleSession : INotifyPropertyChanged
     private readonly IAiRuntimeProbe runtime;
     private CancellationTokenSource? cancellation;
     private long generation;
+    private long availabilityGeneration;
     public SubtitleSession(ISubtitleService service, IModelManager models, IAiRuntimeProbe runtime)
     { this.service = service; this.models = models; this.runtime = runtime; }
     public string? SourceArtifactId { get; set; }
     public SubtitleSourceLanguage SourceLanguage { get; set; }
     public SubtitleTargetLanguage TargetLanguage { get; set; }
     public SubtitleProfile Profile { get; set; }
+    public string TranslationEngine { get; set; } = TranslationEngines.Nllb;
     public bool ExportSrt { get; set; } = true;
     public bool ExportVtt { get; set; }
     public bool ExportTxt { get; set; }
@@ -33,11 +35,14 @@ public sealed class SubtitleSession : INotifyPropertyChanged
     public bool NeedsSetup { get; private set; } = true;
     public SubtitleProgress Progress { get; private set; } = new(0, 0, 0, "Chờ tạo phụ đề");
     public SubtitleResult? Result { get; private set; }
+    public string Warning { get; private set; } = "";
+    public bool HasWarning => Warning.Length > 0;
     public ObservableCollection<SubtitleCue> Cues { get; } = [];
     public SubtitleRequest CreateRequest()
     {
         if (string.IsNullOrWhiteSpace(SourceArtifactId)) throw new InvalidOperationException("Chưa chọn file nguồn.");
         if (!ExportSrt && !ExportVtt && !ExportTxt) throw new InvalidOperationException("Chọn ít nhất một định dạng SRT/VTT/TXT.");
+        if (!TranslationEngines.IsLocal(TranslationEngine)) throw new InvalidOperationException("Chọn Qwen3-4B hoặc NLLB để dịch phụ đề từ file.");
         return new(SourceArtifactId, SourceLanguage switch
         {
             SubtitleSourceLanguage.Auto => "auto", SubtitleSourceLanguage.English => "en", SubtitleSourceLanguage.Chinese => "zh",
@@ -51,22 +56,27 @@ public sealed class SubtitleSession : INotifyPropertyChanged
         {
             SubtitleProfile.Balanced => "balanced", SubtitleProfile.Light => "light", SubtitleProfile.Cpu => "cpu",
             _ => throw new ArgumentOutOfRangeException(nameof(Profile))
-        }, ExportSrt, ExportVtt, ExportTxt);
+        }, ExportSrt, ExportVtt, ExportTxt, TranslationEngine: TranslationEngine);
     }
     public async Task RefreshAvailability(CancellationToken cancellationToken = default)
     {
+        var profile = Profile; var target = TargetLanguage; var engine = TranslationEngine;
+        long availability = ++availabilityGeneration;
         try
         {
             var probe = await runtime.ProbeAsync(cancellationToken);
             var list = await models.ListAsync(cancellationToken);
-            string required = Profile == SubtitleProfile.Balanced ? "turbo" : "small";
+            if (availability != availabilityGeneration || profile != Profile || target != TargetLanguage || engine != TranslationEngine) return;
+            string required = profile == SubtitleProfile.Balanced ? "turbo" : "small";
             bool asr = list.Any(m => m.State == ModelInstallState.Installed && m.Descriptor.Kind == ModelKind.Asr &&
                 (m.Descriptor.Id.Contains(required, StringComparison.OrdinalIgnoreCase) || m.Descriptor.Repository.Contains(required, StringComparison.OrdinalIgnoreCase)));
-            bool translation = TargetLanguage == SubtitleTargetLanguage.None || list.Any(m => m.State == ModelInstallState.Installed && m.Descriptor.Kind == ModelKind.Translation);
+            bool MatchesEngine(ModelStatus m) => m.Descriptor.Kind == ModelKind.Translation &&
+                m.Descriptor.Id.Contains(engine == TranslationEngines.Qwen ? "qwen" : "nllb", StringComparison.OrdinalIgnoreCase);
+            bool translation = target == SubtitleTargetLanguage.None || list.Any(m => m.State == ModelInstallState.Installed && MatchesEngine(m));
             NeedsSetup = !probe.PythonFound || probe.Error is not null || !asr || !translation;
             var missing = new List<string>();
             if (!asr) { var need = list.FirstOrDefault(m => m.Descriptor.Kind == ModelKind.Asr && (m.Descriptor.Id.Contains(required, StringComparison.OrdinalIgnoreCase) || m.Descriptor.Repository.Contains(required, StringComparison.OrdinalIgnoreCase))); missing.Add(need is null ? "Whisper " + required : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB)"); }
-            if (!translation) { var need = list.FirstOrDefault(m => m.Descriptor.Kind == ModelKind.Translation); missing.Add(need is null ? "model dịch NLLB" : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB, dùng để dịch)"); }
+            if (!translation) { var need = list.FirstOrDefault(MatchesEngine); missing.Add(need is null ? engine == TranslationEngines.Qwen ? "model dịch Qwen3-4B (~4,0 GB)" : "model dịch NLLB" : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB, dùng để dịch)"); }
             var have = list.Where(m => m.State == ModelInstallState.Installed).Select(m => m.Descriptor.Name).ToArray();
             Status = !probe.PythonFound || probe.Error is not null ? probe.Error ?? "Chưa cài runtime Python." :
                 missing.Count > 0
@@ -75,13 +85,13 @@ public sealed class SubtitleSession : INotifyPropertyChanged
                     : "Sẵn sàng tạo phụ đề cục bộ.";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception error) { NeedsSetup = true; Status = "Không kiểm tra được AI: " + error.Message; }
+        catch (Exception error) { if (availability != availabilityGeneration) return; NeedsSetup = true; Status = "Không kiểm tra được AI: " + error.Message; }
         Notify();
     }
     public async Task GenerateAsync()
     {
         if (IsBusy) return;
-        Result = null; Completed = false; Cues.Clear();
+        Result = null; Completed = false; Warning = ""; Cues.Clear();
         SubtitleRequest request;
         try { request = CreateRequest(); }
         catch (Exception error) { Status = error.Message; Notify(); return; }
@@ -101,7 +111,11 @@ public sealed class SubtitleSession : INotifyPropertyChanged
             if (NeedsSetup) return;
             Status = "Đang tạo phụ đề…"; Notify();
             var result = await service.GenerateAsync(request,
-                new CallbackProgress<SubtitleProgress>(p => Deliver(() => Progress = p with { Fraction = double.IsFinite(p.Fraction) ? Math.Clamp(p.Fraction, 0, 1) : 0 })),
+                new CallbackProgress<SubtitleProgress>(p => Deliver(() =>
+                {
+                    if (p.Stage.StartsWith("warning:", StringComparison.OrdinalIgnoreCase)) Warning = p.Stage[8..].Trim();
+                    else Progress = p with { Fraction = double.IsFinite(p.Fraction) ? Math.Clamp(p.Fraction, 0, 1) : 0 };
+                })),
                 new CallbackProgress<SubtitleCue>(c => Deliver(() => ReceiveCue(c))), token);
             token.ThrowIfCancellationRequested();
             // Flush final cues if the backend reports them on another context just before returning.
@@ -109,6 +123,7 @@ public sealed class SubtitleSession : INotifyPropertyChanged
                 foreach (var cue in await service.LoadCuesAsync(cueId, token)) ReceiveCue(cue);
             token.ThrowIfCancellationRequested();
             Result = result; Completed = result.Succeeded;
+            if (result.Succeeded && !string.IsNullOrWhiteSpace(result.Error)) Warning = result.Error;
             Status = result.Succeeded ? $"Đã tạo {result.CueCount} cue · bản xuất mới, giữ tối thiểu 24 giờ." : result.Error ?? "Tạo phụ đề thất bại.";
             if (Completed) Progress = Progress with { Fraction = 1, Stage = "Hoàn tất", CueCount = result.CueCount };
         }
@@ -124,6 +139,11 @@ public sealed class SubtitleSession : INotifyPropertyChanged
         if (existing is not null)
         {
             if (existing.Revision >= cue.Revision || existing.EditedByUser) return;
+            if (existing.StartUs == cue.StartUs && existing.EndUs == cue.EndUs)
+            {
+                Cues[Cues.IndexOf(existing)] = cue;
+                return;
+            }
             Cues.Remove(existing);
         }
         int index = 0;

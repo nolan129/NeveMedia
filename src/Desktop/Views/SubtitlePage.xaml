@@ -17,6 +17,10 @@
                             <ComboBox ItemsSource="{Binding Sources}" SelectedIndex="{Binding SourceIndex}" Margin="0,4,0,10" AutomationProperties.Name="Ngôn ngữ nguồn"/>
                             <TextBlock Text="{DynamicResource SubtitleTargetLabel}" Style="{StaticResource Label}"/>
                             <ComboBox ItemsSource="{Binding Targets}" SelectedIndex="{Binding TargetIndex}" Margin="0,4,0,10" AutomationProperties.Name="Dịch sang"/>
+                            <TextBlock Text="Engine dịch" Style="{StaticResource Label}"/>
+                            <ComboBox ItemsSource="{Binding TranslationEngineNames}" SelectedIndex="{Binding TranslationEngineIndex}" Margin="0,4,0,10" AutomationProperties.Name="Engine dịch">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" MaxWidth="330"/></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
                             <TextBlock Text="{DynamicResource SubtitleProfileLabel}" Style="{StaticResource Label}"/>
                             <ComboBox ItemsSource="{Binding Profiles}" SelectedIndex="{Binding ProfileIndex}" Margin="0,4,0,8" AutomationProperties.Name="Chất lượng / model"/>
                             <TextBlock Text="{Binding ResourceHint}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
@@ -34,7 +38,11 @@
                     </Grid>
                     <DockPanel Margin="0,12,0,8"><Button Content="{DynamicResource SubtitleStartAction}" Command="{Binding RunCommand}" Padding="24,9" Background="{StaticResource AccentBrush}" Foreground="White"/><Button Content="{DynamicResource SubtitleCancelAction}" Command="{Binding CancelCommand}" Padding="16,9" Margin="10,0,0,0"/><TextBlock Text="{Binding Connection}" Style="{StaticResource Muted}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="12,0,0,0"/></DockPanel>
                     <Border Style="{StaticResource Card}" Margin="0,0,0,12">
-                        <StackPanel><TextBlock Text="{Binding Status}" TextWrapping="Wrap"/><ProgressBar Value="{Binding State.Progress.Fraction}" Maximum="1" Height="6" Margin="0,10,0,6"/><TextBlock Text="{Binding ProgressText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
+                        <StackPanel><TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+                            <Border BorderBrush="{StaticResource SubtitleBrush}" BorderThickness="1" CornerRadius="7" Padding="12" Margin="0,10,0,0" Visibility="{Binding State.HasWarning, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel><TextBlock Text="Cảnh báo dịch phụ đề" FontWeight="SemiBold" Foreground="{StaticResource SubtitleBrush}"/><TextBlock Text="{Binding State.Warning}" TextWrapping="Wrap" Foreground="{StaticResource SubtitleBrush}" Margin="0,4,0,0"/></StackPanel>
+                            </Border>
+                            <ProgressBar Value="{Binding State.Progress.Fraction}" Maximum="1" Height="6" Margin="0,10,0,6"/><TextBlock Text="{Binding ProgressText}" Style="{StaticResource Muted}" TextWrapping="Wrap"/>
                             <StackPanel><StackPanel.Style><Style TargetType="StackPanel"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding State.NeedsSetup}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></StackPanel.Style>
                                 <TextBlock Text="Chưa cài model / runtime cho lựa chọn hiện tại" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,10,0,5"/><Button Content="Cài đặt > Model &amp; Tài nguyên" Command="{Binding ModelsCommand}" HorizontalAlignment="Left" Padding="10,6"/>
                             </StackPanel>

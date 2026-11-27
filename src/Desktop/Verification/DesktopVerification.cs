@@ -47,6 +47,7 @@ internal static class DesktopVerification
         FakeSharingController sharing = new(interaction);
         using MainViewModel model = new(recorder, sharing, new FakeCaptureSourceProvider(), interaction, overlays);
         await OverlayVerification.Run(output, model, render, Check);
+        await TranslationUiVerification.Run(Check);
         var settings = model.Record;
         Check(model.Navigation.Count == 6, "exactly six navigation destinations");
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");

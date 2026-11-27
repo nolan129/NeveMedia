@@ -20,6 +20,13 @@ public sealed class SubtitleJobViewModel : ObservableObject
     {
         gateway = SubtitleGateway.For(shell); gateway.Job = this;
         ResetState(); gateway.ConnectionChanged += ConnectionChanged;
+        if (gateway.TranslationSettings is { } translation)
+            translation.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(TranslationSettingsViewModel.FileEngine) || !CanEdit) return;
+                State.TranslationEngine = translation.FileEngine;
+                Changed(nameof(TranslationEngineIndex)); Changed(nameof(ResourceHint)); _ = State.RefreshAvailability();
+            };
         PickCommand = new(async () =>
         {
             OpenFileDialog dialog = new() { CheckFileExists = true, Filter = "Video / âm thanh|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.mp3;*.wav;*.m4a;*.flac|Mọi file|*.*" };
@@ -38,11 +45,16 @@ public sealed class SubtitleJobViewModel : ObservableObject
     {
         var previous = state;
         if (state is not null) state.PropertyChanged -= StateChanged;
-        state = new(gateway.Service, gateway.Models, gateway.Runtime) { SourceArtifactId = source?.Artifact.Id };
+        state = new(gateway.Service, gateway.Models, gateway.Runtime)
+        {
+            SourceArtifactId = source?.Artifact.Id,
+            TranslationEngine = gateway.TranslationSettings?.FileEngine ?? TranslationEngines.Qwen
+        };
         if (previous is not null)
         {
             state.SourceLanguage = previous.SourceLanguage; state.TargetLanguage = previous.TargetLanguage; state.Profile = previous.Profile;
             state.ExportSrt = previous.ExportSrt; state.ExportVtt = previous.ExportVtt; state.ExportTxt = previous.ExportTxt;
+            state.TranslationEngine = gateway.TranslationSettings?.FileEngine ?? previous.TranslationEngine;
         }
         state.PropertyChanged += StateChanged; Changed(nameof(State));
     }
@@ -66,15 +78,30 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public string[] Sources { get; } = ["Tự nhận", "Tiếng Anh", "Tiếng Trung", "Tiếng Việt", "Tiếng Nhật", "Tiếng Hàn"];
     public string[] Targets { get; } = ["Không dịch", "Tiếng Việt", "Tiếng Anh", "Tiếng Trung"];
     public string[] Profiles { get; } = ["Cân bằng · turbo / GPU", "Nhẹ · small / GPU hoặc CPU", "CPU · small int8"];
+    public string[] TranslationEngineNames { get; } = ["Qwen3-4B – chất lượng cao (chậm hơn, cần ~4,5 GB VRAM)", "NLLB – nhanh"];
+    public int TranslationEngineIndex
+    {
+        get => State.TranslationEngine == TranslationEngines.Nllb ? 1 : 0;
+        set
+        {
+            if (!CanEdit || value is < 0 or > 1) return;
+            var engine = value == 0 ? TranslationEngines.Qwen : TranslationEngines.Nllb;
+            if (State.TranslationEngine == engine) return;
+            State.TranslationEngine = engine;
+            Changed(); Changed(nameof(ResourceHint)); _ = State.RefreshAvailability();
+        }
+    }
     public int SourceIndex { get => (int)State.SourceLanguage; set { State.SourceLanguage = (SubtitleSourceLanguage)value; Changed(); } }
-    public int TargetIndex { get => (int)State.TargetLanguage; set { State.TargetLanguage = (SubtitleTargetLanguage)value; Changed(); } }
-    public int ProfileIndex { get => (int)State.Profile; set { State.Profile = (SubtitleProfile)value; Changed(); Changed(nameof(ResourceHint)); } }
-    public string ResourceHint => ProfileIndex switch
+    public int TargetIndex { get => (int)State.TargetLanguage; set { State.TargetLanguage = (SubtitleTargetLanguage)value; Changed(); if (CanEdit) _ = State.RefreshAvailability(); } }
+    public int ProfileIndex { get => (int)State.Profile; set { State.Profile = (SubtitleProfile)value; Changed(); Changed(nameof(ResourceHint)); if (CanEdit) _ = State.RefreshAvailability(); } }
+    public string ResourceHint => (ProfileIndex switch
     {
         0 => "Turbo: ~1,1 GiB VRAM; RTF ~0,03 trên mẫu TTS PoC. Chưa bảo đảm với âm thanh thật.",
-        1 => "Small: ~0,4 GiB VRAM; nhẹ hơn nhưng có thể nhận sai tên/số. Dịch NLLB CPU ~0,9 GiB RAM.",
-        _ => "Small int8 CPU: ~0,9 GiB RAM; RTF ~0,1 trên mẫu TTS PoC. Dịch NLLB CPU ~0,5 giây/câu."
-    };
+        1 => "Small: ~0,4 GiB VRAM; nhẹ hơn nhưng có thể nhận sai tên/số.",
+        _ => "Small int8 CPU: ~0,9 GiB RAM; RTF ~0,1 trên mẫu TTS PoC."
+    }) + (State.TranslationEngine == TranslationEngines.Qwen
+        ? " Qwen3-4B: cần ~4,5 GB VRAM, dịch sau bước nhận dạng."
+        : " Dịch NLLB CPU: ~0,9 GiB RAM, ~0,5 giây/câu.");
     public IReadOnlyList<ExportedSubtitle> Files => State.Completed && outputs.Count > 0 ? State.Result?.Files ?? [] : [];
     public ExportedSubtitle? SelectedOutput { get => selectedOutput; set { selectedOutput = value; Changed(); Changed(nameof(HasOutput)); } }
     public AsyncCommand PickCommand { get; }
@@ -89,7 +116,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     {
         if (!CanEdit) throw new InvalidOperationException("Đang tạo phụ đề.");
         source = value; ResetState(); outputs.Clear(); selectedOutput = null; outputStatus = "";
-        foreach (var name in new[] { nameof(FileName), nameof(FileDetails), nameof(SourceIndex), nameof(TargetIndex), nameof(ProfileIndex), nameof(ResourceHint) }) Changed(name);
+        foreach (var name in new[] { nameof(FileName), nameof(FileDetails), nameof(SourceIndex), nameof(TargetIndex), nameof(ProfileIndex), nameof(TranslationEngineIndex), nameof(ResourceHint) }) Changed(name);
         Refresh();
     }
     public async Task LoadPath(string path, long duration = 0)
@@ -112,7 +139,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
             {
                 foreach (var file in result.Files) outputs.Add(await gateway.ValidateOutput(input, file));
                 selectedOutput = result.Files.FirstOrDefault();
-                if (outputs.Count == 0) outputStatus = "Không có bản xuất hoàn tất để chia sẻ.";
+                if (outputs.Count == 0 && !State.HasWarning) outputStatus = "Không có bản xuất hoàn tất để chia sẻ.";
             }
             catch (Exception error) { outputs.Clear(); selectedOutput = null; outputStatus = error.Message; }
             finally { preparing = false; }

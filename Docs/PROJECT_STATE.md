@@ -25,3 +25,9 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 
 ## Sau đợt C (2026-11-27)
 - M1 hoàn tất về mặt tự động: portable build + zip, ACCEPTANCE/COMPATIBILITY, lõi 219 / recorder 46 / Windows 218 test, build sạch. Còn nghiệm thu bằng tay (ACCEPTANCE.md 14 bước) và điền bảng tương thích.
+
+## M3b-0 (2026-11-27): engine dich
+- Xong + commit: Qwen3-4B local (worker 2 pha: ASR -> giai phong VRAM -> Qwen, cue rev1 pending -> rev2), Google NMT + Gemini 3.5 Flash-Lite (host, chi gui van ban), key DPAPI, meter ky tu thang, UI Cai dat 'Dich phu de' + chon engine o man phu de file, hop dong contracts/Ai/README.md (M3b-0).
+- Chay that (RTX 2060): Qwen sau Whisper turbo dinh VRAM ~5,6 GB/6,1 GB (sat tran); clip en 17,6s -> 17 s ca ASR+dich (RTF ~0,78); 19 cue file nguoi dung (vi) 83 s. Qwen doi khi de nguyen tu nuoc ngoai ('Subtitles').
+- Test: Tests 548 (6 skip), Recorder 86, Windows 369, Python 161, Desktop --self-test/--render-check OK.
+- CHUA lam: live (audio pipe MTA1, overlay) nen engine live moi chi la cai dat; chua thu Google/Gemini that (can key cua anh).

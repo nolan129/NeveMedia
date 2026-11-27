@@ -18,6 +18,7 @@ public sealed class SubtitleGateway
     private SubtitleGateway(MainViewModel shell) { this.shell = shell; }
     public event Action? ConnectionChanged;
     public bool Connected { get; private set; }
+    public TranslationSettingsViewModel? TranslationSettings { get; set; }
     public ISubtitleService Service { get; private set; } = new UnavailableAi();
     public IModelManager Models { get; private set; } = new UnavailableAi();
     public IAiRuntimeProbe Runtime { get; private set; } = new UnavailableAi();

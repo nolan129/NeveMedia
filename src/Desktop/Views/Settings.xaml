@@ -93,6 +93,16 @@
                         </StackPanel>
                     </Border>
                 </TabItem>
+                <TabItem Header="Dịch phụ đề">
+                    <Grid>
+                        <TextBlock Text="Chưa kết nối phần cài đặt dịch phụ đề." TextWrapping="Wrap">
+                            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Translation}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                        </TextBlock>
+                        <views:TranslationSettingsView DataContext="{Binding Translation}">
+                            <views:TranslationSettingsView.Style><Style TargetType="views:TranslationSettingsView"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></views:TranslationSettingsView.Style>
+                        </views:TranslationSettingsView>
+                    </Grid>
+                </TabItem>
                 <TabItem Header="{DynamicResource ModelResources}" views:AiModelsNavigation.Shell="{Binding Shell}">
                     <Border Style="{StaticResource Card}"><views:AiModelsView /></Border>
                 </TabItem>

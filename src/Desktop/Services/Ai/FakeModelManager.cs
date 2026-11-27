@@ -12,7 +12,8 @@ public sealed class FakeModelManager : IModelManager, IAiRuntimeProbe
         {
             new ModelDescriptor("whisper-turbo", "Whisper large-v3-turbo · GIẢ LẬP", ModelKind.Asr, "fixture/turbo", "fixture", 1_600_000_000, 1_600_000_000, "MIT", "Đa ngôn ngữ", "Nhận diện cân bằng"),
             new ModelDescriptor("whisper-small", "Whisper small · GIẢ LẬP", ModelKind.Asr, "fixture/small", "fixture", 480_000_000, 480_000_000, "MIT", "Đa ngôn ngữ", "Nhận diện nhẹ / CPU"),
-            new ModelDescriptor("nllb-600m", "NLLB-600M CT2 int8 · GIẢ LẬP", ModelKind.Translation, "fixture/nllb", "fixture", 650_000_000, 650_000_000, "CC-BY-NC-4.0", "Anh / Trung → Việt", "Dịch trên CPU")
+            new ModelDescriptor("nllb-600m", "NLLB-600M CT2 int8 · GIẢ LẬP", ModelKind.Translation, "fixture/nllb", "fixture", 650_000_000, 650_000_000, "CC-BY-NC-4.0", "Anh / Trung → Việt", "Dịch trên CPU"),
+            new ModelDescriptor("qwen3-4b", "Qwen3-4B CT2 int8 · GIẢ LẬP", ModelKind.Translation, "fixture/qwen", "fixture", 4_050_000_000, 4_043_029_177, "Apache-2.0", "Anh / Trung → Việt", "Dịch file chất lượng cao · ~4,5 GB VRAM")
         }.Select(d => new ModelStatus(d, installed ? ModelInstallState.Installed : ModelInstallState.NotInstalled, installed ? "fixture://models/" + d.Id : null, null, null)).ToList();
     }
     public Task<IReadOnlyList<ModelStatus>> ListAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<ModelStatus>>(models.ToArray());

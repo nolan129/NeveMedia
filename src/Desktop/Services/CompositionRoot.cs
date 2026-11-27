@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net.Http;
+using NeveMedia.Application.Ai;
+using NeveMedia.Infrastructure.Windows;
 using NeveMedia.Desktop.Services.Ai;
 using NeveMedia.Desktop.Services.MediaTools;
 using NeveMedia.Infrastructure.Ai;
@@ -29,6 +32,8 @@ internal sealed class CompositionRoot : IDisposable
     private WindowsResumeNotifications? resume;
     private CleanupHostedService? cleanupHost;
     private AiWorkerHost? aiWorker;
+    private HttpClient? translationHttp;
+    private TranslationSettingsViewModel? translationSettings;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -100,6 +105,28 @@ internal sealed class CompositionRoot : IDisposable
                 path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
+            string translationData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia");
+            translationHttp = new(new HttpClientHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false })
+            { Timeout = TimeSpan.FromSeconds(15) };
+            var translationKeys = new DpapiTranslationKeyStore(Path.Combine(translationData, "translation-keys.json"));
+            var translationUsage = new TranslationUsageMeter(Path.Combine(translationData, "translation-usage.json"));
+            translationSettings = new(translationKeys, translationUsage,
+                [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage), new GeminiTranslator(translationHttp, translationKeys, translationUsage)],
+                () => storage.Store.ExecuteAsync(s => Task.FromResult(new TranslationEngineChoice(
+                    s.GetSetting("ai.engine.file") ?? TranslationEngineChoice.Default.FileEngine,
+                    s.GetSetting("ai.engine.live") ?? TranslationEngineChoice.Default.LiveEngine))),
+                choice => storage.Store.ExecuteAsync(async s =>
+                {
+                    await s.AtomicAsync(() =>
+                    {
+                        s.SetSetting("ai.engine.file", choice.FileEngine); s.SetSetting("ai.engine.live", choice.LiveEngine);
+                        return Task.CompletedTask;
+                    });
+                    return true;
+                }));
+            model.Settings.ConfigureTranslation(translationSettings);
+            SubtitleGateway.For(model).TranslationSettings = translationSettings;
+            await translationSettings.InitializeAsync();
             // M2: compress / cut / convert / snapshot through ffmpeg (Tools\ beside the app, or PATH).
             // Without ffmpeg the editor stays in its honest "not connected" state instead of faking results.
             try
@@ -256,6 +283,7 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        translationSettings?.Dispose();
         host?.Dispose(); model?.Dispose(); recording?.Dispose();
         if (cleanupHost is not null)
         {
@@ -264,6 +292,7 @@ internal sealed class CompositionRoot : IDisposable
         }
         resume?.Dispose();
         if (aiWorker is not null) Task.Run(async () => await aiWorker.DisposeAsync()).GetAwaiter().GetResult();
+        translationHttp?.Dispose();
         if (clipboardApi is not null) Task.Run(async () => await clipboardApi.DisposeAsync()).GetAwaiter().GetResult();
         storage?.Dispose(); instance?.Dispose();
     }
