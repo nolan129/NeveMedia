@@ -43,3 +43,12 @@
 - Test: lõi 320 (4 skip = ffmpeg thật opt-in NM_FFMPEG_TESTS=1, NM_FFMPEG_SOURCE=<video>), recorder 86, Windows 271, Desktop 192 checks.
 - Chưa kiểm thật bằng GUI: màn 07 end-to-end, hiệu ứng click, thu âm theo ứng dụng (cần người kiểm); H.265 MKV; cắt nhanh lệch keyframe; hủy giữa chừng.
 - Tồn: giảm dung lượng portable (ffmpeg essentials thay full build); 3 lần thử H.265 vẫn hụt 88% — cân nhắc tinh chỉnh; process audio isolation chưa kiểm.
+
+## M3a (2026-11-27) — phụ đề AI cho file (đã làm)
+- Worker Python workers/ai (127 test unittest), host C# src/Infrastructure.Ai (AiWorkerHost, ModelManager, SubtitleService, SubtitleExporter/Timeline), UI màn 06 (tab Từ file), Cài đặt > Model & Tài nguyên, panel 'Phụ đề & Dịch' ở Player; nối CompositionRoot (worker khởi chạy lười, tự đóng sau 60s rảnh; không tải gì lúc khởi động).
+- Kiểm thật trên máy tham chiếu: tải model small qua worker thật (hash đạt); tạo phụ đề en->vi và zh->vi bằng worker thật + model turbo GPU (profile balanced) và small CPU: cue có mốc thời gian, dịch không rỗng.
+- Lỗi thật tìm ra khi chạy thật (test giả không bắt được) và đã sửa: worker Python mở named pipe đồng bộ nên ReadFile đang chờ chặn WriteFile -> handshake treo, host báo WorkerConnectTimeout. Sửa bằng PollingPipe (PeekNamedPipe rồi ReadFile). Cũng sửa: hủy tải model thiếu jobId (host gửi jobId=modelId).
+- Chất lượng quan sát (giọng TTS sạch): cue ngắn < ~1s ('请注意,') bị NLLB dịch ra câu dài bịa; một số câu zh dịch lệch ('字幕全部在本地生成'). Cần: gộp cue ngắn với cue kề trước khi dịch, thử NLLB 1.3B/M2M/Qwen ở M3b+; đánh giá bởi người hiểu tiếng Trung trên dữ liệu thật.
+- Cài runtime: workers/ai/Install-AiRuntime.ps1 (venv ở %LOCALAPPDATA%\NeveMedia\Runtimes\ai); portable chép mã worker nhưng KHÔNG kèm runtime/model.
+- Chưa làm (M3b): phụ đề trực tiếp (audio pipe MTA1, overlay), ghi hình kèm phụ đề, soft subtitle track, burn-in, trình sửa cue, glossary/LLM. Chưa kiểm GUI thật cho màn 06/Cài đặt model/panel Player (cần người kiểm).
+- Test: lõi 475 (6 skip = opt-in thật: NM_FFMPEG_TESTS, NM_AI_TESTS, NM_AI_DOWNLOAD, NM_AI_PROFILE, NM_AI_DUMP), recorder 86, Windows 317, Python 127, Desktop 192 checks.

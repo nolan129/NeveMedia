@@ -13,7 +13,7 @@ Cách dùng nhanh
 3. Bản tạm tự giữ 24 giờ rồi được dọn (chỉnh trong Cài đặt). Lưu vào máy nếu muốn giữ lâu dài.
 4. File gần đây: xem lại bản tạm / đã lưu / đã mở; xóa khỏi danh sách hoặc xóa file (vào Thùng rác).
 
-Nén / cắt / chuyển đổi video: dùng ffmpeg trong thư mục Tools\ (bản GPL, dùng cá nhân). Phụ đề AI (M3) chưa có. Một số cửa sổ/ứng dụng được bảo vệ nội dung
+Nén / cắt / chuyển đổi video: dùng ffmpeg trong thư mục Tools\ (bản GPL, dùng cá nhân). Phụ đề AI (tạo phụ đề từ file, dịch sang tiếng Việt): chạy workers\ai\Install-AiRuntime.ps1 một lần (cần Python 3.12 + mạng, ~2,3 GB), rồi vào Cài đặt > Model & Tài nguyên để tải model. Phụ đề trực tiếp / ghi hình kèm phụ đề / gắn chữ vào hình: chưa có (M3b). Một số cửa sổ/ứng dụng được bảo vệ nội dung
 có thể không quay được. Dán video bằng Ctrl+V phụ thuộc ứng dụng nhận; nếu không dán được hãy kéo thả hoặc dùng
 nút Đính kèm rồi chọn bản tạm ("Sao chép đường dẫn" trong menu ⋯).
 

@@ -45,6 +45,12 @@ foreach ($name in 'ffmpeg.exe', 'ffprobe.exe') {
     }
     if ($found -and (Test-Path $found)) { Copy-Item $found $tools -Force } else { Write-Warning "$name not found: compress/cut will be unavailable in this package." }
 }
+# Optional AI worker (Python sources only; the heavy runtime is created later by workers\ai\Install-AiRuntime.ps1 on demand).
+$ai = Join-Path $app 'workers\ai'
+New-Item -ItemType Directory -Force $ai | Out-Null
+Copy-Item (Join-Path $root 'workers\ai\neve_ai') $ai -Recurse -Force
+foreach ($name in 'requirements.txt', 'Install-AiRuntime.ps1', 'README.md') { Copy-Item (Join-Path $root "workers\ai\$name") $ai -Force }
+Get-ChildItem $ai -Recurse -Directory -Filter '__pycache__' | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $PSScriptRoot 'README-portable.txt') (Join-Path $app 'README.txt') -ErrorAction SilentlyContinue
 
 $size = (Get-ChildItem $app -Recurse -File | Measure-Object Length -Sum).Sum
