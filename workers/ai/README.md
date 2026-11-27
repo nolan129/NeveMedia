@@ -1,4 +1,4 @@
-# NeveMedia AI worker v1 — G1 / M3a
+# NeveMedia AI worker v1 — M3a / M3b-0
 
 Worker Python tùy chọn cho phụ đề offline. Chỉ thay đổi `workers/ai/**`;
 không thay chữ ký M3a, C#, solution, PoC hay bộ tài liệu trạng thái của orchestrator.
@@ -43,7 +43,7 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
 | `neve_ai/runtime.py` | Phiên bản package, CUDA DLL wheel, CUDA count, nvidia-smi argv + timeout |
 | `neve_ai/models.py` | Snapshot theo revision, tiến độ byte, SHA-256, giới hạn một ASR + một translator, unload/gc |
 | `neve_ai/asr.py` | PyAV PTS → PCM 16 kHz mono, faster-whisper adapter, cue rules |
-| `neve_ai/mt.py` | ISO → NLLB, tokenizer local, CT2, ngữ cảnh 2 cue, LRU cache, kiểm số/tên |
+| `neve_ai/mt.py` | NLLB/Qwen CT2, tokenizer local, LRU cache, kiểm số/tên |
 | `neve_ai/job.py` | Pipeline trên một thread, engine Protocol, progress/RTF, streaming CueFinal |
 | `neve_ai/errors.py` | Lỗi công khai đã loại nội dung nhạy cảm, OOM/CUDA/computeType |
 | `tests/test_*.py` | unittest, fake engine/decoder/transport/model/download; process con giả không hợp tác |
@@ -92,17 +92,45 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
 - NLLB CT2 int8 CPU là baseline ADR-5. AutoTokenizer đọc tokenizer.json local,
   `local_files_only=True`, `trust_remote_code=False`; không tải hay chạy Python từ repo model.
   Source token map có zh/en/vi/ja/ko/fr/de/es/ru/th/id; đích Việt dùng `vie_Latn`.
-- NLLB không phải model instruction: encode tối đa 2 cue trước đã dịch thành công, cùng source language,
-  và ép phần dịch cũ làm target_prefix; chỉ lấy suffix mới làm bản dịch cue hiện tại.
-  Context mỗi phía tối đa 96 token; câu hiện tại tối đa 384, input ≤512, decode ≤256, beam 1.
-  Context bị cắt từ cue cũ nhất, không cắt bừa chữ câu hiện tại.
+- NLLB không phải model instruction: dịch từng cue độc lập, target_prefix chỉ chứa mã ngôn ngữ đích.
+  Không đưa cue trước vào model; pipeline vẫn truyền tối đa 2 cue context theo chữ ký hiện có.
+  Câu hiện tại tối đa 384 token, input ≤512, decode ≤256, beam 1.
 - Cache LRU tối đa 2048 theo `(source ISO, target ISO, sourceText)`; không cache lỗi, xóa khi unload.
   Cache cố ý bỏ qua context theo khóa v1 được yêu cầu. Số dạng chữ số được so multiset, và acronym/
   tên mixed-case/tên Latin nhiều từ được bảo vệ theo heuristic. Sai/thiếu/thêm số, tên được bảo vệ
   bị mất, dịch rỗng hoặc quá dài → translatedText=null, translationPending, Warning.
   Những lỗi dịch khác cũng giữ pending; OOM trả JobFailed OutOfMemory, giải phóng model, không crash controller.
   **Không thể bảo đảm đúng mọi tên riêng, số viết bằng chữ hoặc độ trung thực ngữ nghĩa** bằng heuristic;
-  cần người hiểu en/zh/vi kiểm bản dịch thật, đặc biệt ngữ cảnh target_prefix.
+  cần người hiểu en/zh/vi kiểm bản dịch thật.
+
+## M3b-0: dịch Qwen3-4B CT2 int8 sau ASR
+
+- `LoadModels.translator.kind`: `nllb` (mặc định, nạp ngay như M3a) hoặc `qwen`;
+  giá trị khác trả `InvalidRequest`. Với Qwen, chỉ kiểm spec local và giữ một bản sao,
+  chưa gọi tokenizer/Generator; `ModelsLoaded.translatorLoadSeconds=0.0`.
+- Khi có `targetLanguage`, Qwen chạy hai pha: toàn bộ ASR cue phát ngay với revision 1,
+  `translationPending`, `translatedText=null`; sau đó đóng ASR (CT2 `unload_model`),
+  `gc.collect()` và dọn cache CUDA của torch nếu có (best-effort). CT2 không có API cache toàn cục.
+  Chỉ sau bước này mới nạp `ctranslate2.Generator`, bọc bằng `CachedTranslator`.
+- Pha dịch phát `JobProgress.stage=translate`, dịch tuần tự không context, phát lại cue
+  cùng id/mốc thời gian/source với revision 2, `final` và bản dịch. Cue lỗi/rỗng/sai số/tên
+  giữ nguyên pending, phát `Warning` và tiếp tục; OOM trong lúc **nạp** Qwen trả `JobFailed.OutOfMemory`.
+  Hủy pha dịch giữ cue đã phát hợp lệ, không phát rev2 từ kết quả đã hủy.
+  `JobDone` phát cuối, cueCount chỉ đếm cue ASR. ASR vẫn unloaded, host phải `LoadModels` trước job sau.
+- Nếu `targetLanguage=null`, chỉ ASR như cũ, không giải phóng ASR hoặc nạp Qwen.
+  Qwen chỉ hỗ trợ đích `vi`; nguồn: zh/en/ja/ko/fr/de/es/ru/th/id/vi.
+- Prompt system theo M3b-0 trong hợp đồng; user message chỉ chứa cue text, là **dữ liệu**.
+  Dùng chat template local với `tokenize=False, add_generation_prompt=True`, encode không
+  special tokens rồi chuyển token ids sang CT2 tokens. Greedy: `sampling_topk=1, beam_size=1`,
+  `include_prompt_in_result=False`; `max_length=96`, tăng lên 160 khi cue nguồn dài hơn 64 token.
+  Decode bỏ special tokens; bỏ khối `<think>`, tiền tố `Bản dịch:` và dấu ngoặc bao ngoài.
+  Không thay `validate_translation` hoặc cache dùng chung.
+- Tokenizer luôn `local_files_only=True, trust_remote_code=False`. Runtime cần `jinja2==3.1.6`
+  cho chat template (đã thêm requirements và kiểm import trong installer); không tự cài khi inference.
+- Kiểm chứng M3b-0: `pwsh -NoProfile -File workers/ai/run_tests.ps1` — **161/161 test đạt**,
+  gồm 127 test cũ giữ nguyên và 34 test mới bằng fake engine/tokenizer/factory/CUDA.
+  Không cài package, không tải model, không mạng/Hugging Face, không inference model thật.
+  Chưa xác minh chất lượng bản dịch, tốc độ hoặc đỉnh VRAM 6 GB với Qwen thật.
 
 ## Tải model và quyền sở hữu output
 

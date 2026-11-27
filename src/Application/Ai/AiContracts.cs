@@ -13,7 +13,8 @@ public sealed record SubtitleCue(string Id, long StartUs, long EndUs, string Sou
 /// <param name="TargetLanguage">null = transcript only; "vi" = Vietnamese translation.</param>
 /// <param name="Profile">"balanced" (turbo, GPU), "light" (small, GPU/CPU), "cpu" (small int8 on CPU).</param>
 public sealed record SubtitleRequest(string SourceArtifactId, string SourceLanguage, string? TargetLanguage, string Profile,
-    bool ExportSrt = true, bool ExportVtt = false, bool ExportTxt = false, long? StartUs = null, long? EndUs = null);
+    bool ExportSrt = true, bool ExportVtt = false, bool ExportTxt = false, long? StartUs = null, long? EndUs = null,
+    string TranslationEngine = TranslationEngines.Nllb);
 
 public sealed record SubtitleProgress(double Fraction, long ProcessedUs, int CueCount, string Stage, double? RealtimeFactor = null);
 public sealed record ExportedSubtitle(string Format, string ArtifactId, string Path);

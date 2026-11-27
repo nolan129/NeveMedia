@@ -160,7 +160,7 @@ def dispatch(kind, payload, models, emit, cancel):
         models.unload()
         emit("ModelsUnloaded", {})
     elif kind == "TranscribeFile":
-        run_job(payload, models.asr, models.translator, emit, cancel)
+        run_job(payload, models.asr, models.translator, emit, cancel, model_store=models)
     else:
         emit("JobFailed", dict(code="UnknownCommand", message="Lệnh AI không được hỗ trợ.", terminal=False))
 

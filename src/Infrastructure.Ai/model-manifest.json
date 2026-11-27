@@ -126,6 +126,28 @@
       "license": "CC-BY-NC-4.0",
       "repository": "JustFrederik/nllb-200-distilled-600M-ct2-int8"
     }
+  },
+  {
+    "files": [
+      { "name": "config.json", "bytes": 147, "sha256": "3361b85af004d8990d67a351aded9c60c3ef30bcd386a809b0c1dd80f93198ef" },
+      { "name": "generation_config.json", "bytes": 238, "sha256": "835fffe355c9438e7a25be099b3fccaa98350b83451f9fd2d99512e74f1ade48" },
+      { "name": "model.bin", "bytes": 4027735607, "sha256": "4307805dc2a0f2b7a10e2d514e4627db153924ad2d4a808dc9a3ea593c1d2083" },
+      { "name": "tokenizer.json", "bytes": 11422654, "sha256": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4" },
+      { "name": "tokenizer_config.json", "bytes": 9377, "sha256": "a62ff0a2472a0fa1b8eaabcb57c59b58afa42a22831dc141400b6e0cf2b65ce3" },
+      { "name": "vocabulary.json", "bytes": 3861154, "sha256": "bc2e9b64c2cacad6982f9fe1a13f947e145889d19119ad0ccd3f72e809cedd10" }
+    ],
+    "descriptor": {
+      "id": "qwen3-4b-instruct-2507-ct2-int8",
+      "name": "Qwen3-4B-Instruct-2507 CT2 int8 (dịch chất lượng cao)",
+      "kind": "translation",
+      "repository": "jncraton/Qwen3-4B-Instruct-2507-ct2-int8",
+      "revision": "ab26c167dd687295980bbfc9f6b696f455b794c4",
+      "license": "apache-2.0",
+      "languages": "en, zh -> vi (offline, file có sẵn)",
+      "purpose": "Dịch local chất lượng cao cho file có sẵn; cần ~4,5 GB VRAM, chạy sau nhận dạng",
+      "downloadBytes": 4050000000,
+      "installedBytes": 4043029177
+    }
   }
 ]
 

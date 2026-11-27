@@ -1,4 +1,4 @@
-"""Local NLLB CT2 translation with bounded two-cue context and an LRU cache."""
+"""Local NLLB/Qwen CT2 translation with validation and an LRU cache."""
 
 from collections import Counter, OrderedDict
 import re
@@ -94,6 +94,59 @@ class NllbTranslator:
             raise WorkerError("TranslationContextMismatch", "Model không giữ được ngữ cảnh dịch.")
         return self.tokenizer.decode(self.tokenizer.convert_tokens_to_ids(hypothesis[len(prefix):]),
                                      skip_special_tokens=True).strip()
+
+    def close(self):
+        if self.model is not None:
+            model, self.model = self.model, None
+            try:
+                model.unload_model()
+            finally:
+                self.tokenizer = None
+                del model
+
+
+class QwenTranslator:
+    LANGUAGE_NAMES = dict(zh="Chinese", en="English", ja="Japanese", ko="Korean", fr="French",
+                          de="German", es="Spanish", ru="Russian", th="Thai", id="Indonesian", vi="Vietnamese")
+    SYSTEM_PROMPT = ("You are a professional subtitle translator. Translate the user's {language} text into natural, "
+                     "concise spoken Vietnamese. Keep names and numbers. Output ONLY the Vietnamese translation, nothing else.")
+
+    def __init__(self, spec):
+        import ctranslate2
+        from transformers import AutoTokenizer
+        self.tokenizer = AutoTokenizer.from_pretrained(spec["path"], local_files_only=True, trust_remote_code=False)
+        self.model = ctranslate2.Generator(spec["path"], device=spec["device"], compute_type=spec["computeType"])
+
+    @staticmethod
+    def _clean(text):
+        text = re.sub(r"<think>.*?(?:</think>|\Z)", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+        wrappers = {'"': '"', "'": "'", "“": "”", "‘": "’", "«": "»", "(": ")", "[": "]", "{": "}"}
+        while text:
+            previous = text
+            text = re.sub(r"^Bản dịch\s*:\s*", "", text, flags=re.IGNORECASE).strip()
+            if len(text) >= 2 and wrappers.get(text[0]) == text[-1]:
+                text = text[1:-1].strip()
+            if text == previous:
+                break
+        if not text:
+            raise WorkerError("TranslationEmpty", "Model không trả bản dịch hợp lệ.")
+        return text
+
+    def translate(self, text, source, target, context, cancel):
+        check_cancel(cancel)
+        if source not in self.LANGUAGE_NAMES or target != "vi":
+            raise WorkerError("UnsupportedLanguage", "Ngôn ngữ dịch chưa được hỗ trợ.")
+        # Cue text is data in a separate user message; no preceding cues enter the prompt.
+        messages = [dict(role="system", content=self.SYSTEM_PROMPT.format(language=self.LANGUAGE_NAMES[source])),
+                    dict(role="user", content=text)]
+        prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        tokens = self.tokenizer.convert_ids_to_tokens(self.tokenizer.encode(prompt, add_special_tokens=False))
+        max_length = 160 if len(self.tokenizer.encode(text, add_special_tokens=False)) > 64 else 96
+        output = self.model.generate_batch([tokens], max_length=max_length, sampling_topk=1, beam_size=1,
+                                           include_prompt_in_result=False)[0]
+        check_cancel(cancel)
+        translated = self.tokenizer.decode(output.sequences_ids[0], skip_special_tokens=True)
+        return self._clean(translated)
 
     def close(self):
         if self.model is not None:

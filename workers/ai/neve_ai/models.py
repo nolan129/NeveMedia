@@ -101,6 +101,7 @@ def download_model(request, emit, cancel, snapshot=None):
 class ModelStore:
     def __init__(self, asr_factory=None, mt_factory=None):
         self.asr = self.translator = None
+        self.deferred_translator = None
         self.asr_factory = asr_factory
         self.mt_factory = mt_factory
 
@@ -118,6 +119,8 @@ class ModelStore:
         self.validate_spec(request.get("asr"))
         if request.get("translator") is not None:
             self.validate_spec(request["translator"])
+            if request["translator"].get("kind", "nllb") not in ("nllb", "qwen"):
+                raise WorkerError("InvalidRequest", "Loại model dịch không hợp lệ.")
         self.unload()
         configure_cuda()
         try:
@@ -126,9 +129,12 @@ class ModelStore:
             asr_seconds = time.monotonic() - start
             mt_seconds = 0.0
             if request.get("translator") is not None:
-                start = time.monotonic()
-                self.translator = CachedTranslator((self.mt_factory or NllbTranslator)(request["translator"]))
-                mt_seconds = time.monotonic() - start
+                if request["translator"].get("kind", "nllb") == "qwen":
+                    self.deferred_translator = dict(request["translator"])
+                else:
+                    start = time.monotonic()
+                    self.translator = CachedTranslator((self.mt_factory or NllbTranslator)(request["translator"]))
+                    mt_seconds = time.monotonic() - start
             return dict(asrLoadSeconds=asr_seconds, translatorLoadSeconds=mt_seconds, vramMiB=gpu_info()[2])
         except Exception as original:
             try:
@@ -137,8 +143,34 @@ class ModelStore:
                 raise original from cleanup
             raise
 
+    def release_asr(self):
+        asr, self.asr = self.asr, None
+        try:
+            if asr is not None:
+                # WhisperAsr.close unloads the underlying CTranslate2 model.
+                asr.close()
+        finally:
+            del asr
+            gc.collect()
+            try:
+                import torch
+                torch.cuda.empty_cache()
+            except Exception:
+                # Optional best-effort cache cleanup: CPU-only/absent CUDA is safe.
+                # CTranslate2 releases its allocations via unload_model, not a global cache API.
+                pass
+
+    def load_deferred_translator(self):
+        from .mt import CachedTranslator, QwenTranslator
+        if self.deferred_translator is None or self.asr is not None:
+            raise WorkerError("InvalidRequest", "Cần giải phóng ASR trước khi nạp model dịch chờ.")
+        if self.translator is None:
+            self.translator = CachedTranslator((self.mt_factory or QwenTranslator)(self.deferred_translator))
+        return self.translator
+
     def unload(self):
         old, self.asr, self.translator = (self.asr, self.translator), None, None
+        self.deferred_translator = None
         error = None
         try:
             for engine in old:

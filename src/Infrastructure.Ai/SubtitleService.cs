@@ -41,6 +41,8 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
         long receivedBytes = 0, lastEmitted = -1;
         MediaArtifact? source = null;
         IReadOnlyList<SubtitleCue> edits = [];
+        bool translationIncomplete = false;
+        const string qwenMemoryWarning = "Không đủ VRAM để dịch bằng Qwen; đã giữ phụ đề gốc. Thử NLLB hoặc đóng ứng dụng nặng.";
         try
         {
             Validate(request); work.Token.ThrowIfCancellationRequested();
@@ -69,8 +71,9 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
             var installed = (await models.ListAsync(work.Token)).Where(m => m.State == ModelInstallState.Installed && m.Path is not null)
                 .ToDictionary(m => m.Descriptor.Id, StringComparer.Ordinal);
             ModelStatus? translator = null;
-            if (request.TargetLanguage is not null && (!installed.TryGetValue(ModelManifest.Translator, out translator)))
-                throw new AiWorkerException("ModelMissing", "Chưa cài model dịch NLLB.");
+            bool qwen = request.TranslationEngine == TranslationEngines.Qwen;
+            if (request.TargetLanguage is not null && !installed.TryGetValue(qwen ? ModelManifest.TranslatorQwen : ModelManifest.Translator, out translator))
+                throw new AiWorkerException("ModelMissing", qwen ? "Chưa cài model dịch Qwen3-4B." : "Chưa cài model dịch NLLB.");
             var profiles = Profiles(request.Profile, capability.CudaAvailable).Where(p => installed.ContainsKey(p.ModelId)).ToArray();
             if (profiles.Length == 0) throw new AiWorkerException("ModelMissing", "Chưa cài model nhận diện phù hợp; cần Whisper small hoặc large-v3-turbo.");
             await worker.RunExclusiveAsync(async (session, ct) =>
@@ -80,19 +83,31 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
                 {
                     ct.ThrowIfCancellationRequested();
                     if (previous is not null) Warn("AI chuyển sang model/thiết bị nhẹ hơn sau lỗi nạp hoặc thiếu bộ nhớ.");
+                    bool transcribing = false;
                     try
                     {
                         await session.CommandAsync("LoadModels", new
                         {
                             asr = new { id = profile.ModelId, path = installed[profile.ModelId].Path, device = profile.Device, computeType = profile.ComputeType },
-                            translator = translator is null ? null : new { id = translator.Descriptor.Id, path = translator.Path, device = "cpu", computeType = "int8" }
+                            translator = translator is null ? null : new { id = translator.Descriptor.Id, path = translator.Path,
+                                kind = qwen ? "qwen" : "nllb", device = qwen && capability.CudaAvailable ? "cuda" : "cpu",
+                                computeType = qwen && capability.CudaAvailable ? "int8_float16" : "int8" }
                         }, cancellationToken: ct);
+                        transcribing = true;
                         var result = await session.CommandAsync("TranscribeFile", new
                         {
                             jobId, path = source.Path, sourceLanguage = request.SourceLanguage, targetLanguage = request.TargetLanguage,
                             startUs = request.StartUs, endUs = request.EndUs, vad = true, beamSize = 1
                         }, Accept, cancellationToken: ct);
                         if (result.Type == "JobCancelled") throw new OperationCanceledException("Worker đã hủy job.", ct);
+                        return true;
+                    }
+                    catch (AiWorkerException e) when (e.Code == "OutOfMemory" && qwen && translator is not null && transcribing &&
+                        generated.Count > 0 && generated.Values.All(c => c.Revision == 1 && c.Status == SubtitleCueStatus.TranslationPending))
+                    {
+                        // Deferred Qwen loading failed after phase 1. Do not restart ASR or discard its cues.
+                        translationIncomplete = true;
+                        Warn(qwenMemoryWarning);
                         return true;
                     }
                     catch (AiWorkerException e) when (e.Code is "OutOfMemory" or "ModelMissing" or "ModelLoadFailed" or "LoadFailed" or "CudaError" or "UnsupportedComputeType" or "RuntimeError")
@@ -106,7 +121,8 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
             work.Token.ThrowIfCancellationRequested();
             edits = await ReadPreviousEditsAsync(source.Id, work.Token);
             var all = SubtitleTimeline.PreserveEdits(generated.Values, edits);
-            var completed = await PublishAsync(source, request, all, false, job, directory, work.Token);
+            var completed = await PublishAsync(source, request, all, translationIncomplete, job, directory, work.Token);
+            if (translationIncomplete) completed = completed with { Succeeded = true, Error = qwenMemoryWarning };
             job = job.TransitionTo(JobState.Succeeded) with { Progress = 1, OutputId = completed.CuesArtifactId };
             await SaveJobAsync(job);
             return completed;
@@ -137,7 +153,8 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
                 cue = SubtitleTimeline.Clamp(cue with { EditedByUser = false });
                 generated[cue.Id] = cue;
                 var effective = SubtitleTimeline.PreserveEdits([cue], edits.Where(e => e.Id == cue.Id || e.StartUs < cue.EndUs && cue.StartUs < e.EndUs));
-                foreach (var emitted in effective.Where(c => c.StartUs >= lastEmitted)) { lastEmitted = emitted.StartUs; cues?.Report(emitted); }
+                foreach (var emitted in effective.Where(c => old is not null || c.StartUs >= lastEmitted))
+                { lastEmitted = Math.Max(lastEmitted, emitted.StartUs); cues?.Report(emitted); }
             }
             void Warn(string text) { Warning?.Invoke(text); progress?.Report(new(0, 0, generated.Count, "warning: " + text)); }
 
@@ -324,7 +341,10 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
     private static SubtitleResult Failed(string error) => new(false, null, [], 0, error);
     private static void Validate(SubtitleRequest r)
     {
+        if (TranslationEngines.IsCloud(r.TranslationEngine))
+            throw new ArgumentException("Engine cloud xử lý ở bước host sau, chưa hỗ trợ cho job file.");
         if (r.Profile is not ("balanced" or "light" or "cpu") || string.IsNullOrWhiteSpace(r.SourceLanguage) || r.SourceLanguage.Length > 12 ||
+            !TranslationEngines.IsLocal(r.TranslationEngine) ||
             r.TargetLanguage is not (null or "vi") || r.StartUs is < 0 || r.EndUs is <= 0 || r.EndUs is { } end && end <= (r.StartUs ?? 0))
             throw new ArgumentException("Yêu cầu phụ đề không hợp lệ.");
     }

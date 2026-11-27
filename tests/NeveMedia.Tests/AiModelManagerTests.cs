@@ -62,9 +62,9 @@ public class AiModelManagerTests
         Assert.Equal(before, f.Manager.ModelsRoot);
     }
     [Fact] public void Default_manifest_pins_all_revisions_and_hashes()
-    { var m = ModelManifest.LoadDefault(); Assert.Equal(3, m.Models.Count); Assert.All(m.Models, e => { Assert.Equal(40, e.Descriptor.Revision.Length); Assert.All(e.Files, f => Assert.Equal(64, f.Sha256.Length)); }); Assert.Equal("0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf", m.Models.Single(e => e.Descriptor.Id == ModelManifest.Turbo).Descriptor.Revision); }
+    { var m = ModelManifest.LoadDefault(); Assert.Equal(4, m.Models.Count); Assert.All(m.Models, e => { Assert.Equal(40, e.Descriptor.Revision.Length); Assert.All(e.Files, f => Assert.Equal(64, f.Sha256.Length)); }); Assert.Equal("0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf", m.Models.Single(e => e.Descriptor.Id == ModelManifest.Turbo).Descriptor.Revision); }
     [Fact] public void Manifest_metadata_contains_actual_sizes_and_licenses()
-    { var models = ModelManifest.LoadDefault().Models; Assert.Equal(486_212_372, models.Single(m => m.Descriptor.Id == ModelManifest.Small).Descriptor.InstalledBytes); Assert.Equal("CC-BY-NC-4.0", models.Single(m => m.Descriptor.Kind == ModelKind.Translation).Descriptor.License); }
+    { var models = ModelManifest.LoadDefault().Models; Assert.Equal(486_212_372, models.Single(m => m.Descriptor.Id == ModelManifest.Small).Descriptor.InstalledBytes); Assert.Equal("CC-BY-NC-4.0", models.Single(m => m.Descriptor.Id == ModelManifest.Translator).Descriptor.License); }
     [Fact] public async Task List_does_not_download_or_start_worker()
     { using var f = new Fixture(); Assert.Equal(ModelInstallState.NotInstalled, Assert.Single(await f.Manager.ListAsync()).State); Assert.Empty(f.Client.Commands); }
     [Fact] public async Task Install_verifies_hashes_then_atomically_marks_installed()

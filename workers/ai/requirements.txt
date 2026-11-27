@@ -9,3 +9,4 @@ numpy==2.5.5
 nvidia-cublas-cu12==12.9.2.10; sys_platform == 'win32'
 nvidia-cudnn-cu12==9.28.1.4; sys_platform == 'win32'
 sentencepiece==0.2.3
+jinja2==3.1.6

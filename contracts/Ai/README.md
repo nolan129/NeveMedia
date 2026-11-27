@@ -29,3 +29,13 @@ M3b adds a separate binary audio pipe (`MTA1` header, spec 12.5); M3a reads the 
 - ASR task is always `transcribe` (never Whisper `translate`); translation is a separate engine (NLLB CT2 int8).
 - Language codes: ISO for ASR (`zh`, `en`, ...); NLLB codes (`zho_Hans`, `eng_Latn`, `vie_Latn`) are mapped inside the worker. v1 tested pairs: zh->vi, en->vi.
 - Time: cue times are media timeline microseconds (decoded stream start offset normalised to 0 = start of file; `startUs` range requests are relative to the same timeline).
+
+## M3b-0: translation engines (ADR M3b-0)
+Host-visible engine ids: `nllb`, `qwen` (local, in worker), `google-nmt`, `gemini-flash-lite` (cloud, in host). See `src/Application/Ai/TranslationContracts.cs`.
+- `LoadModels.translator` gains `kind: "nllb"|"qwen"` (default `nllb`). `qwen` is DEFERRED: LoadModels only validates the spec and keeps it; the model is loaded after ASR.
+- Deferred engine (`qwen`) job flow in `TranscribeFile` when `targetLanguage` is set: phase 1 emits every ASR cue as `CueFinal{revision:1,status:"translationPending",translatedText:null}` (streams to UI);
+  then the worker UNLOADS the ASR model (free VRAM, `gc.collect()`, CUDA cache), loads Qwen, and phase 2 translates cues in order with `JobProgress{stage:"translate"}`,
+  re-emitting each translated cue as `CueFinal{same id, revision:2, status:"final", translatedText}`. A cue whose translation fails or fails `validate_translation` stays pending (no re-emit) + `Warning`. Cancel during phase 2 keeps phase-1 cues valid.
+  After the job the ASR model stays unloaded (host reloads on next `LoadModels`); `JobDone` is emitted last.
+- Qwen prompt (per cue, no context, greedy `sampling_topk=1`, `max_length` 96 -> 160 tokens for long cues): system = "You are a professional subtitle translator. Translate the user's <LANG> text into natural, concise spoken Vietnamese. Keep names and numbers. Output ONLY the Vietnamese translation, nothing else."; user = the cue text; chat template from the model's tokenizer (needs `jinja2`).
+- Cloud engines never go through the worker; the host translates `translationPending` cues itself (live: per final cue). Cloud engines get text only.

@@ -7,7 +7,8 @@ public sealed record ModelFile(string Name, long Bytes, string Sha256);
 public sealed record ModelManifestEntry(ModelDescriptor Descriptor, IReadOnlyList<ModelFile> Files);
 public sealed class ModelManifest
 {
-    public const string Turbo = "large-v3-turbo", Small = "small", Translator = "nllb-200-distilled-600M-ct2-int8";
+    public const string Turbo = "large-v3-turbo", Small = "small", Translator = "nllb-200-distilled-600M-ct2-int8",
+        TranslatorQwen = "qwen3-4b-instruct-2507-ct2-int8";
     public IReadOnlyList<ModelManifestEntry> Models { get; }
     public ModelManifest(IEnumerable<ModelManifestEntry> models)
     {

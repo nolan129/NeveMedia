@@ -42,7 +42,7 @@ def validate_request(request):
 
 
 def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit, cancel,
-            decoder=decode_chunks, clock=time.monotonic):
+            decoder=decode_chunks, clock=time.monotonic, *, model_store=None):
     job_id = request.get("jobId")
     started = clock()
     cue_count, processed, total = 0, 0, 0
@@ -50,6 +50,9 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
     rules, context = CueRules(), deque(maxlen=2)
     detected = None if request.get("sourceLanguage") == "auto" else request.get("sourceLanguage")
     lower = request.get("startUs") or 0
+    deferred = (model_store is not None and model_store.deferred_translator is not None
+                and bool(request.get("targetLanguage")))
+    pending = []
 
     def progress(stage, position=None):
         nonlocal last_progress, processed
@@ -84,7 +87,10 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                     check_cancel(cancel)
                     cue = dict(id=str(uuid.uuid4()), **normalized, translatedText=None,
                                sourceLanguage=detected, revision=1, status="final")
-                    if request.get("targetLanguage"):
+                    if deferred:
+                        cue["status"] = "translationPending"
+                        pending.append(cue)
+                    elif request.get("targetLanguage"):
                         try:
                             if translator is None:
                                 raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
@@ -111,6 +117,38 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
             # Silence must also advance progress.
             progress("asr", chunk.end_us)
         check_cancel(cancel)
+        if deferred:
+            model_store.release_asr()
+            asr = None
+            check_cancel(cancel)
+            translator = model_store.load_deferred_translator()
+            check_cancel(cancel)
+            # Stage transition must be visible even if ASR finished inside the throttle window.
+            last_progress = float("-inf")
+            progress("translate")
+            for cue in pending:
+                check_cancel(cancel)
+                progress("translate")
+                check_cancel(cancel)
+                try:
+                    # The shared cache bypasses inference for equal languages; Qwen still only supports target vi.
+                    if request["targetLanguage"] != "vi":
+                        raise WorkerError("UnsupportedLanguage", "Ngôn ngữ dịch chưa được hỗ trợ.")
+                    translated = translator.translate(cue["sourceText"], cue["sourceLanguage"],
+                                                      request["targetLanguage"], [], cancel)
+                    check_cancel(cancel)
+                    translated = validate_translation(cue["sourceText"], translated)
+                except Cancelled:
+                    raise
+                except Exception as exc:
+                    check_cancel(cancel)
+                    code, message = failure(exc)
+                    emit("Warning", dict(code=code, message=message))
+                    continue
+                check_cancel(cancel)
+                emit("CueFinal", dict(jobId=job_id, cue=dict(cue, translatedText=translated,
+                                                            revision=2, status="final")))
+            check_cancel(cancel)
         seconds = max(0, clock() - started)
         emit("JobDone", dict(jobId=job_id, cueCount=cue_count, detectedLanguage=detected,
                              seconds=seconds, realtimeFactor=seconds / (processed / 1_000_000) if processed else 0.0))

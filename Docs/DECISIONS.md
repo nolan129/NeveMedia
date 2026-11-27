@@ -14,3 +14,11 @@
 - ADR-3 Clipboard: **CF_HDROP + STA + revoke trong một lần OpenClipboard** (PoC3, 9/9 test, publish 200 MiB ~31 ms). Còn chờ người kiểm paste Explorer.
 - ADR-4 UI: WPF-UI, khung 9 màn dựng được (PoC4); dùng làm nền src/Desktop.
 - ADR-5 AI: **faster-whisper (CTranslate2) mặc định**: turbo int8_float16 (~1 GiB VRAM, RTF ~0,03) cho GPU; small CPU int8 (RTF ~0,1) làm dự phòng. Dịch **NLLB-600M CT2 int8 trên CPU** (0,5 s/câu). whisper.cpp/M2M/Qwen chưa benchmark; hoãn sang M3 (không chặn M1/M2). Python runtime tải khi bật AI lần đầu (venv ~2,3 GB gồm CUDA wheels).
+
+## ADR M3b-0: Benchmark model dich lon (2026-11-27, RTX 2060 6GB, 16 cau en/zh->vi, chrF tu tao + doc tay)
+- NLLB-600M (dang dung): chrF en 69-71 / zh 68-70, ~140-210ms/cau GPU, +1.0GB VRAM.
+- NLLB-1.3B: khong tot hon (en 58-63), +1.9GB. Loai.
+- NLLB-3.3B beam4: en 66 / zh 64.5, ~360ms, +4.4GB VRAM. Muot hon nhung dat VRAM, khong hon ro ve diem.
+- MADLAD-3B: en 62-65 / zh 56-64, 1s/cau, +3.5GB. Loai.
+- Qwen3-4B-Instruct-2507 (CT2 int8, apache-2.0): en 70.6 / zh 63.9, ~0.9-1.0s/cau, +4.4GB VRAM. Van phong tu nhien nhat (giu ten/so, khong lan chu Anh), nhung vai loi nghia ('Hoi nghi', '15 gio').
+- Ket luan: khong model lon nao thang ro rang 600M ve diem; chat luong cam tinh tot nhat la Qwen3-4B va NLLB-3.3B. Huong: giu NLLB-600M cho live (nhanh), them tuy chon 'chat luong cao' (Qwen3-4B, offline, can ~4.4GB VRAM -> chay khi Whisper da giai phong) vao M3b.
