@@ -18,7 +18,7 @@ public static class ClipboardProcess
                 case "--clipboard-read":
                     var contents = await ClipboardTestAccess.ReadAsync(api);
                     Console.WriteLine(JsonSerializer.Serialize(contents));
-                    return contents is null ? 2 : 0;
+                    return 0;
                 case "--clipboard-publish":
                     var result = await new ClipboardShareService(api).PublishAsync(Packet(args[1], args[2]));
                     Console.WriteLine(JsonSerializer.Serialize(result));

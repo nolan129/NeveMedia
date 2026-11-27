@@ -59,7 +59,7 @@ public sealed class RecordingController : IRecordingController
             result = null; stop = null; userStop = false;
             var storage = await getStorage();
             service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
-                new RecorderBackend(request, await TakePreparedHostAsync(request)), new RecordingOutputProbe(),
+                new RecorderBackend(request, await TakePreparedHostAsync(request, cancellationToken)), new RecordingOutputProbe(),
                 new RecordingDisk(), ProcessLivenessProbe.Current, readyRetention: storage.ReadyRetention);
             service.Changed += OnChanged; service.Completed += OnCompleted;
             long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
@@ -102,12 +102,16 @@ public sealed class RecordingController : IRecordingController
         await Task.Run(async () => await warm.Host.DisposeAsync());
         warm.Cts.Dispose();
     }
-    private async Task<RecorderProcessHost> TakePreparedHostAsync(RecordingRequest request)
+    private async Task<RecorderProcessHost> TakePreparedHostAsync(RecordingRequest request, CancellationToken cancellationToken)
     {
         var warm = prepared; prepared = null;
         if (warm is not null && warm.Request == request)
         {
-            try { await warm.Connect; warm.Cts.Dispose(); return warm.Host; }
+            try { await warm.Connect.WaitAsync(cancellationToken); warm.Cts.Dispose(); return warm.Host; }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {   // Start was cancelled while the warm worker was still handshaking: abort the handshake now, do not wait for the connect timeout
+                await DisposePreparedAsync(warm); throw;
+            }
             catch { await DisposePreparedAsync(warm); }              // fall back to a cold launch
         }
         else if (warm is not null) await DisposePreparedAsync(warm);

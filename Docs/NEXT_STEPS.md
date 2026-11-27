@@ -26,3 +26,10 @@
 - Công tắc viền: có ở Cài đặt > Quay màn hình và thêm ngay trên màn Quay.
 - Tab Cài đặt dàn ngang phía trên.
 - Tồn: NativeClipboardTests.ImmediateFileClipboardSurvivesPublisherProcessExit chập chờn (~1/3 lần, NullReferenceException) — test clipboard thật liên tiến trình, không liên quan thay đổi này; cần điều tra.
+
+## Đợt C (2026-11-27)
+- Đã có: đóng gói portable (packaging/Build-Portable.ps1 -> packaging/out/NeveMedia-portable-*.zip, 163 MB, self-contained x64), README portable, Docs/COMPATIBILITY.md (khung), Docs/ACCEPTANCE.md (55 tiêu chí: 11 đạt tự động, 2 thiếu test, 24 cần kiểm tay, 18 chưa áp dụng M1; 14 bước kiểm tay ưu tiên).
+- Đã sửa: E2-F01 (hủy Start ngắt handshake đã Prepare); test clipboard chập chờn (nguyên nhân: nhiều tiến trình test cùng chạm clipboard hệ thống; không chạy test song song nhiều worker); 13 test vòng đời RecordingController.
+- Test hiện tại: lõi 219, recorder 46, Windows 218, Desktop 99 checks + render; build 0 lỗi 0 cảnh báo.
+- Tiếp: anh kiểm tay theo ACCEPTANCE.md (14 bước) + điền COMPATIBILITY.md; M2 (nén/cắt video màn 07, H.265, process audio, hiệu ứng click, player nâng cao); M3 AI; M4.
+- Lưu ý vận hành: không chạy nhiều worker/tiến trình test cùng lúc khi test dùng clipboard thật.

@@ -120,13 +120,27 @@ public sealed class NativeClipboardTests
         { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         start.ArgumentList.Add(typeof(ClipboardProcess).Assembly.Location);
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        return Process.Start(start)!;
+        return Process.Start(start) ?? throw new IOException("Could not start the clipboard test process.");
     }
     private static async Task<string> RunChild(params string[] args)
     {
         using var child = StartChild(args);
         var output = child.StandardOutput.ReadToEndAsync(); var error = child.StandardError.ReadToEndAsync();
-        await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.True(child.ExitCode == 0, await error); return await output;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        try
+        {
+            await child.WaitForExitAsync(timeout.Token);
+            var streams = await Task.WhenAll(output, error).WaitAsync(timeout.Token);
+            Assert.True(child.ExitCode == 0, $"Child exit={child.ExitCode}; stdout={streams[0]}; stderr={streams[1]}");
+            return streams[0];
+        }
+        finally
+        {
+            if (!child.HasExited)
+            {
+                child.Kill(entireProcessTree: true);
+                await child.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+        }
     }
 }

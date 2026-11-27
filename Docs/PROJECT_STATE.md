@@ -22,3 +22,6 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 ## Cập nhật sau đợt D
 - Test hiện tại (Claude tự chạy): lõi 214, recorder 46, Windows 195, Desktop 99 checks + 192 render checks; build 0 lỗi 0 cảnh báo.
 - Đã có thêm: Prepare khi đếm ngược, viền khi quay, chọn vùng trước/chỉnh sau, nhớ vùng, tùy chọn viền, màn 09 dữ liệu thật.
+
+## Sau đợt C (2026-11-27)
+- M1 hoàn tất về mặt tự động: portable build + zip, ACCEPTANCE/COMPATIBILITY, lõi 219 / recorder 46 / Windows 218 test, build sạch. Còn nghiệm thu bằng tay (ACCEPTANCE.md 14 bước) và điền bảng tương thích.
