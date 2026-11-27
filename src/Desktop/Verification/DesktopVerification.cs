@@ -156,7 +156,7 @@ internal static class DesktopVerification
                     var root = (FrameworkElement)window.Content;
                     root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); root.UpdateLayout();
-                    if (size.Width == 1000 && page is "home" or "record" or "result") Save(root, size, Path.Combine(output, page + ".png"));
+                    if (size.Width == 1000 && page is "home" or "record" or "result" or "settings") Save(root, size, Path.Combine(output, page + ".png"));
                     check(root.ActualWidth > 0 && root.ActualHeight > 0, $"layout {page} {size.Width}x{size.Height}");
                 }
             }

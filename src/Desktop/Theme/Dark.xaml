@@ -100,10 +100,28 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TabItem">
-                    <RadioButton Style="{StaticResource DefaultToggleButtonStyle}" Content="{TemplateBinding Header}" IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Padding="12,9" HorizontalContentAlignment="Left" Foreground="{StaticResource ForegroundBrush}" />
+                    <RadioButton Style="{StaticResource DefaultToggleButtonStyle}" Content="{TemplateBinding Header}" IsChecked="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}" Padding="12,9" HorizontalAlignment="Stretch" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" Foreground="{StaticResource ForegroundBrush}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+    <!-- Settings tab strip: equal-width tabs packed edge to edge (4 columns, rows as needed) instead of WPF TabPanel row justification. -->
+    <Style x:Key="UniformTabControl" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+                        <UniformGrid Grid.Row="0" Columns="4" IsItemsHost="True" Margin="0,0,0,10" />
+                        <ContentPresenter Grid.Row="1" ContentSource="SelectedContent" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="UniformTabItem" TargetType="TabItem" BasedOn="{StaticResource {x:Type TabItem}}">
+        <Setter Property="Margin" Value="0" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
     </Style>
     <SolidColorBrush x:Key="AccentButtonBackground" Color="{StaticResource SystemAccentColor}" />
     <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{StaticResource SystemAccentColorLight1}" />
