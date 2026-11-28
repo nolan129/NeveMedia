@@ -19,6 +19,8 @@ public sealed class SettingsViewModel : PageViewModel
     private OverlayPreferences durableOverlay = new();
     private readonly IArtifactStore? overlayStore;
     public TranslationSettingsViewModel? Translation { get; private set; }
+    public LiveOverlaySettingsViewModel? LiveOverlay { get; private set; }
+    public void ConfigureLiveOverlay(LiveOverlaySettingsViewModel value) { LiveOverlay = value; Changed(nameof(LiveOverlay)); }
     public void ConfigureTranslation(TranslationSettingsViewModel value) { Translation = value; Changed(nameof(Translation)); }
     public SettingsViewModel(MainViewModel shell, MainRecordingPreferences? preferences = null,
         Func<string?>? chooseFolder = null, Func<Task>? cleanupNow = null, IArtifactStore? overlayStore = null) : base(shell)
@@ -194,6 +196,7 @@ public sealed class SettingsViewModel : PageViewModel
     {
         Changed(nameof(IsWorking)); Changed(nameof(CanEdit)); Shell.SharingActivityChanged();
     }
-    public Task FlushAsync() => Task.WhenAll(pending, overlayPending, Translation?.FlushAsync() ?? Task.CompletedTask);
+    public Task FlushAsync() => Task.WhenAll(pending, overlayPending, Translation?.FlushAsync() ?? Task.CompletedTask,
+        LiveOverlay?.FlushAsync() ?? Task.CompletedTask);
     internal void FlushOverlayWrites() => overlayPending.GetAwaiter().GetResult();
 }

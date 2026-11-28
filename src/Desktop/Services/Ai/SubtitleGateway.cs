@@ -19,6 +19,13 @@ public sealed class SubtitleGateway
     public event Action? ConnectionChanged;
     public bool Connected { get; private set; }
     public TranslationSettingsViewModel? TranslationSettings { get; set; }
+    public LiveSubtitleViewModel? Live { get; set; }
+    public bool TranslationRequested { get; set; }
+    public static event Action<MainViewModel>? TranslationSettingsRequested;
+    public void OpenTranslation()
+    {
+        TranslationRequested = true; shell.Navigate("settings"); TranslationSettingsRequested?.Invoke(shell);
+    }
     public ISubtitleService Service { get; private set; } = new UnavailableAi();
     public IModelManager Models { get; private set; } = new UnavailableAi();
     public IAiRuntimeProbe Runtime { get; private set; } = new UnavailableAi();

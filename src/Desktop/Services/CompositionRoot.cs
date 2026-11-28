@@ -17,6 +17,8 @@ using NeveMedia.Desktop.Services.Sharing;
 using NeveMedia.Domain;
 using NeveMedia.Infrastructure.Storage;
 using NeveMedia.Infrastructure.Windows.Sharing;
+using NeveMedia.Infrastructure.Ai.Live;
+using NeveMedia.Infrastructure.Windows.Audio;
 
 namespace NeveMedia.Desktop.Services;
 
@@ -34,6 +36,10 @@ internal sealed class CompositionRoot : IDisposable
     private AiWorkerHost? aiWorker;
     private HttpClient? translationHttp;
     private TranslationSettingsViewModel? translationSettings;
+    private LiveSubtitleViewModel? live;
+    private ILiveAudioCapture? liveCapture;
+    private LiveOverlaySettingsViewModel? liveOverlaySettings;
+    private LiveSubtitleOverlayController? liveOverlay;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -110,8 +116,8 @@ internal sealed class CompositionRoot : IDisposable
             { Timeout = TimeSpan.FromSeconds(15) };
             var translationKeys = new DpapiTranslationKeyStore(Path.Combine(translationData, "translation-keys.json"));
             var translationUsage = new TranslationUsageMeter(Path.Combine(translationData, "translation-usage.json"));
-            translationSettings = new(translationKeys, translationUsage,
-                [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage), new GeminiTranslator(translationHttp, translationKeys, translationUsage)],
+            ITextTranslator[] translators = [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage), new GeminiTranslator(translationHttp, translationKeys, translationUsage)];
+            translationSettings = new(translationKeys, translationUsage, translators,
                 () => storage.Store.ExecuteAsync(s => Task.FromResult(new TranslationEngineChoice(
                     s.GetSetting("ai.engine.file") ?? TranslationEngineChoice.Default.FileEngine,
                     s.GetSetting("ai.engine.live") ?? TranslationEngineChoice.Default.LiveEngine))),
@@ -127,6 +133,19 @@ internal sealed class CompositionRoot : IDisposable
             model.Settings.ConfigureTranslation(translationSettings);
             SubtitleGateway.For(model).TranslationSettings = translationSettings;
             await translationSettings.InitializeAsync();
+            void DispatchLive(Action action)
+            {
+                if (!dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(action);
+            }
+            var monitors = new[] { new LiveMonitorChoice("", "Màn hình chính (mặc định)") }
+                .Concat(System.Windows.Forms.Screen.AllScreens.Select((s, i) => new LiveMonitorChoice(s.DeviceName,
+                    $"Màn hình {i + 1} · {s.Bounds.Width} × {s.Bounds.Height}"))).ToArray();
+            liveOverlaySettings = new(() => LiveOverlayPreferences.LoadAsync(storage.Store), p => p.SaveAsync(storage.Store), monitors, DispatchLive);
+            await liveOverlaySettings.InitializeAsync();
+            liveOverlaySettings.SetCaptureNotice(OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041)
+                ? "Sẽ kiểm tra khả năng ẩn khỏi capture khi overlay xuất hiện."
+                : "Windows này chưa hỗ trợ ẩn overlay khỏi video (cần Windows 10 2004 trở lên).");
+            model.Settings.ConfigureLiveOverlay(liveOverlaySettings);
             // M2: compress / cut / convert / snapshot through ffmpeg (Tools\ beside the app, or PATH).
             // Without ffmpeg the editor stays in its honest "not connected" state instead of faking results.
             try
@@ -154,13 +173,23 @@ internal sealed class CompositionRoot : IDisposable
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
+                liveCapture = new WasapiLiveAudioCapture();
+                var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
+                var subtitleGateway = SubtitleGateway.For(model);
+                live = new(liveService, new WasapiLiveAudioDevices(), DispatchLive,
+                    () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);
+                subtitleGateway.Live = live;
+                translationSettings.PropertyChanged += LiveTranslationChanged;
+                UpdateLiveEngine();
+                liveOverlay = new(live, liveOverlaySettings);
+                await live.RefreshAsync();
             }
             catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
             cleanupHost.Changed += CleanupChanged;
             PresentCleanupStatus(cleanupHost.Status);
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
-            host = new(window, model, interaction);
+            host = new(window, model, interaction, StopLiveForWindow);
             window.IsVisibleChanged += (_, _) =>
             {
                 if (disposed || model.CurrentPage != model.Result) return;
@@ -179,6 +208,21 @@ internal sealed class CompositionRoot : IDisposable
                 MessageBox.Show(UiText.Format("OperationError", error.Message), UiText.Get("AppName"));
             System.Windows.Application.Current.Shutdown(1);
         }
+    }
+    private void LiveTranslationChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => UpdateLiveEngine();
+    private void UpdateLiveEngine()
+    {
+        if (live is null || translationSettings is null) return;
+        var cloud = translationSettings.LiveEngine == TranslationEngines.Gemini ? translationSettings.Gemini : translationSettings.Google;
+        live.UpdateEngine(translationSettings.LiveEngine, cloud.HasKey, cloud.KeyChecked);
+    }
+    private async Task StopLiveForWindow(bool exit)
+    {
+        if (live is not null)
+        {
+            if (exit) await live.ShutdownAsync(); else await live.StopForCloseAsync();
+        }
+        if (exit && liveOverlaySettings is not null) await liveOverlaySettings.ShutdownAsync();
     }
     private async Task OpenActivatedMedia(string path)
     {
@@ -283,6 +327,20 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
+        liveOverlay?.Dispose();
+        var liveShutdown = live?.ShutdownAsync() ?? Task.CompletedTask;
+        var overlayShutdown = liveOverlaySettings?.ShutdownAsync() ?? Task.CompletedTask;
+        Task.Run(async () =>
+        {
+            try
+            {
+                try { await liveShutdown.ConfigureAwait(false); }
+                finally { if (liveCapture is not null) await liveCapture.DisposeAsync().ConfigureAwait(false); }
+                await overlayShutdown.ConfigureAwait(false);
+            }
+            finally { if (aiWorker is not null) await aiWorker.DisposeAsync().ConfigureAwait(false); }
+        }).GetAwaiter().GetResult();
         translationSettings?.Dispose();
         host?.Dispose(); model?.Dispose(); recording?.Dispose();
         if (cleanupHost is not null)
@@ -291,7 +349,6 @@ internal sealed class CompositionRoot : IDisposable
             Task.Run(async () => await cleanupHost.DisposeAsync()).GetAwaiter().GetResult();
         }
         resume?.Dispose();
-        if (aiWorker is not null) Task.Run(async () => await aiWorker.DisposeAsync()).GetAwaiter().GetResult();
         translationHttp?.Dispose();
         if (clipboardApi is not null) Task.Run(async () => await clipboardApi.DisposeAsync()).GetAwaiter().GetResult();
         storage?.Dispose(); instance?.Dispose();

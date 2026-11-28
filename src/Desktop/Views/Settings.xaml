@@ -93,7 +93,8 @@
                         </StackPanel>
                     </Border>
                 </TabItem>
-                <TabItem Header="Dịch phụ đề">
+                <TabItem Header="Phụ đề trực tiếp"><views:LiveOverlaySettingsView DataContext="{Binding LiveOverlay}"/></TabItem>
+                <TabItem Header="Dịch phụ đề" views:LiveTranslationNavigation.Shell="{Binding Shell}">
                     <Grid>
                         <TextBlock Text="Chưa kết nối phần cài đặt dịch phụ đề." TextWrapping="Wrap">
                             <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Translation}" Value="{x:Null}"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>

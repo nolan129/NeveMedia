@@ -1,0 +1,212 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using NeveMedia.Application.Ai;
+using NeveMedia.Desktop.Services.Ai;
+
+namespace NeveMedia.Desktop.ViewModels;
+
+public sealed class LiveSubtitleViewModel : ObservableObject
+{
+    private readonly ILiveSubtitleService service;
+    private readonly ILiveAudioDevices devices;
+    private readonly Action<Action> dispatch;
+    private readonly Func<Task<string?>> availability;
+    private CancellationTokenSource? startup;
+    private Task serviceOperation = Task.CompletedTask;
+    private Task? shutdown;
+    private bool closed, running, refreshing, serviceTransition, failed;
+    private int transitions;
+    private bool Transitioning => transitions > 0 || serviceTransition;
+    private int sourceKindIndex, sourceIndex, targetIndex, profileIndex;
+    private string status = "Đã dừng", unavailableReason = "Đang kiểm tra runtime AI…";
+    private string notice = "";
+    private string engine = TranslationEngines.GoogleNmt;
+    private bool hasKey, keyChecked;
+    private IReadOnlyList<LiveAudioDevice> allDevices = [];
+    private LiveDeviceChoice? device;
+    public LiveSubtitleViewModel(ILiveSubtitleService service, ILiveAudioDevices devices, Action<Action> dispatch,
+        Func<Task<string?>> availability, Action openModels, Action openTranslation)
+    {
+        this.service = service; this.devices = devices; this.dispatch = dispatch; this.availability = availability;
+        StartCommand = new(StartAsync, Fail, () => CanStart);
+        StopCommand = new(StopAsync, Fail, () => CanStop);
+        RefreshCommand = new(RefreshAsync, Fail, () => CanEdit && !refreshing);
+        ModelsCommand = new(_ => openModels()); TranslationCommand = new(_ => openTranslation());
+        service.CueChanged += CueReceived; service.StatusChanged += StatusReceived;
+        RebuildDevices();
+    }
+    public ObservableCollection<LiveTranscriptRow> Cues { get; } = [];
+    public ObservableCollection<LiveDeviceChoice> Devices { get; } = [];
+    public string[] SourceKinds { get; } = ["Âm thanh hệ thống", "Micro"];
+    public string[] Sources { get; } = ["Tự nhận", "Tiếng Anh", "Tiếng Trung", "Tiếng Việt", "Tiếng Nhật", "Tiếng Hàn"];
+    public string[] Targets { get; } = ["Tiếng Việt", "Chỉ chép chữ"];
+    public string[] Profiles { get; } = ["Cân bằng · turbo / GPU", "Nhẹ · small / GPU hoặc CPU", "CPU · small int8"];
+    public int SourceKindIndex { get => sourceKindIndex; set { if (CanEdit && value is 0 or 1 && Set(ref sourceKindIndex, value)) RebuildDevices(); } }
+    public int SourceIndex { get => sourceIndex; set { if (CanEdit && value is >= 0 and <= 5) Set(ref sourceIndex, value); } }
+    public int TargetIndex { get => targetIndex; set { if (CanEdit && value is 0 or 1 && Set(ref targetIndex, value)) Changed(nameof(PrivacyWarning)); } }
+    public int ProfileIndex { get => profileIndex; set { if (CanEdit && value is >= 0 and <= 2) Set(ref profileIndex, value); } }
+    public LiveDeviceChoice? SelectedDevice { get => device; set { if (CanEdit) Set(ref device, value); } }
+    public bool CanEdit => !closed && !running && !Transitioning;
+    public bool CanStart => CanEdit && !refreshing && unavailableReason.Length == 0;
+    public bool CanStop => !closed && running && !Transitioning;
+    public bool IsRunning => running;
+    public bool IsTransitioning => Transitioning;
+    public string Status => status;
+    public string ServiceNotice => notice;
+    public string StartLabel => unavailableReason.Length == 0 ? "Bắt đầu · Ctrl+Alt+L" : "Bắt đầu chưa khả dụng";
+    public string UnavailableReason => unavailableReason;
+    public bool NeedsModels => (unavailableReason + status + notice).Contains("model", StringComparison.OrdinalIgnoreCase) ||
+        (unavailableReason + status + notice).Contains("runtime", StringComparison.OrdinalIgnoreCase) ||
+        (unavailableReason + status + notice).Contains("Python", StringComparison.OrdinalIgnoreCase);
+    public string EngineLabel => engine == TranslationEngines.Nllb ? "NLLB — offline" :
+        (engine == TranslationEngines.Gemini ? "Gemini 3.5 Flash-Lite" : "Google NMT") +
+        (!keyChecked ? " — đang kiểm tra key" : hasKey ? " — đã có key" : " — chưa có key — dùng NLLB offline (cần model)");
+    public string PrivacyWarning => targetIndex == 0 && TranslationEngines.IsCloud(engine)
+        ? "Văn bản nhận dạng sẽ gửi tới Google khi có key. Thiếu key: dùng NLLB nếu đã cài, nếu chưa cài thì chỉ chép chữ." : "Xử lý cục bộ trên máy.";
+    public AsyncCommand StartCommand { get; }
+    public AsyncCommand StopCommand { get; }
+    public AsyncCommand RefreshCommand { get; }
+    public RelayCommand ModelsCommand { get; }
+    public RelayCommand TranslationCommand { get; }
+    public event Action<SubtitleCue>? CuePresented;
+    public event Action? Stopped;
+    public void UpdateEngine(string id, bool present, bool checkedKey)
+    {
+        engine = id; hasKey = present; keyChecked = checkedKey;
+        Changed(nameof(EngineLabel)); Changed(nameof(PrivacyWarning));
+    }
+    public async Task RefreshAsync()
+    {
+        if (!CanEdit || refreshing) return;
+        refreshing = true; Notify();
+        try
+        {
+            var reason = await Task.Run(availability);
+            var found = await Task.Run(devices.List);
+            if (closed) return;
+            unavailableReason = reason ?? ""; allDevices = found; RebuildDevices();
+        }
+        catch (Exception) { if (!closed) unavailableReason = "Không đọc được runtime hoặc thiết bị âm thanh. Hãy làm mới để thử lại."; throw; }
+        finally { refreshing = false; if (!closed) Notify(); }
+    }
+    private void RebuildDevices()
+    {
+        string? selected = device?.Id;
+        Devices.Clear(); Devices.Add(new(null, "Mặc định hệ thống"));
+        foreach (var item in allDevices.Where(d => (int)d.Kind == sourceKindIndex))
+            Devices.Add(new(item.Id, item.Name + (item.IsDefault ? " · mặc định" : "")));
+        device = Devices.FirstOrDefault(d => d.Id == selected) ?? Devices[0]; Changed(nameof(SelectedDevice));
+    }
+    public async Task StartAsync()
+    {
+        if (!CanStart) return;
+        transitions++; failed = false; notice = ""; status = "Đang khởi động"; Cues.Clear(); Stopped?.Invoke(); Notify();
+        startup?.Dispose(); startup = new();
+        var token = startup.Token;
+        var request = new LiveSubtitleRequest((LiveAudioSourceKind)sourceKindIndex, device?.Id,
+            new[] { "auto", "en", "zh", "vi", "ja", "ko" }[sourceIndex], targetIndex == 0 ? "vi" : null,
+            engine, new[] { "balanced", "light", "cpu" }[profileIndex]);
+        try
+        {
+            serviceOperation = Task.Run(() => service.StartAsync(request, token));
+            await serviceOperation;
+            // Listening is only established by the service, never by a timer/fake progress.
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { if (!closed) { running = false; serviceTransition = false; status = "Đã dừng"; Stopped?.Invoke(); } }
+        catch (Exception error) { if (!closed) Fail(error); }
+        finally { transitions--; if (!closed) Notify(); }
+    }
+    public async Task StopAsync()
+    {
+        if (!CanStop) return;
+        transitions++; status = "Đang dừng"; Notify();
+        try
+        {
+            serviceOperation = Task.Run(service.StopAsync); await serviceOperation;
+            if (!closed) { running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
+        }
+        catch (Exception error) { if (!closed) { serviceTransition = false; status = "Lỗi · " + error.Message; } }
+        finally { transitions--; if (!closed) Notify(); }
+    }
+    public async Task ToggleAsync() { if (CanStop) await StopAsync(); else if (CanStart) await StartAsync(); }
+    public async Task StopForCloseAsync()
+    {
+        if (closed) return;
+        transitions++; startup?.Cancel(); status = "Đang dừng"; Notify();
+        var pending = serviceOperation;
+        serviceOperation = Task.Run(async () =>
+        {
+            try { await pending.ConfigureAwait(false); }
+            catch (Exception) { /* Failed/cancelled startup still needs StopAsync cleanup. */ }
+            await service.StopAsync().ConfigureAwait(false);
+        });
+        try { await serviceOperation; running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
+        finally { transitions--; if (!closed) Notify(); }
+    }
+    private void CueReceived(SubtitleCue cue) => dispatch(() =>
+    {
+        if (closed || !running && !Transitioning) return;
+        int index = -1;
+        for (int i = 0; i < Cues.Count; i++) if (Cues[i].Id == cue.Id) { index = i; break; }
+        if (index >= 0)
+        {
+            if (Cues[index].Cue.Revision >= cue.Revision) return;
+            Cues[index] = new(cue);
+        }
+        else
+        {
+            // Partials stay at the bottom; finals/gaps arriving out of order use media time.
+            int insert = 0;
+            while (insert < Cues.Count && !Cues[insert].IsPartial && Cues[insert].Cue.StartUs <= cue.StartUs) insert++;
+            Cues.Insert(cue.Status == SubtitleCueStatus.Partial ? Cues.Count : insert, new(cue));
+            // UI history is bounded and transient; the host owns its independent session budget.
+            if (Cues.Count > 2000) Cues.RemoveAt(0);
+        }
+        CuePresented?.Invoke(cue);
+    });
+    private void StatusReceived(LiveStatus value) => dispatch(() =>
+    {
+        if (closed) return;
+        serviceTransition = value.State is "starting" or "stopping";
+        failed = value.State == "failed";
+        if (!string.IsNullOrWhiteSpace(value.Message)) notice = value.Message;
+        running = value.State is "starting" or "listening" or "speech" or "degraded" or "stopping";
+        status = (value.State switch
+        {
+            "starting" => "Đang khởi động", "listening" => "Đang nghe", "speech" => "Có tiếng nói",
+            "degraded" => $"Chậm (backlog {value.BacklogSeconds:0.#} s)", "stopping" => "Đang dừng",
+            "failed" => "Lỗi", _ => "Đã dừng"
+        }) + (string.IsNullOrWhiteSpace(value.Message) ? "" : " · " + value.Message);
+        if (!running) Stopped?.Invoke();
+        Notify();
+    });
+    private void Fail(Exception error)
+    {
+        status = "Lỗi · " + error.Message; running = serviceTransition = false; failed = true; Stopped?.Invoke(); Notify();
+    }
+    private void Notify()
+    {
+        foreach (string name in new[] { nameof(CanEdit), nameof(CanStart), nameof(CanStop), nameof(IsRunning), nameof(IsTransitioning),
+            nameof(Status), nameof(StartLabel), nameof(UnavailableReason), nameof(NeedsModels), nameof(ServiceNotice) }) Changed(name);
+        CommandManager.InvalidateRequerySuggested();
+    }
+    // Called on the UI thread before teardown. Cleanup awaits only the raw background operation,
+    // never its UI continuation, so the OnExit fallback cannot deadlock the Dispatcher.
+    public Task ShutdownAsync()
+    {
+        if (shutdown is not null) return shutdown;
+        closed = true; startup?.Cancel();
+        service.CueChanged -= CueReceived; service.StatusChanged -= StatusReceived; Stopped?.Invoke();
+        var pending = serviceOperation;
+        shutdown = Task.Run(async () =>
+        {
+            try { await pending.ConfigureAwait(false); }
+            catch (Exception) { /* Start errors are already surfaced by the UI; still release the session. */ }
+            await service.StopAsync().ConfigureAwait(false);
+            startup?.Dispose();
+        });
+        return shutdown;
+    }
+}
+
+public sealed record LiveDeviceChoice(string? Id, string Name);

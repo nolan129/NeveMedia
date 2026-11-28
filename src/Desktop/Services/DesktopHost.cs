@@ -17,9 +17,11 @@ internal sealed class DesktopHost : IDisposable
     private FloatingRecorderWindow? floating;
     private readonly RecordingBorderController border = new();
     private bool exiting, exitRequested;
-    public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction)
+    private readonly Func<bool, Task> stopLive;
+    public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction, Func<bool, Task>? stopLive = null)
     {
         this.window = window; this.model = model; this.interaction = interaction;
+        this.stopLive = stopLive ?? (_ => Task.CompletedTask);
         Forms.ContextMenuStrip menu = new();
         menu.Items.Add(UiText.Get("OpenApp"), null, (_, _) => window.Dispatcher.Invoke(interaction.ShowMain));
         menu.Items.Add(UiText.Get("ExitCompletely"), null, (_, _) => window.Dispatcher.Invoke(Exit));
@@ -30,15 +32,28 @@ internal sealed class DesktopHost : IDisposable
         model.Settings.PropertyChanged += BorderSettingChanged;
     }
     private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
-    private void Closing(object? sender, CancelEventArgs e)
+    private async void Closing(object? sender, CancelEventArgs e)
     {
         if (exiting) return;
-        if (model.IsBusy)
+        e.Cancel = true;
+        if (exitRequested) return;
+        exitRequested = true;
+        try
         {
-            e.Cancel = true; window.Hide(); model.Report("TrayHidden");
-            tray.ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
+            if (model.IsBusy)
+            {
+                window.Hide(); model.Report("TrayHidden");
+                tray.ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
+                await stopLive(false);
+            }
+            else
+            {
+                await stopLive(true); await model.Settings.FlushAsync();
+                exiting = true; System.Windows.Application.Current.Shutdown();
+            }
         }
-        else { exiting = true; System.Windows.Application.Current.Shutdown(); }
+        catch (Exception error) { model.ReportError(error); }
+        finally { exitRequested = false; }
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -83,6 +98,7 @@ internal sealed class DesktopHost : IDisposable
                 }
                 if (model.IsBusy) return;
             }
+            await stopLive(true); await model.Settings.FlushAsync();
             exiting = true; System.Windows.Application.Current.Shutdown();
         }
         catch (Exception error) { model.ReportError(error); }

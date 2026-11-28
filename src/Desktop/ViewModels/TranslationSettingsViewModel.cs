@@ -39,10 +39,10 @@ public sealed class TranslationSettingsViewModel : ObservableObject, IDisposable
     public string Status => status;
     public string LiveStatus => LiveEngine switch
     {
-        TranslationEngines.Nllb => "NLLB offline · chưa kết nối phụ đề trực tiếp.",
+        TranslationEngines.Nllb => "NLLB offline · dùng cho phụ đề trực tiếp.",
         _ when !(LiveEngine == TranslationEngines.GoogleNmt ? Google : Gemini).KeyChecked => "Đang kiểm tra key…",
         _ when !(LiveEngine == TranslationEngines.GoogleNmt ? Google : Gemini).HasKey => "Chưa có key — sẽ dùng NLLB offline",
-        _ => "Đã lưu key · chưa kết nối phụ đề trực tiếp."
+        _ => "Đã lưu key · sẵn sàng dịch phụ đề trực tiếp."
     };
     public const string PrivacyWarning = "Văn bản đã nhận dạng (không phải âm thanh/video) sẽ được gửi tới Google. Gói miễn phí của Gemini có thể dùng nội dung để cải thiện sản phẩm của Google. Chỉ bật khi anh đồng ý.";
     public async Task InitializeAsync()

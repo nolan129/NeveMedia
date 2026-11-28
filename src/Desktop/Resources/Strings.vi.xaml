@@ -148,7 +148,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="Storage" xml:space="preserve">Lưu trữ &amp; Dọn dẹp</sys:String>
     <sys:String x:Key="RecordHotkey" xml:space="preserve">Bắt đầu / Dừng: Ctrl + Alt + R</sys:String>
     <sys:String x:Key="PauseHotkey" xml:space="preserve">Tạm dừng / Tiếp tục: Ctrl + Alt + P</sys:String>
-    <sys:String x:Key="SubtitleHotkey" xml:space="preserve">Phụ đề: Ctrl + Alt + S</sys:String>
+    <sys:String x:Key="SubtitleHotkey" xml:space="preserve">Phụ đề trực tiếp: Ctrl + Alt + L</sys:String>
     <sys:String x:Key="Hotkeys" xml:space="preserve">Phím tắt</sys:String>
     <sys:String x:Key="AboutPoC" xml:space="preserve">NeveMedia · PoC4 UI · .NET 10 + WPF-UI 4.3.0</sys:String>
     <sys:String x:Key="AboutUpdate" xml:space="preserve">Giới thiệu &amp; Cập nhật</sys:String>
