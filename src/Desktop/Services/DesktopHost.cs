@@ -40,6 +40,7 @@ internal sealed class DesktopHost : IDisposable
         exitRequested = true;
         try
         {
+            if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
             if (model.IsBusy)
             {
                 window.Hide(); model.Report("TrayHidden");
@@ -87,6 +88,7 @@ internal sealed class DesktopHost : IDisposable
         exitRequested = true;
         try
         {
+            if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
             if (model.IsBusy)
             {
                 if (!interaction.Confirm("ConfirmExit")) return;

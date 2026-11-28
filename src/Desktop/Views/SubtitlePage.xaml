@@ -48,7 +48,7 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="Cue theo thời gian nguồn · cập nhật dần" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+                    <DockPanel Margin="0,0,0,6"><Button Content="Chỉnh sửa" Command="{Binding EditCuesCommand}" DockPanel.Dock="Right" Padding="12,6"/><TextBlock Text="Cue theo thời gian nguồn · cập nhật dần" Style="{StaticResource Label}" VerticalAlignment="Center"/></DockPanel>
                     <DataGrid ItemsSource="{Binding State.Cues}" AutoGenerateColumns="False" IsReadOnly="True" Height="190" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column">
                         <DataGrid.Columns><DataGridTextColumn Header="Bắt đầu" Binding="{Binding StartUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Kết thúc" Binding="{Binding EndUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Gốc" Binding="{Binding SourceText}" Width="*"/><DataGridTextColumn Header="Dịch" Binding="{Binding TranslatedText}" Width="*"/></DataGrid.Columns>
                     </DataGrid>

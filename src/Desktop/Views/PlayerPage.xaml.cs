@@ -29,6 +29,7 @@ public partial class PlayerPage : UserControl
             try
             {
                 await playback.Open(path);
+                if (CueEditorPlayerLink.For(shell).Take(path) is { } position) await playback.SeekCueWhenReady(path, position);
                 if (PlayerSubtitleActivation.Take(shell, path) is { } subtitle) await playback.LoadGeneratedSubtitle(subtitle);
             }
             catch (Exception error) { playback.Fail(error); }

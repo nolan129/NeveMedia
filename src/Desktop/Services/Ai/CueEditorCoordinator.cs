@@ -1,0 +1,72 @@
+using System.Runtime.CompilerServices;
+using NeveMedia.Application.Ai;
+using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Desktop.Views;
+using NeveMedia.Desktop.Services.Recording;
+using NeveMedia.Desktop.Services.Sharing;
+using NeveMedia.Infrastructure.Storage;
+using NeveMedia.Infrastructure.Windows.Sharing;
+
+namespace NeveMedia.Desktop.Services.Ai;
+
+public sealed class CueEditorCoordinator(MainViewModel shell)
+{
+    private static readonly ConditionalWeakTable<MainViewModel, CueEditorCoordinator> instances = new();
+    public static CueEditorCoordinator For(MainViewModel shell) => instances.GetValue(shell, s => new(s));
+    private CueEditorWindow? window;
+    private readonly Dictionary<string, string> savedVersions = new(StringComparer.Ordinal);
+    private bool opening;
+    public async Task OpenAsync(MediaEditorSource source, string cuesArtifactId)
+    {
+        if (opening) return;
+        opening = true;
+        try
+        {
+            while (savedVersions.TryGetValue(cuesArtifactId, out var latest)) cuesArtifactId = latest;
+            if (window is { } existing && existing.Editor.BaseCuesArtifactId == cuesArtifactId) { existing.Activate(); return; }
+            if (!await TryCloseAsync()) return;
+            var gateway = SubtitleGateway.For(shell);
+            if (gateway.Service is not ISubtitleEditService edits) throw new InvalidOperationException("Dịch vụ chưa hỗ trợ lưu chỉnh sửa phụ đề.");
+            var cues = await gateway.Service.LoadCuesAsync(cuesArtifactId);
+            var editor = new CueEditorViewModel(edits, cuesArtifactId, cues, source.Artifact.DurationMicroseconds);
+            string lastVersion = cuesArtifactId;
+            editor.PropertyChanged += (_, change) =>
+            {
+                if (change.PropertyName != nameof(CueEditorViewModel.LastResult) || editor.LastResult?.CuesArtifactId is not { } savedId || savedId == lastVersion) return;
+                savedVersions[lastVersion] = savedId; lastVersion = savedId;
+            };
+            editor.SeekRequested += async position =>
+            {
+                try
+                {
+                    if (!await CueEditorPlayerLink.For(shell).SeekAsync(source.Artifact.Path, position))
+                        shell.ReportMessage("Chọn ‘Mở trong player’ trong trình sửa phụ đề để mở video và tua tới cue.");
+                }
+                catch (Exception error) { shell.ReportError(error); }
+            };
+            editor.OpenPlayerRequested += async position =>
+            {
+                try { await CueEditorPlayerLink.For(shell).OpenAsync(shell, source.Artifact.Path, position); }
+                catch (Exception error) { shell.ReportError(error); }
+            };
+            editor.ExportRequested += async files =>
+            {
+                var storage = await RecordingStorage.Current;
+                var exporter = new CueEditorExportService(storage.Store, storage.Leases, storage.Roots, storage.Clock,
+                    ProcessLivenessProbe.Current, new NativeSaveFileDialog(), new StreamingSaveFileOperations(storage.Roots));
+                foreach (var file in files)
+                {
+                    await gateway.ValidateOutput(source, file);
+                    if (!await Task.Run(() => exporter.ExportAsync(file))) break;
+                }
+            };
+            var created = new CueEditorWindow(editor) { Owner = System.Windows.Application.Current.MainWindow };
+            window = created;
+            created.Closed += (_, _) => { if (ReferenceEquals(window, created)) window = null; };
+            created.Show();
+        }
+        finally { opening = false; }
+    }
+    public Task<bool> TryCloseAsync() => window?.TryCloseAsync() ?? Task.FromResult(true);
+}

@@ -39,6 +39,11 @@ public sealed class SubtitleJobViewModel : ObservableObject
         CopyPathCommand = new(() => Share(1), Fail, () => HasOutput);
         LocationCommand = new(() => Share(2), Fail, () => HasOutput);
         PlayerCommand = new(OpenPlayer, Fail, () => HasOutput && Files.Any(f => f.Format.Equals("srt", StringComparison.OrdinalIgnoreCase)));
+        EditCuesCommand = new(async () =>
+        {
+            if (source is not null && State.Result?.CuesArtifactId is { } id)
+                await CueEditorCoordinator.For(shell).OpenAsync(source, id);
+        }, Fail, () => CanEditCues);
         if (gateway.TakeSource() is { } pending) Load(pending);
     }
     private void ResetState()
@@ -61,12 +66,13 @@ public sealed class SubtitleJobViewModel : ObservableObject
     private void StateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Refresh();
     private void Refresh()
     {
-        foreach (var name in new[] { nameof(CanEdit), nameof(HasOutput), nameof(Status), nameof(ProgressText), nameof(Files), nameof(SelectedOutput) }) Changed(name);
+        foreach (var name in new[] { nameof(CanEdit), nameof(CanEditCues), nameof(HasOutput), nameof(Status), nameof(ProgressText), nameof(Files), nameof(SelectedOutput) }) Changed(name);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public SubtitleSession State => state;
     public bool Connected => gateway.Connected;
     public bool CanEdit => !State.IsBusy && !preparing;
+    public bool CanEditCues => CanEdit && source is not null && State.Result?.CuesArtifactId is not null && gateway.Service is ISubtitleEditService;
     public bool HasOutput => CanEdit && State.Completed && outputs.Count > 0 && SelectedOutput is not null;
     public string Connection => !Connected ? "AI chưa kết nối" : gateway.Service is FakeSubtitleService ? "GIẢ LẬP AI · chỉ dùng test / render" : "AI cục bộ · file nguồn được giữ nguyên";
     public string Status => outputStatus.Length > 0 ? outputStatus : State.Status;
@@ -112,6 +118,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public AsyncCommand CopyPathCommand { get; }
     public AsyncCommand LocationCommand { get; }
     public AsyncCommand PlayerCommand { get; }
+    public AsyncCommand EditCuesCommand { get; }
     public void Load(MediaEditorSource value)
     {
         if (!CanEdit) throw new InvalidOperationException("Đang tạo phụ đề.");

@@ -138,6 +138,7 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
     private void Update(PlayerSnapshot value)
     {
         snapshot = value;
+        if (pendingCueSeek is not null) _ = FlushCueSeek();
         if (value.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended && pendingGeneratedSubtitle is not null)
             _ = FlushGeneratedSubtitle();
         SelectionChanged();

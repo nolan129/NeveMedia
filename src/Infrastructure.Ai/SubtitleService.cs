@@ -17,7 +17,7 @@ public sealed record SubtitleServiceOptions
 /// <summary>Offline optional AI jobs. Source leases and output reservations are independent of recorder/playback.</summary>
 public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager leases, JobAdmissionService admission,
     ICacheRoots roots, IClock clock, QuotaPolicy quota, ProcessIdentity owner, IAiRuntimeProbe runtime, IModelManager models,
-    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null) : ISubtitleService
+    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null) : ISubtitleService, ISubtitleEditService
 {
     private readonly IAiDiskSpace disk = disk ?? new AiDiskSpace();
     private readonly SubtitleServiceOptions options = options ?? new();
@@ -232,8 +232,114 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
         finally { await leases.ReleaseAsync(lease.Id, owner); }
     }
 
+    public Task<SubtitleResult> SaveEditsAsync(string baseCuesArtifactId, IReadOnlyList<SubtitleCue> edited,
+        bool exportSrt, bool exportVtt, bool exportTxt, CancellationToken cancellationToken = default)
+    {
+        // Snapshot on the caller's context; neither file IO nor export serialization runs on the UI thread.
+        var snapshot = edited.ToArray();
+        return Task.Run(() => SaveEditsCoreAsync(baseCuesArtifactId, snapshot, exportSrt, exportVtt, exportTxt, cancellationToken));
+    }
+
+    private async Task<SubtitleResult> SaveEditsCoreAsync(string baseId, IReadOnlyList<SubtitleCue> edited,
+        bool srt, bool vtt, bool txt, CancellationToken ct)
+    {
+        // No Activities/RunExclusive: editing must work during a live session or a file AI job.
+        var held = new List<OperationLease>();
+        Job? job = null;
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var heartbeatStop = new CancellationTokenSource();
+        Task heartbeat = Task.CompletedTask;
+        try
+        {
+            work.Token.ThrowIfCancellationRequested(); EntityId.Validate(baseId);
+            var basis = await store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(baseId) ?? throw new KeyNotFoundException("Không tìm thấy bản phụ đề gốc.")), work.Token);
+            basis.EnsureReady();
+            if (basis.Kind != ArtifactKind.Subtitle || !Path.GetExtension(basis.Path).Equals(".json", StringComparison.OrdinalIgnoreCase) || basis.ParentId is null)
+                throw new ArgumentException("Bản gốc phải là artifact cue JSON có media nguồn.");
+            held.Add(await leases.AcquireAsync(basis.Id, basis.Revision, LeaseKind.Ai, owner, cancellationToken: work.Token));
+            var source = await store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(basis.ParentId) ?? throw new KeyNotFoundException("Không tìm thấy media nguồn.")), work.Token);
+            source.EnsureReady();
+            held.Add(await leases.AcquireAsync(source.Id, source.Revision, LeaseKind.Ai, owner, cancellationToken: work.Token));
+            heartbeat = KeepAliveAsync();
+            var previous = await LoadCuesAsync(baseId, work.Token);
+            var cues = SubtitleEdits.Prepare(edited, previous, source.DurationUs, this.options.MaximumCues);
+            long receivedBytes = 0;
+            foreach (var cue in cues)
+            {
+                work.Token.ThrowIfCancellationRequested();
+                receivedBytes = checked(receivedBytes + JsonSerializer.SerializeToUtf8Bytes(cue, AiMessage.Json).Length);
+                if (receivedBytes > this.options.OutputBudgetBytes / 4) throw new IOException("Phụ đề vượt ngân sách output.");
+            }
+            string jobId = EntityId.New(), directory = Path.Combine(roots.ManagedRoots[0], "Ai", jobId);
+            roots.EnsureManagedPath(Path.Combine(directory, "cues.json"));
+            if (Directory.Exists(directory)) throw new IOException("Không tái sử dụng thư mục output cũ.");
+            var request = new SubtitleRequest(source.Id, "auto", null, "cpu", srt, vtt, txt);
+            string[] paths = new[] { "cues.json" }.Concat(Formats(request).Select(f => "subtitles." + f)).Select(f => Path.Combine(directory, f)).ToArray();
+            var pending = new Job(jobId, "SubtitleEdits", JobState.Queued, [source.Id, basis.Id], null, 1, 0, false, null, owner, paths);
+            // Reserve against the same quota ledger, without triggering deletion of historical versions.
+            var decision = await new JobAdmissionService(store, new EditAdmissionCleanup(), quota).TryAdmitAsync(pending, 0, this.options.OutputBudgetBytes,
+                [new(Path.GetPathRoot(directory)!, this.disk.FreeBytes(directory), 0, 0, this.options.OutputBudgetBytes)], work.Token);
+            if (!decision.Accepted) return Failed("Không đủ dung lượng lưu bản phụ đề mới (" + decision.Reason + ").");
+            job = pending.TransitionTo(JobState.Running); await SaveJobAsync(job);
+            var result = await PublishAsync(source, request, cues, false, job, directory, work.Token);
+            // An authoritative edit snapshot prevents older revisions (including removed merged parts)
+            // from reappearing when ReadPreviousEdits aggregates historical AI outputs.
+            await store.ExecuteAsync(s => { s.SetSetting(EditSnapshotKey(source.Id), result.CuesArtifactId!); return Task.FromResult(true); });
+            await SaveJobAsync(job.TransitionTo(JobState.Succeeded) with { Progress = 1, OutputId = result.CuesArtifactId });
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            if (job is not null) await SaveJobAsync(job.TransitionTo(JobState.Cancelling).TransitionTo(JobState.Cancelled) with { CancelRequested = true });
+            return Failed(ct.IsCancellationRequested ? "Đã hủy lưu phụ đề; bản trước được giữ nguyên." : "Không lưu được phụ đề vì lease không còn khả dụng.");
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or JsonException or KeyNotFoundException or OverflowException or UnauthorizedAccessException)
+        {
+            if (job is not null) await SaveJobAsync(job.TransitionTo(JobState.Failed) with { ErrorCode = "SubtitleEditsFailed" });
+            return Failed("Không lưu được bản phụ đề mới: " + e.Message);
+        }
+        finally
+        {
+            heartbeatStop.Cancel(); await heartbeat;
+            foreach (var lease in held) await leases.ReleaseAsync(lease.Id, owner);
+        }
+        async Task KeepAliveAsync()
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5), this.options.TimeProvider);
+                while (await timer.WaitForNextTickAsync(heartbeatStop.Token))
+                    foreach (var lease in held) await leases.HeartbeatAsync(lease.Id, owner, heartbeatStop.Token);
+            }
+            catch (OperationCanceledException) when (heartbeatStop.IsCancellationRequested) { }
+            catch (Exception) { work.Cancel(); }
+        }
+    }
+
+    private static string EditSnapshotKey(string sourceId) => "ai.subtitleEditSnapshot." + sourceId;
+    private sealed class EditAdmissionCleanup : ICleanupService
+    {
+        public Task<CleanupReport> RunAsync(CancellationToken cancellationToken = default) => Task.FromResult(new CleanupReport(0, 0, 0, 0));
+        public Task<CleanupOutcome> DeleteAsync(string artifactId, bool ignoreRetention = false, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("Lưu phụ đề không xóa phiên bản trước.");
+    }
+
     private async Task<IReadOnlyList<SubtitleCue>> ReadPreviousEditsAsync(string sourceId, CancellationToken ct)
     {
+        string? snapshot = await store.ExecuteAsync(s => Task.FromResult(s.GetSetting(EditSnapshotKey(sourceId))), ct);
+        if (snapshot is not null)
+        {
+            var artifact = await store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(snapshot)), ct);
+            if (artifact is { State: ArtifactState.Ready, Kind: ArtifactKind.Subtitle } && artifact.ParentId == sourceId && File.Exists(artifact.Path))
+            {
+                var saved = (await LoadCuesAsync(snapshot, ct)).Where(c => c.EditedByUser).ToArray();
+                long savedBytes = 0;
+                foreach (var cue in saved) savedBytes = checked(savedBytes + JsonSerializer.SerializeToUtf8Bytes(cue, AiMessage.Json).Length);
+                if (saved.Length > this.options.MaximumCues || savedBytes > this.options.OutputBudgetBytes / 4)
+                    throw new IOException("Bản sửa phụ đề vượt ngân sách output.");
+                return saved;
+            }
+        }
         var previous = await store.ExecuteAsync(s =>
         {
             var result = new List<MediaArtifact>();

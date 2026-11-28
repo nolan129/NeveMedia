@@ -22,6 +22,7 @@ public sealed partial class PlayerPlaybackViewModel
     {
         DisconnectSubtitles();
         aiGateway = SubtitleGateway.For(shell);
+        cueEditorLink = CueEditorPlayerLink.For(shell); cueEditorLink.Register(this);
         subtitleJob = aiGateway.Job ?? new(shell);
         subtitleJob.PropertyChanged += SubtitlesChanged;
         Changed(nameof(SubtitleJob));
@@ -68,6 +69,7 @@ public sealed partial class PlayerPlaybackViewModel
     private void DisconnectSubtitles()
     {
         CancelPlayerSubtitleJob();
+        cueEditorLink?.Unregister(this); cueEditorLink = null; pendingCueSeek = null;
         pendingGeneratedSubtitle = null;
         if (subtitleJob is not null) subtitleJob.PropertyChanged -= SubtitlesChanged;
         subtitleJob = null; aiGateway = null;

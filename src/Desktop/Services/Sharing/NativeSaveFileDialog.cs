@@ -13,11 +13,13 @@ public sealed class NativeSaveFileDialog : ISaveFileDialog
         return await dispatcher.InvokeAsync(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            string extension = Path.GetExtension(suggestedFileName).ToLowerInvariant();
+            bool subtitle = extension is ".srt" or ".vtt" or ".txt";
             var dialog = new SaveFileDialog
             {
-                FileName = suggestedFileName, Filter = "MP4 video (*.mp4)|*.mp4", DefaultExt = ".mp4",
+                FileName = suggestedFileName, Filter = subtitle ? $"Phụ đề {extension[1..].ToUpperInvariant()} (*{extension})|*{extension}" : "MP4 video (*.mp4)|*.mp4", DefaultExt = subtitle ? extension : ".mp4",
                 AddExtension = true, OverwritePrompt = false, CheckPathExists = true,
-                Title = "Lưu video vào máy"
+                Title = subtitle ? "Xuất phụ đề" : "Lưu video vào máy"
             };
             var owner = System.Windows.Application.Current.MainWindow;
             var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);

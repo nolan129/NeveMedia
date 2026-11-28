@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using NeveMedia.Application.Ai;
 using NeveMedia.Desktop.Services.MediaTools;
 using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.Services.Recording;
 using NeveMedia.Desktop.ViewModels;
 using NeveMedia.Domain;
 using SubtitleCue = NeveMedia.Application.Ai.SubtitleCue;
@@ -82,7 +83,10 @@ public sealed class SubtitleGateway
         if (format is not ("srt" or "vtt" or "txt") || !Path.GetExtension(output.Path).Equals("." + format, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Định dạng bản xuất phụ đề không hợp lệ.");
         if (output.ArtifactId == input.Artifact.Id || string.IsNullOrWhiteSpace(output.ArtifactId)) throw new InvalidOperationException("Bản xuất phải là artifact mới.");
-        var resolved = await Resolve(output.ArtifactId);
+        // Subtitle exports are not media inputs: ffprobe cannot resolve a plain TXT artifact.
+        var resolved = ResolveSource is { } resolver ? await resolver(output.ArtifactId) :
+            MediaEditorGateway.Map(await (await RecordingStorage.Current).Store.ExecuteAsync(s =>
+                Task.FromResult(s.FindArtifact(output.ArtifactId) ?? throw new InvalidOperationException("Không tìm thấy bản xuất phụ đề."))));
         var a = resolved.Metadata;
         if (a is null || a.Id != output.ArtifactId || a.Kind != ArtifactKind.Subtitle || a.ParentId != input.Artifact.Id || a.Ownership != ArtifactOwnership.ManagedTemporary ||
             a.State != ArtifactState.Ready || a.IntegrityStatus != IntegrityStatus.Verified || a.RetainUntilUtc is null || a.RetainUntilUtc < a.CreatedUtc.AddHours(24) ||
