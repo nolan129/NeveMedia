@@ -62,6 +62,48 @@ public class FfmpegIntegrationTests
         File.AppendAllText(Path.Combine(Path.GetTempPath(), "claude", "ff-exp", "real-results.txt"), line + Environment.NewLine);
         Assert.True(result.Succeeded, result.Error); Assert.True(result.TargetMet, line); Assert.InRange(bytes, 1, targetBytes);
     }
+    private static IReadOnlyList<NeveMedia.Application.Ai.SubtitleCue> RealCues() =>
+    [
+        new("c1", 500_000, 5_000_000, "Mô hình mới cải thiện hiệu suất đáng kể", "Tiếng Việt: Chúng tôi kiểm tra cài đặt trước.", "vi", 1, NeveMedia.Application.Ai.SubtitleCueStatus.Final),
+        new("c2", 5_500_000, 9_000_000, "字幕全部在本地生成，不需要任何云服务。", "Phụ đề được tạo hoàn toàn trên máy.", "zh", 1, NeveMedia.Application.Ai.SubtitleCueStatus.Final)
+    ];
+
+    [FfmpegIntegrationTheory]
+    [InlineData(ContainerChoice.Mkv)] [InlineData(ContainerChoice.Mp4)]
+    public async Task SoftSubtitle_real_clip_has_subtitle_track_and_source_is_preserved(ContainerChoice container)
+    {
+        using var f = await RealMediaFixture.CreateAsync(); long sourceBytes = new FileInfo(f.Source.Path).Length;
+        var result = await f.Service.AddSoftSubtitleAsync(new(f.Source.Id, RealCues(), SubtitleTextMode.Bilingual, container));
+        Assert.True(result.Succeeded, result.Error); Assert.NotEqual(f.Source.Path, result.OutputPath);
+        await f.DecodeAsync(result.OutputPath!);
+        var info = await f.ReadInfoAsync(result.OutputPath!);
+        Assert.Contains(info.Streams, s => s.Type == "subtitle");
+        Assert.Contains(info.Streams, s => s.Type == "video"); Assert.Contains(info.Streams, s => s.Type == "audio");
+        Assert.Equal(sourceBytes, new FileInfo(f.Source.Path).Length);
+        Assert.Equal(f.Source.Id, (await f.Storage.Get(result.OutputArtifactId!)).ParentId);
+    }
+
+    [FfmpegIntegrationFact]
+    public async Task BurnIn_real_clip_renders_vietnamese_and_cjk_into_frames()
+    {
+        using var f = await RealMediaFixture.CreateAsync(); long sourceBytes = new FileInfo(f.Source.Path).Length;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var result = await f.Service.BurnInAsync(new(f.Source.Id, RealCues(), SubtitleTextMode.Bilingual, new(), VideoCodecChoice.H264, ContainerChoice.Mp4));
+        sw.Stop();
+        Assert.True(result.Succeeded, result.Error); Assert.NotEqual(f.Source.Path, result.OutputPath);
+        await f.DecodeAsync(result.OutputPath!);
+        var info = await f.ReadInfoAsync(result.OutputPath!);
+        Assert.InRange(info.DurationUs, 11_000_000, 13_000_000);
+        Assert.Equal(sourceBytes, new FileInfo(f.Source.Path).Length);
+        string dir = Path.Combine(Path.GetTempPath(), "claude", "ff-exp"); Directory.CreateDirectory(dir);
+        await f.Service.SnapshotAsync(f.Source.Id, 2_000_000, Path.Combine(dir, "burn-before.png"));
+        string outId = result.OutputArtifactId!;
+        await f.Service.SnapshotAsync(outId, 2_000_000, Path.Combine(dir, "burn-after-vi.png"));
+        await f.Service.SnapshotAsync(outId, 7_000_000, Path.Combine(dir, "burn-after-zh.png"));
+        File.AppendAllText(Path.Combine(dir, "real-results.txt"), $"{DateTime.Now:HH:mm:ss} burn-in ok time={sw.Elapsed.TotalSeconds:N1}s bytes={result.ActualBytes:N0}{Environment.NewLine}");
+        Assert.NotEqual(new FileInfo(Path.Combine(dir, "burn-before.png")).Length, new FileInfo(Path.Combine(dir, "burn-after-vi.png")).Length);
+    }
+
     [FfmpegIntegrationFact]
     public async Task Snapshot_real_clip_writes_valid_png_at_requested_frame()
     {

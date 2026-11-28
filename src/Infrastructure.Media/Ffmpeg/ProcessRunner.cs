@@ -3,7 +3,10 @@ using System.Text;
 
 namespace NeveMedia.Infrastructure.Media.Ffmpeg;
 
-public sealed record ProcessCommand(string FileName, IReadOnlyList<string> Arguments, bool LowPriority = true);
+public sealed record ProcessCommand(string FileName, IReadOnlyList<string> Arguments, bool LowPriority = true)
+{
+    public string? WorkingDirectory { get; init; }
+}
 public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
 
 public interface IProcessRunner
@@ -21,6 +24,7 @@ public sealed class ProcessRunner : IProcessRunner
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
         };
+        if (command.WorkingDirectory is { } directory) info.WorkingDirectory = directory;
         foreach (string argument in command.Arguments) info.ArgumentList.Add(argument);
         return info;
     }

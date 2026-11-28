@@ -1,3 +1,5 @@
+using NeveMedia.Application.Ai;
+
 namespace NeveMedia.Application.Media;
 
 // M2 contracts (CMP-01..03, PLY-04). Output is ALWAYS a new derived artifact (ParentId = source, ManagedTemporary, Ready, 24h retention);
@@ -6,6 +8,16 @@ public enum CompressMode { TargetSize, Quality }
 public enum QualityPreset { Small, Balanced, High }
 public enum VideoCodecChoice { H264, H265 }
 public enum ContainerChoice { Mp4, Mkv }
+public enum SubtitleTextMode { Source, Translation, Bilingual }
+
+/// <summary>MP4 mov_text subtitles are not displayed by every player. Always creates a new derived artifact.</summary>
+public sealed record SoftSubtitleRequest(string SourceArtifactId, IReadOnlyList<SubtitleCue> Cues, SubtitleTextMode Text,
+    ContainerChoice Container, string Language = "vie");
+public sealed record BurnInStyle(string FontName = "Segoe UI", int FontSizePercentOfHeight = 5,
+    string PrimaryColor = "FFFFFF", bool OutlineBox = true, int MarginBottomPercent = 6);
+public sealed record BurnInRequest(string SourceArtifactId, IReadOnlyList<SubtitleCue> Cues, SubtitleTextMode Text,
+    BurnInStyle Style, VideoCodecChoice Codec, ContainerChoice Container, int? MaxHeight = null,
+    long? StartUs = null, long? EndUs = null, QualityPreset Quality = QualityPreset.Balanced);
 
 /// <param name="TargetBytes">Required for TargetSize (integer bytes, e.g. 10_000_000); ignored for Quality.</param>
 /// <param name="MaxHeight">null = keep source size; never upscales; aspect ratio kept; even dimensions.</param>
@@ -25,6 +37,10 @@ public sealed record MediaJobResult(bool Succeeded, string? OutputArtifactId, st
 
 public interface IMediaToolsService
 {
+    Task<MediaJobResult> AddSoftSubtitleAsync(SoftSubtitleRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new MediaJobResult(false, null, null, 0, false, 0, "Dịch vụ chưa hỗ trợ gắn track phụ đề."));
+    Task<MediaJobResult> BurnInAsync(BurnInRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new MediaJobResult(false, null, null, 0, false, 0, "Dịch vụ chưa hỗ trợ render phụ đề vào video."));
     /// <summary>Instant, no encoding: bitrate math of spec 8.5 (floor(target*0.97), audio share) + quality floor check.</summary>
     Task<SizeEstimate> EstimateAsync(CompressRequest request, CancellationToken cancellationToken = default);
     Task<MediaJobResult> CompressAsync(CompressRequest request, IProgress<MediaJobProgress>? progress = null, CancellationToken cancellationToken = default);

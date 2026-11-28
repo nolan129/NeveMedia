@@ -5,6 +5,48 @@ namespace NeveMedia.Application.Media;
 /// <summary>Returns argument tokens, never shell text. Output muxers are explicit for .partial files.</summary>
 public static class MediaCommandBuilder
 {
+    public static IReadOnlyList<string> SoftSubtitle(string input, string output, string srt,
+        ContainerChoice container, string language = "vie")
+    {
+        SubtitleMediaPolicy.ValidateLanguage(language);
+        var args = Common();
+        args.AddRange(["-i", input, "-i", srt, "-map", "0:V", "-map", "0:a?", "-map", "1:s:0",
+            "-c:v", "copy", "-c:a", "copy", "-c:s", container == ContainerChoice.Mp4 ? "mov_text" : "srt",
+            "-metadata:s:s:0", "language=" + language, "-metadata:s:s:0", "title=Phụ đề", "-disposition:s:0", "default"]);
+        Finish(args, output, container);
+        return args;
+    }
+
+    /// <summary>The caller must set the managed job directory as WorkingDirectory.</summary>
+    public static IReadOnlyList<string> BurnIn(string input, string output, MediaProbeInfo info, string encoder,
+        ContainerChoice container, QualityPreset quality, string assFileName, string fontsDirectory,
+        int? maxHeight = null, long? startUs = null, long? endUs = null)
+    {
+        if (string.IsNullOrEmpty(assFileName) || !assFileName.EndsWith(".ass", StringComparison.Ordinal) ||
+            !assFileName.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
+            throw new ArgumentException("Tên file ASS tạm không hợp lệ.");
+        var args = Encode(input, output, info, encoder, container, quality, maxHeight, startUs: startUs, endUs: endUs).ToList();
+        int filter = args.IndexOf("-vf") + 1;
+        // Encode normalizes rotation, even dimensions and sample aspect ratio. Render after scaling.
+        args[filter] += ",subtitles=filename=" + assFileName + ":fontsdir=" + EscapeFilterValue(fontsDirectory);
+        if (info.HasAudio && info.Streams.First(s => s.Type == "audio").Codec == "aac")
+        {
+            args[args.IndexOf("-c:a") + 1] = "copy";
+            int bitrate = args.IndexOf("-b:a");
+            args.RemoveRange(bitrate, 2);
+        }
+        return args;
+    }
+
+    /// <summary>Escape both libavfilter option-value and filtergraph layers; ArgumentList adds no shell layer.</summary>
+    public static string EscapeFilterValue(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl))
+            throw new ArgumentException("Thư mục font không hợp lệ.");
+        string option = string.Concat(value.Select(c => c is '\\' or '\'' or ':' or ' ' ? "\\" + c : c.ToString()));
+        return string.Concat(option.Select(c => c is '\\' or '\'' or '[' or ']' or ',' or ';' or ' ' ? "\\" + c : c.ToString()));
+    }
+
     private static List<string> Common() => ["-hide_banner", "-nostdin", "-n", "-loglevel", "error", "-progress", "pipe:1", "-stats_period", "0.1"];
     public static IReadOnlyList<string> Encode(string input, string output, MediaProbeInfo info, string encoder,
         ContainerChoice container, QualityPreset quality, int? maxHeight = null, long? videoBps = null, long? startUs = null, long? endUs = null)
