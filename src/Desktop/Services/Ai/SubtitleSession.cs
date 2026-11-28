@@ -73,12 +73,15 @@ public sealed class SubtitleSession : INotifyPropertyChanged
             bool MatchesEngine(ModelStatus m) => m.Descriptor.Kind == ModelKind.Translation &&
                 m.Descriptor.Id.Contains(engine == TranslationEngines.Qwen ? "qwen" : "nllb", StringComparison.OrdinalIgnoreCase);
             bool translation = target == SubtitleTargetLanguage.None || list.Any(m => m.State == ModelInstallState.Installed && MatchesEngine(m));
-            NeedsSetup = !probe.PythonFound || probe.Error is not null || !asr || !translation;
+            // The runtime reports CPU fallback as an informational Error string.
+            bool runtimeUnavailable = !probe.PythonFound || probe.Error is not null &&
+                !(!probe.CudaAvailable && probe.Error.StartsWith("Không có CUDA khả dụng; AI dùng CPU.", StringComparison.Ordinal));
+            NeedsSetup = runtimeUnavailable || !asr || !translation;
             var missing = new List<string>();
             if (!asr) { var need = list.FirstOrDefault(m => m.Descriptor.Kind == ModelKind.Asr && (m.Descriptor.Id.Contains(required, StringComparison.OrdinalIgnoreCase) || m.Descriptor.Repository.Contains(required, StringComparison.OrdinalIgnoreCase))); missing.Add(need is null ? "Whisper " + required : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB)"); }
             if (!translation) { var need = list.FirstOrDefault(MatchesEngine); missing.Add(need is null ? engine == TranslationEngines.Qwen ? "model dịch Qwen3-4B (~4,0 GB)" : "model dịch NLLB" : $"{need.Descriptor.Name} (~{need.Descriptor.DownloadBytes / 1_000_000} MB, dùng để dịch)"); }
             var have = list.Where(m => m.State == ModelInstallState.Installed).Select(m => m.Descriptor.Name).ToArray();
-            Status = !probe.PythonFound || probe.Error is not null ? probe.Error ?? "Chưa cài runtime Python." :
+            Status = runtimeUnavailable ? probe.Error ?? "Chưa cài runtime Python." :
                 missing.Count > 0
                     ? "Còn thiếu: " + string.Join("; ", missing) + ". " + (have.Length > 0 ? "Đã cài: " + string.Join(", ", have) + ". " : "") +
                       "Mở Cài đặt > Model & Tài nguyên để tải" + (!translation ? ", hoặc chọn “Không dịch” để chỉ chép lời." : ".")
@@ -88,7 +91,8 @@ public sealed class SubtitleSession : INotifyPropertyChanged
         catch (Exception error) { if (availability != availabilityGeneration) return; NeedsSetup = true; Status = "Không kiểm tra được AI: " + error.Message; }
         Notify();
     }
-    public async Task GenerateAsync()
+    public Task GenerateAsync() => GenerateAsync(CancellationToken.None);
+    public async Task GenerateAsync(CancellationToken cancellationToken)
     {
         if (IsBusy) return;
         Result = null; Completed = false; Warning = ""; Cues.Clear();
@@ -96,7 +100,7 @@ public sealed class SubtitleSession : INotifyPropertyChanged
         try { request = CreateRequest(); }
         catch (Exception error) { Status = error.Message; Notify(); return; }
         // Busy covers the asynchronous preflight, preventing a second request or source change.
-        IsBusy = true; cancellation = new(); long current = ++generation;
+        IsBusy = true; cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); long current = ++generation;
         var token = cancellation.Token;
         var context = SynchronizationContext.Current;
         void Deliver(Action action)

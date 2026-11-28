@@ -121,6 +121,13 @@ class ModelStore:
             self.validate_spec(request["translator"])
             if request["translator"].get("kind", "nllb") not in ("nllb", "qwen"):
                 raise WorkerError("InvalidRequest", "Loại model dịch không hợp lệ.")
+            if request["translator"].get("kind", "nllb") == "qwen" and self.mt_factory is None:
+                # Fail fast (before ASR runs) when the installed runtime predates a new requirement such as jinja2.
+                import importlib.util
+                missing = [name for name in ("jinja2", "transformers") if importlib.util.find_spec(name) is None]
+                if missing:
+                    raise WorkerError("RuntimeMissing", "Runtime AI thiếu gói Python " + ", ".join(missing) +
+                                      " (cần cho Qwen). Chạy workers\\ai\\Install-AiRuntime.ps1 để cập nhật runtime.")
         self.unload()
         configure_cuda()
         try:

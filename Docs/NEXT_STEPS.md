@@ -76,3 +76,8 @@
 ## Sau AI-04
 1. Anh thu quay that bat 'Phu de khi quay' (co tam dung) va do lech cue so voi loi thoai; neu lech > 0,3 s bao em de chinh neo.
 2. Con lai: live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, chay bo sung offline vá doan thieu, glossary/LLM (M4), soft subtitle theo doan.
+
+## Viec con lai sau AI-04 (doi thiet ke)
+1. Anh thu quay that + bam 'Tao phu de' tren man ket qua (engine file: Qwen can model da cai trong Cai dat > Model; neu chua cai dung NLLB).
+2. Runtime AI: them kiem tra phien ban requirements/goi thieu o muc app (hien chi Qwen kiem jinja2/transformers khi nap); sua AiIntegrationTests (cache model theo manifest co Qwen).
+3. Live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, xuat soft theo doan, glossary/LLM (M4).

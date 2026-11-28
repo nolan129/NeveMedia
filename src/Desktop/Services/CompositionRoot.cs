@@ -111,6 +111,8 @@ internal sealed class CompositionRoot : IDisposable
                 path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
+            var postRecordingPreferences = new PostRecordingSubtitlePreferences(storage.Store);
+            model.Record.ConfigureAutoSubtitles(await postRecordingPreferences.LoadAsync(), postRecordingPreferences.SaveAsync);
             string translationData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia");
             translationHttp = new(new HttpClientHandler { UseProxy = false, UseCookies = false, AllowAutoRedirect = false })
             { Timeout = TimeSpan.FromSeconds(15) };
@@ -173,21 +175,14 @@ internal sealed class CompositionRoot : IDisposable
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
-                var recordingCapture = new RecordingSubtitleCapture(new WasapiLiveAudioCapture());
-                liveCapture = recordingCapture;
+                liveCapture = new WasapiLiveAudioCapture();
                 var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
                 var subtitleGateway = SubtitleGateway.For(model);
                 live = new(liveService, new WasapiLiveAudioDevices(), DispatchLive,
                     () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);
                 subtitleGateway.Live = live;
-                var recordingSubtitlePreferences = new RecordingSubtitlePreferences(storage.Store);
-                model.Record.ConfigureSubtitles(await recordingSubtitlePreferences.LoadAsync(), recordingSubtitlePreferences.SaveAsync);
-                model.ConfigureRecordingSubtitles(new(recording, liveService, subtitles, recordingCapture,
-                    () => AiActivityGate.For(aiWorker).IsBusy || subtitleGateway.Job?.State.IsBusy == true || live.IsTransitioning, DispatchLive, message =>
-                    {
-                        model.Record.SubtitleWarning = message;
-                        model.ReportMessage(message);
-                    }, live.SetRecordingOwnership));
+                subtitleGateway.AdditionalAiBusy = () => AiActivityGate.For(aiWorker).IsBusy;
+                subtitleGateway.RecordedJobs.ReserveAi = () => AiActivityGate.For(aiWorker).TryEnter(false);
                 translationSettings.PropertyChanged += LiveTranslationChanged;
                 UpdateLiveEngine();
                 liveOverlay = new(live, liveOverlaySettings);
@@ -227,11 +222,10 @@ internal sealed class CompositionRoot : IDisposable
     }
     private async Task StopLiveForWindow(bool exit)
     {
-        if (!exit && model?.RecordingSubtitles?.IsArmed == true) return;
         if (exit && model is not null)
         {
             await model.Record.FlushSubtitleSettingsAsync();
-            if (model.RecordingSubtitles is { } recorded) await recorded.Completion;
+            await model.RecordedSubtitles.ShutdownAsync();
         }
         if (live is not null)
         {
@@ -343,8 +337,7 @@ internal sealed class CompositionRoot : IDisposable
         if (disposed) return;
         disposed = true;
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
-        model?.RecordingSubtitles?.Cancel();
-        var recordedCompletion = model?.RecordingSubtitles?.Completion ?? Task.CompletedTask;
+        var recordedCompletion = model?.RecordedSubtitles.ShutdownAsync() ?? Task.CompletedTask;
         liveOverlay?.Dispose();
         var liveShutdown = live?.ShutdownAsync() ?? Task.CompletedTask;
         var overlayShutdown = liveOverlaySettings?.ShutdownAsync() ?? Task.CompletedTask;

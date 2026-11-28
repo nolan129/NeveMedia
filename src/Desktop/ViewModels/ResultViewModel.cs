@@ -37,23 +37,48 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
         });
         CompressCommand = Command(() => OpenEditor(0));
         TrimCommand = Command(() => OpenEditor(1));
+        CreateSubtitlesCommand = new RelayCommand(_ => SubtitleGateway.For(Shell).RecordedJobs.Start(RequiredArtifact.Id),
+            _ => Available && !SubtitlesBusy && subtitleJob?.HasAudio == true);
+        CancelSubtitlesCommand = new RelayCommand(_ => SubtitleGateway.For(Shell).RecordedJobs.Cancel(RequiredArtifact.Id), _ => SubtitlesBusy);
+        SubtitleModelsCommand = new RelayCommand(_ => SubtitleGateway.For(Shell).OpenModels());
+        SubtitleGateway.For(Shell).RecordedJobs.Changed += id => { if (artifact?.Id == id) NotifySubtitles(); };
         SaveSrtCommand = SubtitleCommand(() => SaveSubtitles("srt"));
         SaveVttCommand = SubtitleCommand(() => SaveSubtitles("vtt"));
         SaveTxtCommand = SubtitleCommand(() => SaveSubtitles("txt"));
         EditSubtitlesCommand = SubtitleCommand(async () =>
         {
-            var id = subtitles!.CuesArtifactId!;
+            var id = subtitleJob!.Result!.CuesArtifactId!;
             var source = await SubtitleGateway.For(Shell).Resolve(RequiredArtifact.Id);
             await CueEditorCoordinator.For(Shell).OpenAsync(source, id);
         });
         ExportSubtitledVideoCommand = SubtitleCommand(() => SubtitledExportCoordinator.For(Shell).OpenAsync(RequiredArtifact.Id));
     }
-    private SubtitleResult? subtitles;
-    private bool showSubtitles, subtitlesFinishing;
-    public bool ShowSubtitles => showSubtitles;
-    public bool HasSubtitles => subtitles?.CuesArtifactId is not null;
-    public string SubtitleStatus => subtitlesFinishing ? "Đang hoàn tất…" : subtitles is null ? "" :
-        !subtitles.Succeeded ? "Lỗi: " + subtitles.Error : subtitles.CueCount == 0 ? "Không có lời thoại" : $"Đã có {subtitles.CueCount} câu";
+    private RecordedSubtitleJob? subtitleJob => artifact is null ? null : SubtitleGateway.For(Shell).RecordedJobs.Find(artifact.Id);
+    public bool ShowSubtitles => artifact is not null;
+    public bool HasSubtitles => !SubtitlesBusy && subtitleJob?.Result is { Succeeded: true, CuesArtifactId: not null };
+    public bool SubtitlesBusy => subtitleJob?.IsBusy == true;
+    public bool ShowCreateSubtitles => !SubtitlesBusy;
+    public bool SubtitlesNeedSetup => !SubtitlesBusy && subtitleJob?.NeedsSetup == true;
+    public string SubtitleStatus => subtitleJob?.Status ?? "Chưa tạo";
+    public string CreateSubtitlesLabel => subtitleJob?.State switch
+    {
+        RecordedSubtitleState.Completed => "Tạo lại", RecordedSubtitleState.Failed or RecordedSubtitleState.Cancelled => "Thử lại", _ => "Tạo phụ đề"
+    };
+    public double SubtitleProgressPercent => (subtitleJob?.Progress?.Fraction ?? 0) * 100;
+    public bool SubtitleIndeterminate => (subtitleJob?.Progress?.Fraction ?? 0) <= 0;
+    public string SubtitleProgressText
+    {
+        get
+        {
+            string stage = subtitleJob?.Progress?.Stage ?? "";
+            string phase = stage switch { "translate" => "Dịch", "asr" or "vad" or "decode" => "Nhận dạng giọng nói", _ => stage };
+            return phase + (SubtitleIndeterminate ? " · đang chạy" : $" · {SubtitleProgressPercent:0}%");
+        }
+    }
+    public string SubtitleElapsed => $"Thời gian đã chạy: {subtitleJob?.Elapsed.ToString(@"hh\:mm\:ss") ?? "00:00:00"}";
+    public RelayCommand CreateSubtitlesCommand { get; }
+    public RelayCommand CancelSubtitlesCommand { get; }
+    public RelayCommand SubtitleModelsCommand { get; }
     public AsyncCommand SaveSrtCommand { get; }
     public AsyncCommand SaveVttCommand { get; }
     public AsyncCommand SaveTxtCommand { get; }
@@ -62,19 +87,15 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
     private AsyncCommand SubtitleCommand(Func<Task> action) => new(action, Shell.ReportError, () => Available && HasSubtitles);
     private async Task SaveSubtitles(string format)
     {
-        var output = subtitles!.Files.Single(f => f.Format == format);
+        var output = subtitleJob!.Result!.Files.Single(f => f.Format == format);
         var source = await SubtitleGateway.For(Shell).Resolve(RequiredArtifact.Id);
         await CueEditorCoordinator.For(Shell).SaveExportsAsync(source, [output]);
     }
-    public void BeginSubtitles() { subtitles = null; showSubtitles = subtitlesFinishing = true; NotifySubtitles(); }
-    public void SetSubtitles(string mediaId, SubtitleResult result)
-    {
-        if (artifact?.Id != mediaId) return;
-        subtitles = result; showSubtitles = true; subtitlesFinishing = false; NotifySubtitles();
-    }
     private void NotifySubtitles()
     {
-        Changed(nameof(ShowSubtitles)); Changed(nameof(HasSubtitles)); Changed(nameof(SubtitleStatus));
+        foreach (var name in new[] { nameof(ShowSubtitles), nameof(HasSubtitles), nameof(SubtitleStatus), nameof(SubtitlesBusy),
+            nameof(ShowCreateSubtitles), nameof(SubtitlesNeedSetup), nameof(CreateSubtitlesLabel), nameof(SubtitleProgressPercent),
+            nameof(SubtitleIndeterminate), nameof(SubtitleProgressText), nameof(SubtitleElapsed) }) Changed(name);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public AsyncCommand CompressCommand { get; }
@@ -122,7 +143,7 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
     public void Load(RecordingArtifact value)
     {
         ClosePreview(); artifact = value;
-        subtitles = null; showSubtitles = subtitlesFinishing = false; NotifySubtitles();
+        SubtitleGateway.For(Shell).RecordedJobs.Register(value, true); NotifySubtitles();
         retention = sharing.GetRetention(value); Refresh();
         if (visible) Enter();
     }

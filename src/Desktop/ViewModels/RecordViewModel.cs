@@ -54,16 +54,15 @@ public sealed class RecordViewModel : PageViewModel
         }
     }
     public bool IsApplicationAudio => AudioModeIndex > 0;
-    private bool recordingSubtitlesEnabled;
+    private bool autoSubtitlesEnabled;
     private Func<bool, Task>? saveSubtitles;
     private Task subtitleSettingsWrite = Task.CompletedTask;
-    private string subtitleWarning = "";
-    public bool RecordingSubtitlesEnabled
+    public bool AutoSubtitlesEnabled
     {
-        get => recordingSubtitlesEnabled;
+        get => autoSubtitlesEnabled;
         set
         {
-            if (!Shell.CanConfigure || !Set(ref recordingSubtitlesEnabled, value)) return;
+            if (!Shell.CanConfigure || !Set(ref autoSubtitlesEnabled, value)) return;
             if (saveSubtitles is { } save) subtitleSettingsWrite = PersistSubtitlesAsync(subtitleSettingsWrite, save, value);
         }
     }
@@ -73,14 +72,12 @@ public sealed class RecordViewModel : PageViewModel
         catch (Exception e) { Shell.ReportError(e); }
     }
     public Task FlushSubtitleSettingsAsync() => subtitleSettingsWrite;
-    public void ConfigureSubtitles(bool enabled, Func<bool, Task> save)
-    { recordingSubtitlesEnabled = enabled; saveSubtitles = save; Changed(nameof(RecordingSubtitlesEnabled)); }
-    public bool CanUseRecordingSubtitles => SystemAudio || Microphone;
-    public string RecordingSubtitlesHint => !CanUseRecordingSubtitles ? "Bật âm thanh hệ thống hoặc microphone để dùng phụ đề khi quay." :
-        SystemAudio ? "Phụ đề nghe thiết bị âm thanh hệ thống mặc định; video được lưu ngay, không chờ AI." :
-        "Phụ đề nghe microphone mặc định; video được lưu ngay, không chờ AI.";
-    public string SubtitleWarning { get => subtitleWarning; set => Set(ref subtitleWarning, value); }
-    private void NotifySubtitleAudio() { Changed(nameof(CanUseRecordingSubtitles)); Changed(nameof(RecordingSubtitlesHint)); }
+    public void ConfigureAutoSubtitles(bool enabled, Func<bool, Task> save)
+    { autoSubtitlesEnabled = enabled; saveSubtitles = save; Changed(nameof(AutoSubtitlesEnabled)); }
+    public bool CanAutoSubtitles => SystemAudio || Microphone;
+    public string AutoSubtitlesHint => !CanAutoSubtitles ? "Bật âm thanh hệ thống hoặc microphone để tự tạo phụ đề sau khi quay." :
+        "Chạy sau khi quay xong, không ảnh hưởng bản quay.";
+    private void NotifySubtitleAudio() { Changed(nameof(CanAutoSubtitles)); Changed(nameof(AutoSubtitlesHint)); }
     public bool UseAudioSwitches => !IsApplicationAudio;
     public string LoopbackAudioLabel => IsApplicationAudio ? "Âm thanh ứng dụng đã chọn" : UiText.Get("SystemAudio");
     public bool CanSelectSystemDevice => !IsApplicationAudio && SystemAudio;

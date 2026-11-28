@@ -16,7 +16,23 @@ public sealed class SubtitleGateway
     private static readonly ConditionalWeakTable<MainViewModel, SubtitleGateway> instances = new();
     public static SubtitleGateway For(MainViewModel shell) => instances.GetValue(shell, s => new(s));
     private readonly MainViewModel shell;
-    private SubtitleGateway(MainViewModel shell) { this.shell = shell; }
+    private SubtitleGateway(MainViewModel shell)
+    {
+        this.shell = shell;
+        var context = SynchronizationContext.Current;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        RecordedJobs = new(() => new SubtitleSession(Service, Models, Runtime), ct => Runtime.ProbeAsync(ct),
+            () => Job?.State.IsBusy == true || Live?.IsRunning == true || Live?.IsTransitioning == true || AdditionalAiBusy?.Invoke() == true,
+            () => TranslationSettings?.FileEngine ?? TranslationEngineChoice.Default.FileEngine,
+            action =>
+            {
+                if (dispatcher is not null) { if (!dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(action); }
+                else if (context is not null) context.Post(_ => action(), null);
+                else action();
+            });
+    }
+    public RecordedSubtitleJobs RecordedJobs { get; }
+    public Func<bool>? AdditionalAiBusy { get; set; }
     public event Action? ConnectionChanged;
     public bool Connected { get; private set; }
     public TranslationSettingsViewModel? TranslationSettings { get; set; }
@@ -52,7 +68,7 @@ public sealed class SubtitleGateway
         Func<string, long, Task<MediaEditorSource>>? resolveFile = null,
         IModelLocation? location = null, Func<string, Task>? persistModelDirectory = null)
     {
-        if (Job?.State.IsBusy == true || ModelsPage?.State.IsBusy == true) throw new InvalidOperationException("Hủy hoặc chờ tác vụ AI kết thúc trước khi đổi dịch vụ.");
+        if (RecordedJobs.IsBusy || Job?.State.IsBusy == true || ModelsPage?.State.IsBusy == true) throw new InvalidOperationException("Hủy hoặc chờ tác vụ AI kết thúc trước khi đổi dịch vụ.");
         Service = service; Models = models; Runtime = runtime; Sharing = sharing;
         ModelDirectory = modelDirectory; ResolveSource = resolveSource; ResolveFile = resolveFile;
         Location = location; persistDirectory = persistModelDirectory;

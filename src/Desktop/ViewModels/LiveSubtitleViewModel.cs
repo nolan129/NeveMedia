@@ -58,14 +58,9 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public int TargetIndex { get => targetIndex; set { if (CanEdit && value is 0 or 1 && Set(ref targetIndex, value)) Changed(nameof(PrivacyWarning)); } }
     public int ProfileIndex { get => profileIndex; set { if (CanEdit && value is >= 0 and <= 2) Set(ref profileIndex, value); } }
     public LiveDeviceChoice? SelectedDevice { get => device; set { if (CanEdit) Set(ref device, value); } }
-    private bool recordingOwned;
-    public void SetRecordingOwnership(bool owned) { recordingOwned = owned; Notify(); }
-    public LiveSubtitleRequest RecordingRequest(bool systemAudio) => new(systemAudio ? LiveAudioSourceKind.SystemLoopback : LiveAudioSourceKind.Microphone,
-        null, new[] { "auto", "en", "zh", "vi", "ja", "ko" }[sourceIndex], targetIndex == 0 ? "vi" : null,
-        engine, new[] { "balanced", "light", "cpu" }[profileIndex]);
-    public bool CanEdit => !closed && !recordingOwned && !running && !Transitioning;
+    public bool CanEdit => !closed && !running && !Transitioning;
     public bool CanStart => CanEdit && !refreshing && unavailableReason.Length == 0;
-    public bool CanStop => !closed && !recordingOwned && !stopping && (starting || running && !Transitioning);
+    public bool CanStop => !closed && !stopping && (starting || running && !Transitioning);
     public bool IsRunning => running;
     public bool IsTransitioning => Transitioning;
     public string Status => status;
@@ -200,7 +195,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public async Task ToggleAsync() { if (CanStop) await StopAsync(); else if (CanStart) await StartAsync(); }
     public async Task StopForCloseAsync()
     {
-        if (closed || recordingOwned) return;
+        if (closed) return;
         transitions++; stopping = true; EndStartupClock();
         if (!serviceOperation.IsCompleted) startup?.Cancel();
         preparation.Cancel(); status = "Đang dừng"; Notify();

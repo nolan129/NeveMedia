@@ -163,6 +163,18 @@ class DeferredModelTests(unittest.TestCase):
     def load_qwen(self):
         return self.store.load(dict(asr=self.spec, translator=dict(self.spec, kind="qwen")))
 
+    def test_qwen_fails_fast_with_actionable_message_when_runtime_lacks_jinja2(self):
+        # Regression: a runtime installed before jinja2 became a requirement made every Qwen cue fail with a generic error.
+        store = ModelStore(FakeAsr, None)
+        self.addCleanup(store.unload)
+        with patch("importlib.util.find_spec", side_effect=lambda name: None if name == "jinja2" else object()):
+            with self.assertRaises(WorkerError) as raised:
+                store.load(dict(asr=self.spec, translator=dict(self.spec, kind="qwen")))
+        self.assertEqual("RuntimeMissing", raised.exception.code)
+        self.assertIn("jinja2", str(raised.exception))
+        self.assertIn("Install-AiRuntime.ps1", str(raised.exception))
+        self.assertIsNone(store.asr)    # failed before ASR was loaded
+
     def test_qwen_is_only_validated_and_copied_until_asr_released(self):
         spec = dict(self.spec, kind="qwen")
         result = self.store.load(dict(asr=self.spec, translator=spec))

@@ -24,6 +24,16 @@
             <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding ShowSubtitles, Converter={StaticResource BoolToVisibility}}"><StackPanel>
                 <TextBlock Text="Phụ đề" Style="{StaticResource SectionTitle}" />
                 <TextBlock Text="{Binding SubtitleStatus}" Foreground="#E9B95A" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Visibility="{Binding SubtitlesBusy, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,8">
+                    <ProgressBar Minimum="0" Maximum="100" Value="{Binding SubtitleProgressPercent, Mode=OneWay}" IsIndeterminate="{Binding SubtitleIndeterminate, Mode=OneWay}" Height="6" Margin="0,0,0,8" />
+                    <TextBlock Text="{Binding SubtitleProgressText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Text="{Binding SubtitleElapsed}" Style="{StaticResource Muted}" Margin="0,4,0,8" />
+                    <ui:Button Content="Hủy" Command="{Binding CancelSubtitlesCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+                <WrapPanel Margin="0,0,0,8">
+                    <ui:Button Content="{Binding CreateSubtitlesLabel}" Command="{Binding CreateSubtitlesCommand}" Visibility="{Binding ShowCreateSubtitles, Converter={StaticResource BoolToVisibility}}" Margin="0,0,8,0" />
+                    <ui:Button Content="Mở Cài đặt > Model" Command="{Binding SubtitleModelsCommand}" Visibility="{Binding SubtitlesNeedSetup, Converter={StaticResource BoolToVisibility}}" />
+                </WrapPanel>
                 <WrapPanel Visibility="{Binding HasSubtitles, Converter={StaticResource BoolToVisibility}}">
                     <ui:Button Content="Lưu SRT" Command="{Binding SaveSrtCommand}" Margin="0,0,8,8" />
                     <ui:Button Content="Lưu VTT" Command="{Binding SaveVttCommand}" Margin="0,0,8,8" />

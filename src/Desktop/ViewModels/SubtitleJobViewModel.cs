@@ -143,6 +143,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public async Task GenerateAsync()
     {
         if (!Connected || !CanEdit || source is null) return;
+        if (gateway.RecordedJobs.IsBusy) { outputStatus = "AI đang bận tạo phụ đề cho bản quay. Hãy hủy hoặc chờ hoàn tất."; Refresh(); return; }
         outputStatus = ""; outputs.Clear(); selectedOutput = null;
         var input = source;
         await State.GenerateAsync();
