@@ -332,8 +332,13 @@ class LiveSession:
                     self.expected_us = dropped[1]
                 if block:
                     discontinuity = self.expected_us is not None and abs(block.start_us - self.expected_us) > 125
-                    if block.gap or discontinuity:
+                    if block.gap:
                         self._gap(self.expected_us or 0, block.start_us, "AudioGap")
+                    elif discontinuity:
+                        # WASAPI loopback stops delivering while nothing plays, so the host stamps a timestamp jump with a
+                        # continuous sequence. That is silence, not lost audio: close the utterance, no warning/gap/degraded.
+                        self._finish()
+                        self._status("listening")
                     self._process(block)
                     self.expected_us = block.end_us
                     with self.condition:

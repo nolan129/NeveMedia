@@ -63,3 +63,7 @@
 1. Anh nhap key Google Translate (Cai dat > Dich phu de) va bam 'Thu ket noi'; thu Gemini neu muon.
 2. M3b con lai: audio pipe MTA1 + live ASR + overlay, ghi hinh kem phu de (remap SubtitleTimeline), soft track + burn-in, editor cue; live dung engine trong ai.engine.live (fallback NLLB khi thieu key).
 3. Gop cue ngan (<~1s) truoc khi dich; ModelManager.ListAsync khong nen khoi dong worker chi de liet ke.
+
+## Tiep theo (sau live)
+1. Anh thu tab 'Truc tiep' + overlay tren GUI that; nhap key Google de thu live cloud.
+2. M3b con lai: ghi hinh kem phu de (remap SubtitleTimeline), soft track + burn-in, editor cue, audio theo tung ung dung cho live.

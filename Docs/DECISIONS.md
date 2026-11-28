@@ -22,3 +22,6 @@
 - MADLAD-3B: en 62-65 / zh 56-64, 1s/cau, +3.5GB. Loai.
 - Qwen3-4B-Instruct-2507 (CT2 int8, apache-2.0): en 70.6 / zh 63.9, ~0.9-1.0s/cau, +4.4GB VRAM. Van phong tu nhien nhat (giu ten/so, khong lan chu Anh), nhung vai loi nghia ('Hoi nghi', '15 gio').
 - Ket luan: khong model lon nao thang ro rang 600M ve diem; chat luong cam tinh tot nhat la Qwen3-4B va NLLB-3.3B. Huong: giu NLLB-600M cho live (nhanh), them tuy chon 'chat luong cao' (Qwen3-4B, offline, can ~4.4GB VRAM -> chay khi Whisper da giai phong) vao M3b.
+
+## ADR M3b-1: live
+- Audio capture o host (NAudio.Wasapi), worker Python nhan qua pipe MTA1; 1 phien live, loai tru voi job file (AiActivityGate). Loopback im lang = nhay timestamp voi sequence lien tuc (khong phai AudioGap). Overlay mac dinh an khoi video dang quay (WDA_EXCLUDEFROMCAPTURE). Qwen khong dung cho live (VRAM, ~1 s/cue).

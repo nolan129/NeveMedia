@@ -31,3 +31,9 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Chay that (RTX 2060): Qwen sau Whisper turbo dinh VRAM ~5,6 GB/6,1 GB (sat tran); clip en 17,6s -> 17 s ca ASR+dich (RTF ~0,78); 19 cue file nguoi dung (vi) 83 s. Qwen doi khi de nguyen tu nuoc ngoai ('Subtitles').
 - Test: Tests 548 (6 skip), Recorder 86, Windows 369, Python 161, Desktop --self-test/--render-check OK.
 - CHUA lam: live (audio pipe MTA1, overlay) nen engine live moi chi la cai dat; chua thu Google/Gemini that (can key cua anh).
+
+## M3b-1 (2026-11-28): phu de truc tiep (AI-01) - xong ban dau
+- Xong + commit: worker live (MTA1, VAD Silero, partial/final, backlog>8s -> Gap, dich NLLB cho final), host LiveSubtitleService + WASAPI loopback/mic (NAudio.Wasapi 2.2.1), dich cloud Google/Gemini o host (thieu key -> NLLB + thong bao), khoa ban hai chieu live<->job file, UI tab 'Truc tiep', overlay xuyen chuot + cai dat, phim tat Ctrl+Alt+L.
+- Chay that (RTX 2060, loopback phat en/zh, NLLB): chu tam sau ~0,5 s; chu chot + dich sau ~1,1-1,8 s tinh tu het cau. Da sua loi gia 'AudioGap/degraded' khi loopback im lang (nhay timestamp != mat audio).
+- Test: Tests 588 (6 skip), Recorder 86, Windows 416, Python 223, Desktop self-test/render-check OK.
+- CHUA: thu live voi Google NMT that (can key), thu GUI overlay that (DPI/da man hinh/WDA), audio theo tung ung dung, ghi hinh kem phu de, burn-in/soft track, editor cue.

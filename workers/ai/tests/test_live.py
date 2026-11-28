@@ -352,6 +352,18 @@ class LiveTests(unittest.TestCase):
         self.assertNotEqual(cues[0]["id"], cues[3]["id"])
         self.assertTrue(any(k == "Warning" and p["code"] == "AudioGap" for k, p in events))
 
+    def test_timestamp_jump_with_continuous_sequence_is_silence_not_gap(self):
+        live, events = self.make_live()
+        live._enqueue(AudioBlock(0, 1000000, 16000, b"\xe8\x03" * 16000))
+        live._enqueue(AudioBlock(1, 9000000, 16000, b"\0\0" * 16000))  # loopback paused, sequence continuous
+        live.eof = True
+        live._run()
+        cues = self.cues(events)
+        self.assertNotIn("gap", [c["status"] for c in cues])
+        self.assertFalse(any(k == "Warning" for k, p in events))
+        self.assertFalse(any(k == "LiveStatus" and p["state"] == "degraded" for k, p in events))
+        self.assertEqual("final", cues[-1]["status"])
+
     def test_status_change_and_backlog_rate_limit(self):
         live, events = self.make_live()
         live._status("listening")
