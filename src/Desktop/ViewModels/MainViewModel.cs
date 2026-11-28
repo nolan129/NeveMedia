@@ -1,6 +1,7 @@
 using System.Windows.Input;
 using NeveMedia.Desktop.Services;
 using NeveMedia.Application.Sharing;
+using NeveMedia.Desktop.Services.Ai;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -52,6 +53,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RecordViewModel Record { get; }
     public ResultViewModel Result { get; }
     public SettingsViewModel Settings { get; }
+    public RecordingSubtitleCoordinator? RecordingSubtitles { get; private set; }
+    public void ConfigureRecordingSubtitles(RecordingSubtitleCoordinator coordinator)
+    {
+        RecordingSubtitles = coordinator;
+        coordinator.Completed += (id, result) => Result.SetSubtitles(id, result);
+    }
     public bool IsSimulated => recording is FakeRecordingController;
     public bool AudioMeterAvailable => recording.AudioMeterAvailable;
     public IReadOnlyList<NavigationItem> Navigation { get; }
@@ -64,6 +71,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsBusy => preparing || completing || Result.IsWorking || Settings.IsWorking || IsRecordingActive || State == RecordingState.Finalizing;
     public bool IsPreparing => preparing;
     private bool starting;
+    private bool subtitlesForRecording;
     // True from the end of the countdown until the worker reports Recording: the floating bar is already visible.
     public bool IsStarting => starting;
     public void CancelPreparation() => preparation?.Cancel();
@@ -135,7 +143,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (!Record.SourceStillAvailable()) { await recording.CancelPrepare(); Report("SourceMissing"); return; }
             Navigate("record");
             starting = true; Changed(nameof(IsStarting)); Changed(nameof(ActivityLabel));
-            await recording.Start(request, token);
+            Record.SubtitleWarning = "";
+            subtitlesForRecording = false;
+            if (Record.RecordingSubtitlesEnabled && Record.CanUseRecordingSubtitles)
+            {
+                var live = SubtitleGateway.For(this).Live;
+                if (RecordingSubtitles is null || live is null)
+                    Record.SubtitleWarning = "Không bật được phụ đề: AI chưa sẵn sàng; bản quay vẫn bình thường";
+                else
+                {
+                    subtitlesForRecording = RecordingSubtitles.Arm(live.RecordingRequest(request.SystemAudio));
+                    if (!subtitlesForRecording) Record.SubtitleWarning = "Không bật được phụ đề: AI đang bận; bản quay vẫn bình thường";
+                }
+            }
+            try { await recording.Start(request, token); }
+            catch { RecordingSubtitles?.Cancel(); throw; }
             Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); }
@@ -174,6 +196,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try
         {
             Result.Load(artifact); Navigate("result"); interaction.ShowMain();
+            if (subtitlesForRecording && RecordingSubtitles is not null)
+            {
+                Result.BeginSubtitles();
+                RecordingSubtitles.Complete(artifact);
+            }
+            else if (Record.SubtitleWarning.Length > 0)
+                Result.SetSubtitles(artifact.Id, new(false, null, [], 0, Record.SubtitleWarning));
             Report(artifact.IsSimulated ? "ResultFakeNotice" : "ResultReadyNotice");
             if (!artifact.IsSimulated && integration is not null)
             {
@@ -213,7 +242,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         string section = key switch { "result" => "record", "editor" => "player", _ => key };
         foreach (var item in Navigation) item.IsSelected = item.Key == section;
     }
-    public void Dispose() { preparation?.Cancel(); recording.Changed -= RecordingChanged; Result.Leave(); }
+    public void Dispose() { preparation?.Cancel(); RecordingSubtitles?.Dispose(); recording.Changed -= RecordingChanged; Result.Leave(); }
 }
 
 public abstract class PageViewModel(MainViewModel shell) : ObservableObject { public MainViewModel Shell { get; } = shell; }

@@ -25,6 +25,8 @@
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Cursor}" AutomationProperties.Name="{DynamicResource Cursor}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5" ToolTip="Hiệu ứng được ghi vào video khi bật con trỏ."><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ClickEffect}" IsEnabled="{Binding CanUseClickEffect}" AutomationProperties.Name="Hiệu ứng click chuột" OnContent="" OffContent="" /><TextBlock Text="Hiệu ứng click chuột" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Settings.ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding Shell.Settings.CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" /></DockPanel>
+                        <DockPanel Margin="0,5,0,5" ToolTip="{Binding RecordingSubtitlesHint}" ToolTipService.ShowOnDisabled="True"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding RecordingSubtitlesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanUseRecordingSubtitles}" AutomationProperties.Name="Phụ đề khi quay (AI)" OnContent="" OffContent="" /><TextBlock Text="Phụ đề khi quay (AI)" VerticalAlignment="Center" /></DockPanel>
+                        <TextBlock Text="{Binding RecordingSubtitlesHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
@@ -65,6 +67,7 @@
                 </Expander>
             </StackPanel>
             <TextBlock Text="{Binding Shell.ActivityLabel}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,2,0,8" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Text="{Binding SubtitleWarning}" Foreground="#E9B95A" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
             <WrapPanel HorizontalAlignment="Center">
                 <ui:Button Content="{DynamicResource StartRecording}" Command="{Binding Shell.StartCommand}" Appearance="Primary" MinWidth="240" Margin="0,0,8,0"><ui:Button.Icon><ui:SymbolIcon Symbol="Record24" /></ui:Button.Icon></ui:Button>
                 <ui:Button Content="{DynamicResource Cancel}" Command="{Binding Shell.CancelCommand}" />

@@ -61,17 +61,7 @@ public sealed class CueEditorCoordinator(MainViewModel shell)
                 try { await CueEditorPlayerLink.For(shell).OpenAsync(shell, source.Artifact.Path, position); }
                 catch (Exception error) { shell.ReportError(error); }
             };
-            editor.ExportRequested += async files =>
-            {
-                var storage = await RecordingStorage.Current;
-                var exporter = new CueEditorExportService(storage.Store, storage.Leases, storage.Roots, storage.Clock,
-                    ProcessLivenessProbe.Current, new NativeSaveFileDialog(), new StreamingSaveFileOperations(storage.Roots));
-                foreach (var file in files)
-                {
-                    await gateway.ValidateOutput(source, file);
-                    if (!await Task.Run(() => exporter.ExportAsync(file))) break;
-                }
-            };
+            editor.ExportRequested += async files => await SaveExportsAsync(source, files);
             var created = new CueEditorWindow(editor) { Owner = System.Windows.Application.Current.MainWindow };
             BindVideoExport(editor, source, created.CommitPendingEdits);
             window = created; sourceArtifactId = source.Artifact.Id;
@@ -81,4 +71,15 @@ public sealed class CueEditorCoordinator(MainViewModel shell)
         finally { opening = false; }
     }
     public Task<bool> TryCloseAsync() => window?.TryCloseAsync() ?? Task.FromResult(true);
+    public async Task SaveExportsAsync(MediaEditorSource source, IReadOnlyList<ExportedSubtitle> files)
+    {
+        var storage = await RecordingStorage.Current;
+        var exporter = new CueEditorExportService(storage.Store, storage.Leases, storage.Roots, storage.Clock,
+            ProcessLivenessProbe.Current, new NativeSaveFileDialog(), new StreamingSaveFileOperations(storage.Roots));
+        foreach (var file in files)
+        {
+            await SubtitleGateway.For(shell).ValidateOutput(source, file);
+            if (!await Task.Run(() => exporter.ExportAsync(file))) break;
+        }
+    }
 }

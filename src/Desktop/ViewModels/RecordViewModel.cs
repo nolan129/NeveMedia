@@ -50,9 +50,37 @@ public sealed class RecordViewModel : PageViewModel
             Changed(nameof(IsApplicationAudio)); Changed(nameof(UseAudioSwitches)); Changed(nameof(CanSelectSystemDevice));
             Changed(nameof(CanSelectMicrophoneDevice)); Changed(nameof(SystemAudio)); Changed(nameof(Microphone)); Changed(nameof(Estimate));
             Changed(nameof(LoopbackAudioLabel));
+            NotifySubtitleAudio();
         }
     }
     public bool IsApplicationAudio => AudioModeIndex > 0;
+    private bool recordingSubtitlesEnabled;
+    private Func<bool, Task>? saveSubtitles;
+    private Task subtitleSettingsWrite = Task.CompletedTask;
+    private string subtitleWarning = "";
+    public bool RecordingSubtitlesEnabled
+    {
+        get => recordingSubtitlesEnabled;
+        set
+        {
+            if (!Shell.CanConfigure || !Set(ref recordingSubtitlesEnabled, value)) return;
+            if (saveSubtitles is { } save) subtitleSettingsWrite = PersistSubtitlesAsync(subtitleSettingsWrite, save, value);
+        }
+    }
+    private async Task PersistSubtitlesAsync(Task previous, Func<bool, Task> save, bool value)
+    {
+        try { await previous; await save(value); }
+        catch (Exception e) { Shell.ReportError(e); }
+    }
+    public Task FlushSubtitleSettingsAsync() => subtitleSettingsWrite;
+    public void ConfigureSubtitles(bool enabled, Func<bool, Task> save)
+    { recordingSubtitlesEnabled = enabled; saveSubtitles = save; Changed(nameof(RecordingSubtitlesEnabled)); }
+    public bool CanUseRecordingSubtitles => SystemAudio || Microphone;
+    public string RecordingSubtitlesHint => !CanUseRecordingSubtitles ? "Bật âm thanh hệ thống hoặc microphone để dùng phụ đề khi quay." :
+        SystemAudio ? "Phụ đề nghe thiết bị âm thanh hệ thống mặc định; video được lưu ngay, không chờ AI." :
+        "Phụ đề nghe microphone mặc định; video được lưu ngay, không chờ AI.";
+    public string SubtitleWarning { get => subtitleWarning; set => Set(ref subtitleWarning, value); }
+    private void NotifySubtitleAudio() { Changed(nameof(CanUseRecordingSubtitles)); Changed(nameof(RecordingSubtitlesHint)); }
     public bool UseAudioSwitches => !IsApplicationAudio;
     public string LoopbackAudioLabel => IsApplicationAudio ? "Âm thanh ứng dụng đã chọn" : UiText.Get("SystemAudio");
     public bool CanSelectSystemDevice => !IsApplicationAudio && SystemAudio;
@@ -123,8 +151,8 @@ public sealed class RecordViewModel : PageViewModel
     public int QualityIndex { get => qualityIndex; set { if (value >= 0 && value < Bitrates.Length && Set(ref qualityIndex, value)) Customize(); } }
     public int CountdownIndex { get => countdownIndex; set { if (value is >= 0 and <= 2) Set(ref countdownIndex, value); } }
     public int CountdownSeconds => CountdownIndex switch { 1 => 3, 2 => 5, _ => 0 };
-    public bool SystemAudio { get => IsApplicationAudio || systemAudio; set { if (Set(ref systemAudio, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectSystemDevice)); } } }
-    public bool Microphone { get => IsApplicationAudio ? AudioModeIndex == 2 : microphone; set { if (Set(ref microphone, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectMicrophoneDevice)); } } }
+    public bool SystemAudio { get => IsApplicationAudio || systemAudio; set { if (Set(ref systemAudio, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectSystemDevice)); NotifySubtitleAudio(); } } }
+    public bool Microphone { get => IsApplicationAudio ? AudioModeIndex == 2 : microphone; set { if (Set(ref microphone, value)) { Changed(nameof(Estimate)); Changed(nameof(CanSelectMicrophoneDevice)); NotifySubtitleAudio(); } } }
     public bool Cursor { get => cursor; set { if (Set(ref cursor, value)) Changed(nameof(CanUseClickEffect)); } }
     public bool ClickEffect { get => clickEffect; set => Set(ref clickEffect, value); }
     public bool CanUseClickEffect => Cursor;

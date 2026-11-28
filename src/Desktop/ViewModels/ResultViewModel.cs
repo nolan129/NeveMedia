@@ -1,5 +1,7 @@
 using NeveMedia.Desktop.Services;
 using NeveMedia.Desktop.Services.MediaTools;
+using NeveMedia.Desktop.Services.Ai;
+using NeveMedia.Application.Ai;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -35,6 +37,45 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
         });
         CompressCommand = Command(() => OpenEditor(0));
         TrimCommand = Command(() => OpenEditor(1));
+        SaveSrtCommand = SubtitleCommand(() => SaveSubtitles("srt"));
+        SaveVttCommand = SubtitleCommand(() => SaveSubtitles("vtt"));
+        SaveTxtCommand = SubtitleCommand(() => SaveSubtitles("txt"));
+        EditSubtitlesCommand = SubtitleCommand(async () =>
+        {
+            var id = subtitles!.CuesArtifactId!;
+            var source = await SubtitleGateway.For(Shell).Resolve(RequiredArtifact.Id);
+            await CueEditorCoordinator.For(Shell).OpenAsync(source, id);
+        });
+        ExportSubtitledVideoCommand = SubtitleCommand(() => SubtitledExportCoordinator.For(Shell).OpenAsync(RequiredArtifact.Id));
+    }
+    private SubtitleResult? subtitles;
+    private bool showSubtitles, subtitlesFinishing;
+    public bool ShowSubtitles => showSubtitles;
+    public bool HasSubtitles => subtitles?.CuesArtifactId is not null;
+    public string SubtitleStatus => subtitlesFinishing ? "Đang hoàn tất…" : subtitles is null ? "" :
+        !subtitles.Succeeded ? "Lỗi: " + subtitles.Error : subtitles.CueCount == 0 ? "Không có lời thoại" : $"Đã có {subtitles.CueCount} câu";
+    public AsyncCommand SaveSrtCommand { get; }
+    public AsyncCommand SaveVttCommand { get; }
+    public AsyncCommand SaveTxtCommand { get; }
+    public AsyncCommand EditSubtitlesCommand { get; }
+    public AsyncCommand ExportSubtitledVideoCommand { get; }
+    private AsyncCommand SubtitleCommand(Func<Task> action) => new(action, Shell.ReportError, () => Available && HasSubtitles);
+    private async Task SaveSubtitles(string format)
+    {
+        var output = subtitles!.Files.Single(f => f.Format == format);
+        var source = await SubtitleGateway.For(Shell).Resolve(RequiredArtifact.Id);
+        await CueEditorCoordinator.For(Shell).SaveExportsAsync(source, [output]);
+    }
+    public void BeginSubtitles() { subtitles = null; showSubtitles = subtitlesFinishing = true; NotifySubtitles(); }
+    public void SetSubtitles(string mediaId, SubtitleResult result)
+    {
+        if (artifact?.Id != mediaId) return;
+        subtitles = result; showSubtitles = true; subtitlesFinishing = false; NotifySubtitles();
+    }
+    private void NotifySubtitles()
+    {
+        Changed(nameof(ShowSubtitles)); Changed(nameof(HasSubtitles)); Changed(nameof(SubtitleStatus));
+        System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public AsyncCommand CompressCommand { get; }
     public AsyncCommand TrimCommand { get; }
@@ -81,6 +122,7 @@ public sealed class ResultViewModel : PageViewModel, IDragPayloadProvider
     public void Load(RecordingArtifact value)
     {
         ClosePreview(); artifact = value;
+        subtitles = null; showSubtitles = subtitlesFinishing = false; NotifySubtitles();
         retention = sharing.GetRetention(value); Refresh();
         if (visible) Enter();
     }

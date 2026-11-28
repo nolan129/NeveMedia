@@ -17,7 +17,7 @@ public sealed record SubtitleServiceOptions
 /// <summary>Offline optional AI jobs. Source leases and output reservations are independent of recorder/playback.</summary>
 public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager leases, JobAdmissionService admission,
     ICacheRoots roots, IClock clock, QuotaPolicy quota, ProcessIdentity owner, IAiRuntimeProbe runtime, IModelManager models,
-    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null) : ISubtitleService, ISubtitleEditService
+    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null) : ISubtitleService, ISubtitleEditService, IRecordedSubtitleService
 {
     private readonly IAiDiskSpace disk = disk ?? new AiDiskSpace();
     private readonly SubtitleServiceOptions options = options ?? new();
@@ -317,6 +317,84 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
     }
 
     private static string EditSnapshotKey(string sourceId) => "ai.subtitleEditSnapshot." + sourceId;
+
+    public Task<SubtitleResult> SaveRecordedCuesAsync(string mediaArtifactId, IReadOnlyList<SubtitleCue> cues,
+        bool exportSrt, bool exportVtt, bool exportTxt, CancellationToken cancellationToken = default)
+    {
+        var snapshot = cues.ToArray();
+        return Task.Run(() => SaveRecordedCoreAsync(mediaArtifactId, snapshot, exportSrt, exportVtt, exportTxt, cancellationToken));
+    }
+
+    private async Task<SubtitleResult> SaveRecordedCoreAsync(string mediaId, IReadOnlyList<SubtitleCue> input,
+        bool srt, bool vtt, bool txt, CancellationToken ct)
+    {
+        OperationLease? held = null;
+        Job? job = null;
+        using var work = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var heartbeatStop = new CancellationTokenSource();
+        Task heartbeat = Task.CompletedTask;
+        try
+        {
+            work.Token.ThrowIfCancellationRequested(); EntityId.Validate(mediaId);
+            // Reject excessive input before normalization can hide duplicate/gap rows.
+            if (input.Count > this.options.MaximumCues) throw new ArgumentException("Số cue vượt ngân sách output phụ đề.");
+            long bytes = 0;
+            foreach (var cue in input)
+            {
+                bytes = checked(bytes + JsonSerializer.SerializeToUtf8Bytes(cue, AiMessage.Json).Length);
+                if (bytes > this.options.OutputBudgetBytes / 4) throw new IOException("Phụ đề vượt ngân sách output.");
+            }
+            var usable = input.Where(c => c is not null && c.Status is SubtitleCueStatus.Final or SubtitleCueStatus.TranslationPending &&
+                !string.IsNullOrWhiteSpace(c.SourceText)).ToArray();
+            if (usable.Length == 0) return new(true, null, [], 0, "Không nhận được lời thoại");
+            var source = await store.ExecuteAsync(s => Task.FromResult(s.FindArtifact(mediaId) ?? throw new KeyNotFoundException("Không tìm thấy video nguồn.")), work.Token);
+            source.EnsureReady();
+            if (source.Kind != ArtifactKind.Video || source.DurationUs <= 0 || !File.Exists(source.Path))
+                throw new ArgumentException("Video nguồn chưa có thời lượng hoặc không còn trên đĩa.");
+            held = await leases.AcquireAsync(source.Id, source.Revision, LeaseKind.Ai, owner, cancellationToken: work.Token);
+            heartbeat = KeepAliveAsync(held);
+            // Passing the same rows as originals validates without marking AI cues as user edits.
+            var cues = SubtitleEdits.Prepare(usable, usable, source.DurationUs, this.options.MaximumCues);
+            string jobId = EntityId.New(), directory = Path.Combine(roots.ManagedRoots[0], "Ai", jobId);
+            roots.EnsureManagedPath(Path.Combine(directory, "cues.json"));
+            if (Directory.Exists(directory)) throw new IOException("Không tái sử dụng thư mục output cũ.");
+            var request = new SubtitleRequest(source.Id, "auto", null, "cpu", srt, vtt, txt);
+            var paths = new[] { "cues.json" }.Concat(Formats(request).Select(f => "subtitles." + f)).Select(f => Path.Combine(directory, f)).ToArray();
+            var pending = new Job(jobId, "RecordedSubtitles", JobState.Queued, [source.Id], null, 1, 0, false, null, owner, paths);
+            var decision = await new JobAdmissionService(store, new EditAdmissionCleanup(), quota).TryAdmitAsync(pending, 0, this.options.OutputBudgetBytes,
+                [new(Path.GetPathRoot(directory)!, this.disk.FreeBytes(directory), 0, 0, this.options.OutputBudgetBytes)], work.Token);
+            if (!decision.Accepted) return Failed("Không đủ dung lượng lưu phụ đề (" + decision.Reason + ").");
+            job = pending.TransitionTo(JobState.Running); await SaveJobAsync(job);
+            var result = await PublishAsync(source, request, cues, false, job, directory, work.Token);
+            await SaveJobAsync(job.TransitionTo(JobState.Succeeded) with { Progress = 1, OutputId = result.CuesArtifactId });
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            if (job is not null) await SaveJobAsync(job.TransitionTo(JobState.Cancelling).TransitionTo(JobState.Cancelled) with { CancelRequested = true });
+            return Failed(ct.IsCancellationRequested ? "Đã hủy lưu phụ đề." : "Không lưu được phụ đề vì lease không còn khả dụng.");
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or JsonException or KeyNotFoundException or OverflowException or UnauthorizedAccessException)
+        {
+            if (job is not null) await SaveJobAsync(job.TransitionTo(JobState.Failed) with { ErrorCode = "RecordedSubtitlesFailed" });
+            return Failed("Không lưu được phụ đề: " + e.Message);
+        }
+        finally
+        {
+            heartbeatStop.Cancel(); await heartbeat;
+            if (held is not null) await leases.ReleaseAsync(held.Id, owner);
+        }
+        async Task KeepAliveAsync(OperationLease lease)
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5), this.options.TimeProvider);
+                while (await timer.WaitForNextTickAsync(heartbeatStop.Token)) await leases.HeartbeatAsync(lease.Id, owner, heartbeatStop.Token);
+            }
+            catch (OperationCanceledException) when (heartbeatStop.IsCancellationRequested) { }
+            catch (Exception) { work.Cancel(); }
+        }
+    }
     private sealed class EditAdmissionCleanup : ICleanupService
     {
         public Task<CleanupReport> RunAsync(CancellationToken cancellationToken = default) => Task.FromResult(new CleanupReport(0, 0, 0, 0));

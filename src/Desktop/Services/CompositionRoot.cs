@@ -173,12 +173,21 @@ internal sealed class CompositionRoot : IDisposable
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
-                liveCapture = new WasapiLiveAudioCapture();
+                var recordingCapture = new RecordingSubtitleCapture(new WasapiLiveAudioCapture());
+                liveCapture = recordingCapture;
                 var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
                 var subtitleGateway = SubtitleGateway.For(model);
                 live = new(liveService, new WasapiLiveAudioDevices(), DispatchLive,
                     () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);
                 subtitleGateway.Live = live;
+                var recordingSubtitlePreferences = new RecordingSubtitlePreferences(storage.Store);
+                model.Record.ConfigureSubtitles(await recordingSubtitlePreferences.LoadAsync(), recordingSubtitlePreferences.SaveAsync);
+                model.ConfigureRecordingSubtitles(new(recording, liveService, subtitles, recordingCapture,
+                    () => AiActivityGate.For(aiWorker).IsBusy || subtitleGateway.Job?.State.IsBusy == true || live.IsTransitioning, DispatchLive, message =>
+                    {
+                        model.Record.SubtitleWarning = message;
+                        model.ReportMessage(message);
+                    }, live.SetRecordingOwnership));
                 translationSettings.PropertyChanged += LiveTranslationChanged;
                 UpdateLiveEngine();
                 liveOverlay = new(live, liveOverlaySettings);
@@ -218,6 +227,12 @@ internal sealed class CompositionRoot : IDisposable
     }
     private async Task StopLiveForWindow(bool exit)
     {
+        if (!exit && model?.RecordingSubtitles?.IsArmed == true) return;
+        if (exit && model is not null)
+        {
+            await model.Record.FlushSubtitleSettingsAsync();
+            if (model.RecordingSubtitles is { } recorded) await recorded.Completion;
+        }
         if (live is not null)
         {
             if (exit) await live.ShutdownAsync(); else await live.StopForCloseAsync();
@@ -328,6 +343,8 @@ internal sealed class CompositionRoot : IDisposable
         if (disposed) return;
         disposed = true;
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
+        model?.RecordingSubtitles?.Cancel();
+        var recordedCompletion = model?.RecordingSubtitles?.Completion ?? Task.CompletedTask;
         liveOverlay?.Dispose();
         var liveShutdown = live?.ShutdownAsync() ?? Task.CompletedTask;
         var overlayShutdown = liveOverlaySettings?.ShutdownAsync() ?? Task.CompletedTask;
@@ -335,6 +352,7 @@ internal sealed class CompositionRoot : IDisposable
         {
             try
             {
+                await recordedCompletion.ConfigureAwait(false);
                 try { await liveShutdown.ConfigureAwait(false); }
                 finally { if (liveCapture is not null) await liveCapture.DisposeAsync().ConfigureAwait(false); }
                 await overlayShutdown.ConfigureAwait(false);

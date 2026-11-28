@@ -21,6 +21,17 @@
                 </Border>
             </UniformGrid>
             <ui:Button Content="{DynamicResource CopyAndSave}" Command="{Binding CopyAndSaveCommand}" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12" Visibility="{Binding ShowSubtitles, Converter={StaticResource BoolToVisibility}}"><StackPanel>
+                <TextBlock Text="Phụ đề" Style="{StaticResource SectionTitle}" />
+                <TextBlock Text="{Binding SubtitleStatus}" Foreground="#E9B95A" TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+                <WrapPanel Visibility="{Binding HasSubtitles, Converter={StaticResource BoolToVisibility}}">
+                    <ui:Button Content="Lưu SRT" Command="{Binding SaveSrtCommand}" Margin="0,0,8,8" />
+                    <ui:Button Content="Lưu VTT" Command="{Binding SaveVttCommand}" Margin="0,0,8,8" />
+                    <ui:Button Content="Lưu TXT" Command="{Binding SaveTxtCommand}" Margin="0,0,8,8" />
+                    <ui:Button Content="Chỉnh sửa phụ đề" Command="{Binding EditSubtitlesCommand}" Margin="0,0,8,8" />
+                    <ui:Button Content="Xuất video có phụ đề…" Command="{Binding ExportSubtitledVideoCommand}" Margin="0,0,0,8" />
+                </WrapPanel>
+            </StackPanel></Border>
             <UniformGrid Columns="3" Margin="-4,0,-4,0">
                 <ui:Button Content="{DynamicResource CompressMore}" Command="{Binding CompressCommand}" Style="{StaticResource ResultAction}" />
                 <ui:Button Content="{DynamicResource Trim}" Command="{Binding TrimCommand}" Style="{StaticResource ResultAction}" />

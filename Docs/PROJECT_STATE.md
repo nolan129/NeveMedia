@@ -50,3 +50,8 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Test: Tests 724 (8 skip), Recorder 86, Windows 486 (tru NativeClipboardTests), Python 243, Desktop self-test/render-check OK.
 - LOI MOI TRUONG: 5 test NativeClipboardTests fail vi clipboard khong doc lai duoc trong phien nay (Set-Clipboard -> Get-Clipboard rong, moi tien trinh); SangforCSClient (VPN) khoi dong 14:10 truoc do cac test pass. Chua chung minh nguyen nhan; chay lai khi tat VPN/co lap clipboard.
 - CHUA: ghi hinh kem phu de (AI-04), live theo tung ung dung, xuat soft theo doan, thu live Google that, kiem GUI overlay/editor/export bang mat.
+
+## AI-04 ghi hinh kem phu de (2026-11-28) - xong ban dau
+- Xong + commit: cong tac 'Phu de khi quay (AI)' (man Thiet lap quay, mac dinh tat), RecordingSubtitleCoordinator (bat live o nen sau khi quay bat dau, mot dong ho don dieu chung, remap qua pause + clamp theo thoi luong video), IRecordedSubtitleService.SaveRecordedCuesAsync (artifact cues.json + SRT/VTT/TXT gan video, khong cue -> khong artifact), khoi 'Phu de' o man ket qua (Luu SRT/VTT/TXT, Chinh sua, Xuat video co phu de). AI loi/ban/thieu model chi canh bao vang, video van Copy/Save ngay.
+- Test: Tests 737 (8 skip), Recorder 86, Windows 511 + NativeClipboardTests 5 (da pass tro lai khi VPN Sangfor khong con chay -> loi clipboard truoc do la moi truong), Python 243, Desktop self-test/render-check OK.
+- CHUA: quay that kem live tren may (sai so neo thuc te chua do, thiet ke <= ~200 ms), kiem GUI bang mat, chay bo sung offline de va doan thieu.

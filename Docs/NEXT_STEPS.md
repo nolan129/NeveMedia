@@ -72,3 +72,7 @@
 1. AI-04 ghi hinh kem phu de: bat cue live trong luc quay, remap qua pause (SubtitleTimeline.RemapPauses), luu cues.json + nut 'Xuat video co phu de' sau quay; video khong cho AI.
 2. Live theo tung ung dung (process loopback), gop cue ngan truoc khi dich, nut 'Kiem tra toan ven' model, glossary/LLM (M4).
 3. Anh kiem GUI that: overlay, tab Truc tiep, editor cue, hop thoai xuat; chay lai NativeClipboardTests khi clipboard binh thuong.
+
+## Sau AI-04
+1. Anh thu quay that bat 'Phu de khi quay' (co tam dung) va do lech cue so voi loi thoai; neu lech > 0,3 s bao em de chinh neo.
+2. Con lai: live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, chay bo sung offline vá doan thieu, glossary/LLM (M4), soft subtitle theo doan.
