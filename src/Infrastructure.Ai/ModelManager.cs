@@ -62,22 +62,21 @@ public sealed class ModelManager : IModelManager, IModelLocation
         await gate.WaitAsync(cancellationToken);
         try
         {
-            return await worker.RunExclusiveAsync(async (_, ct) =>
+            // Listing must not wait for (or start) the AI worker: a live session holds the exclusive worker session for hours.
+            // Deleting leftovers is still guarded by IsModelInUse and the install gate.
+            var result = new List<ModelStatus>();
+            foreach (var m in manifest.Models)
             {
-                var result = new List<ModelStatus>();
-                foreach (var m in manifest.Models)
+                cancellationToken.ThrowIfCancellationRequested();
+                string target = Target(m);
+                if (await InstalledAsync(m, target, cancellationToken)) result.Add(new(m.Descriptor, ModelInstallState.Installed, target, 1, null));
+                else
                 {
-                    ct.ThrowIfCancellationRequested();
-                    string target = Target(m);
-                    if (await InstalledAsync(m, target, ct)) result.Add(new(m.Descriptor, ModelInstallState.Installed, target, 1, null));
-                    else
-                    {
-                        if (!worker.IsModelInUse(m.Descriptor.Id)) { DeleteOwned(target); DeleteOwned(target + ".installing"); }
-                        result.Add(new(m.Descriptor, ModelInstallState.NotInstalled, null, null, null));
-                    }
+                    if (!worker.IsModelInUse(m.Descriptor.Id)) { DeleteOwned(target); DeleteOwned(target + ".installing"); }
+                    result.Add(new(m.Descriptor, ModelInstallState.NotInstalled, null, null, null));
                 }
-                return result;
-            }, cancellationToken);
+            }
+            return result;
         }
         finally { gate.Release(); }
     }
@@ -159,16 +158,20 @@ public sealed class ModelManager : IModelManager, IModelLocation
         {
             var installed = JsonSerializer.Deserialize<ModelManifestEntry>(await File.ReadAllTextAsync(marker, ct), AiMessage.Json);
             if (installed is null || installed.Descriptor != m.Descriptor || !installed.Files.SequenceEqual(m.Files)) return false;
-            return await VerifyFilesAsync(m, directory, ct);
+            // The marker is only written after a full SHA-256 pass at install time. Re-hashing several GB on every list/start
+            // took minutes on slow disks (live subtitles appeared to hang), so listing only checks presence and exact size.
+            return await VerifyFilesAsync(m, directory, ct, hashContents: false);
         }
         catch (JsonException) { return false; }
     }
-    public static async Task<bool> VerifyFilesAsync(ModelManifestEntry model, string directory, CancellationToken ct = default)
+    public static async Task<bool> VerifyFilesAsync(ModelManifestEntry model, string directory, CancellationToken ct = default,
+        bool hashContents = true)
     {
         foreach (var file in model.Files)
         {
             string path = Path.Combine(directory, file.Name); EnsureNoLinks(path);
             if (!File.Exists(path) || new FileInfo(path).Length != file.Bytes) return false;
+            if (!hashContents) continue;
             await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
             string hash = Convert.ToHexString(await SHA256.HashDataAsync(input, ct));
             if (!hash.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase)) return false;

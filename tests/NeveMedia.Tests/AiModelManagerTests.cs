@@ -85,8 +85,18 @@ public class AiModelManagerTests
     { using var f = new Fixture(); Directory.CreateDirectory(f.Target); File.WriteAllText(Path.Combine(f.Target, "model.bin"), "broken"); Directory.CreateDirectory(f.Target + ".installing"); Assert.Equal(ModelInstallState.NotInstalled, Assert.Single(await f.Manager.ListAsync()).State); Assert.False(Directory.Exists(f.Target)); Assert.False(Directory.Exists(f.Target + ".installing")); }
     [Fact] public async Task Corrupted_local_marker_is_not_trusted()
     { using var f = new Fixture(); await f.Manager.InstallAsync("small"); File.WriteAllText(Path.Combine(f.Target, "installation.json"), "{"); Assert.Equal(ModelInstallState.NotInstalled, Assert.Single(await f.Manager.ListAsync()).State); }
-    [Fact] public async Task Modified_installed_file_is_not_trusted()
-    { using var f = new Fixture(); await f.Manager.InstallAsync("small"); File.WriteAllText(Path.Combine(f.Target, "model.bin"), new string('x', f.Data.Length)); Assert.Equal(ModelInstallState.NotInstalled, Assert.Single(await f.Manager.ListAsync()).State); }
+    [Fact] public async Task Resized_installed_file_is_not_trusted()
+    { using var f = new Fixture(); await f.Manager.InstallAsync("small"); File.WriteAllText(Path.Combine(f.Target, "model.bin"), new string('x', f.Data.Length + 1)); Assert.Equal(ModelInstallState.NotInstalled, Assert.Single(await f.Manager.ListAsync()).State); }
+    // Regression (live subtitles hung for minutes): listing/starting must not re-hash multi-GB models. SHA-256 is verified once, at install.
+    [Fact] public async Task Listing_does_not_rehash_installed_models_but_install_verifies_hash()
+    {
+        using var f = new Fixture(); await f.Manager.InstallAsync("small");
+        File.WriteAllText(Path.Combine(f.Target, "model.bin"), new string('x', f.Data.Length));
+        Assert.Equal(ModelInstallState.Installed, Assert.Single(await f.Manager.ListAsync()).State);
+        Assert.False(await ModelManager.VerifyFilesAsync(f.Entry, f.Target));
+    }
+    [Fact] public async Task Listing_does_not_start_or_wait_for_the_worker()
+    { using var f = new Fixture(); await f.Manager.InstallAsync("small"); int before = f.Client.Commands.Count; Assert.Single(await f.Manager.ListAsync()); Assert.Equal(before, f.Client.Commands.Count); }
     [Fact] public async Task Remove_refuses_model_loaded_in_idle_worker()
     { using var f = new Fixture(); await f.Manager.InstallAsync("small"); f.Client.Using.Add("small"); await Assert.ThrowsAsync<InvalidOperationException>(() => f.Manager.RemoveAsync("small")); Assert.True(File.Exists(Path.Combine(f.Target, "model.bin"))); }
     [Fact] public async Task Remove_is_idempotent_for_unused_model()
