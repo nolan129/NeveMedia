@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using NeveMedia.Application;
+using NeveMedia.Application.Ai;
 using NeveMedia.Application.Media;
 using NeveMedia.Domain;
 
@@ -153,6 +154,56 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
         }, cancellationToken);
     }, cancellationToken);
 
+    public Task<MediaJobResult> AddSoftSubtitleAsync(SoftSubtitleRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default) => WithSourceAsync(request.SourceArtifactId, async (source, info) =>
+    {
+        if (!Enum.IsDefined(request.Container)) throw new ArgumentException("Container phụ đề không hợp lệ.");
+        SubtitleMediaPolicy.ValidateLanguage(request.Language);
+        var cues = SubtitleMediaPolicy.Prepare(request.Cues, request.Text, info.DurationUs);
+        // Exporter writes source before translation. Project the chosen lines so bilingual is translation first.
+        var projected = cues.Select(c =>
+        {
+            var lines = SubtitleMediaPolicy.Lines(c, request.Text);
+            return c with { SourceText = lines[0], TranslatedText = lines.Count == 2 ? lines[1] : null };
+        }).ToArray();
+        return await ExecuteAsync(source, info, request.Container, false, info.DurationUs, null, progress, async context =>
+        {
+            string srt = Path.Combine(context.Directory, "subtitles.srt");
+            await File.WriteAllBytesAsync(srt, SubtitleExporter.ExportUtf8(projected, "srt"), cancellationToken);
+            string stage = request.Container == ContainerChoice.Mp4
+                ? "Đang gắn phụ đề · MP4 mov_text không hiển thị ở mọi trình phát" : "Đang gắn track phụ đề";
+            var candidate = await context.RunAsync(MediaCommandBuilder.SoftSubtitle(source.Path, context.Partials[0], srt,
+                request.Container, request.Language), context.Partials[0], false, stage);
+            ValidateSoftSubtitle(candidate.Info, info, request.Container);
+            return new(candidate, 1, false, request.Container == ContainerChoice.Mp4
+                ? "MP4 mov_text không hiển thị ở mọi trình phát." : null);
+        }, cancellationToken, auxiliaryFileName: "subtitles.srt");
+    }, cancellationToken);
+
+    public Task<MediaJobResult> BurnInAsync(BurnInRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default) => WithSourceAsync(request.SourceArtifactId, async (source, info) =>
+    {
+        if (!Enum.IsDefined(request.Codec) || !Enum.IsDefined(request.Container) || !Enum.IsDefined(request.Quality))
+            throw new ArgumentException("Thông số xuất video phụ đề không hợp lệ.");
+        SubtitleMediaPolicy.ValidateStyle(request.Style);
+        long duration = MediaEncodingPolicy.Duration(info, request.StartUs, request.EndUs);
+        var (width, height) = MediaEncodingPolicy.Dimensions(info, request.MaxHeight);
+        var cues = SubtitleMediaPolicy.Prepare(request.Cues, request.Text, info.DurationUs, request.StartUs, request.EndUs);
+        EnsureSdr(info);
+        return await ExecuteAsync(source, info, request.Container, false, duration, null, progress, async context =>
+        {
+            await File.WriteAllBytesAsync(Path.Combine(context.Directory, "subtitles.ass"),
+                SubtitleAssWriter.WriteUtf8(cues, request.Text, request.Style, width, height, duration), cancellationToken);
+            string encoder = await encoders.SelectAsync(request.Codec, cancellationToken);
+            string fonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
+            var argv = MediaCommandBuilder.BurnIn(source.Path, context.Partials[0], info, encoder, request.Container,
+                request.Quality, "subtitles.ass", fonts, request.MaxHeight, request.StartUs, request.EndUs);
+            var candidate = await context.RunAsync(argv, context.Partials[0], false, "Đang render phụ đề vào video");
+            ValidateEncoded(candidate.Info, info, request.Codec, request.Container, request.MaxHeight, duration);
+            return new(candidate, 1, false, null);
+        }, cancellationToken, auxiliaryFileName: "subtitles.ass", useWorkingDirectory: true);
+    }, cancellationToken);
+
     public Task<MediaJobResult> ConvertAsync(ConvertRequest request, IProgress<MediaJobProgress>? progress = null,
         CancellationToken cancellationToken = default) => WithSourceAsync(request.SourceArtifactId, async (source, info) =>
     {
@@ -214,13 +265,15 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
 
     private async Task<MediaJobResult> ExecuteAsync(MediaArtifact source, MediaProbeInfo info, ContainerChoice container, bool snapshot,
         long duration, long? targetBytes, IProgress<MediaJobProgress>? progress, Func<JobContext, Task<WorkResult>> work,
-        CancellationToken ct, string? exportPath = null, string? exportStaging = null)
+        CancellationToken ct, string? exportPath = null, string? exportStaging = null,
+        string? auxiliaryFileName = null, bool useWorkingDirectory = false)
     {
         string sessionId = EntityId.New(), outputId = EntityId.New();
         string directory = Path.Combine(roots.ManagedRoots[0], "Sessions", sessionId);
         string output = Path.Combine(directory, snapshot ? "frame.png" : container == ContainerChoice.Mp4 ? "video.mp4" : "video.mkv");
         string[] partials = Enumerable.Range(1, 3).Select(i => Path.Combine(directory, $"attempt-{i}.partial")).ToArray();
-        string[] owned = [.. partials, output];
+        string[] auxiliary = auxiliaryFileName is null ? [] : [Path.Combine(directory, auxiliaryFileName)];
+        string[] owned = [.. partials, output, .. auxiliary];
         foreach (string path in owned) roots.EnsureManagedPath(path);
         if (Directory.Exists(directory)) throw new IOException("Không tái sử dụng thư mục phiên cũ.");
         long sourceBytes = new FileInfo(source.Path).Length;
@@ -261,11 +314,12 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             Directory.CreateDirectory(directory);
             job = job.TransitionTo(JobState.Running);
             await SaveJobAsync(job);
-            var context = new JobContext(partials, async (argv, path, image, stage) =>
+            var context = new JobContext(directory, partials, async (argv, path, image, stage) =>
             {
                 attempts++;
                 var parser = new FfmpegProgress(duration, stage, progress);
-                await RunBoundedAsync(argv, path, perAttempt, outputLease, source.Id, parser.Accept, ct);
+                await RunBoundedAsync(argv, path, perAttempt, outputLease, source.Id, parser.Accept, ct,
+                    useWorkingDirectory ? directory : null);
                 long length = new FileInfo(path).Length;
                 var outputInfo = await probe.ReadAsync(path, ct);
                 if (length <= 0 || outputInfo.Width < 2 || outputInfo.Height < 2 || !image && outputInfo.DurationUs <= 0)
@@ -274,6 +328,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             });
             var completed = await work(context);
             ct.ThrowIfCancellationRequested();
+            foreach (string path in auxiliary) DeleteOwned(path);
             foreach (string path in partials.Where(p => p != completed.Candidate.Path)) DeleteOwned(path);
             artifact = artifact.TransitionTo(ArtifactState.Finalizing);
             await store.ExecuteAsync(s => { s.SaveArtifact(artifact); return Task.FromResult(true); }, ct);
@@ -300,6 +355,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
                 }
                 finally { if (exportCreated) File.Delete(exportStaging!); }
             }
+            ct.ThrowIfCancellationRequested();
             artifact = new RetentionPolicy(clock).OnReady((artifact with
             {
                 Path = output, Bytes = completed.Candidate.Bytes, DurationUs = completed.Candidate.Info.DurationUs,
@@ -311,6 +367,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             {
                 await s.AtomicAsync(() =>
                 {
+                    ct.ThrowIfCancellationRequested();
                     s.SaveArtifact(artifact, [new(outputId, output, artifact.Ownership)]);
                     s.SaveSession(session); s.SaveJob(job); ReleaseReservation(s, job.Id); return Task.CompletedTask;
                 });
@@ -374,7 +431,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
     }
 
     private async Task RunBoundedAsync(IReadOnlyList<string> argv, string path, long budget, OperationLease outputLease,
-        string sourceId, Action<string> stdout, CancellationToken ct)
+        string sourceId, Action<string> stdout, CancellationToken ct, string? workingDirectory = null)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var monitoring = new CancellationTokenSource();
@@ -404,7 +461,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
         Task monitor = MonitorAsync();
         try
         {
-            var result = await runner.RunAsync(new(tools.FfmpegPath, argv), stdout, linked.Token);
+            var result = await runner.RunAsync(new(tools.FfmpegPath, argv) { WorkingDirectory = workingDirectory }, stdout, linked.Token);
             linked.Token.ThrowIfCancellationRequested();
             if (result.ExitCode != 0) throw new IOException($"ffmpeg lỗi ({result.ExitCode}): {result.StandardError}");
             if (File.Exists(path) && new FileInfo(path).Length > budget) throw new CapacityException("Output vượt reservation.");
@@ -440,9 +497,22 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             Math.Abs(output.DurationUs - duration) > Math.Max(250_000, source.FramesPerSecond > 0 ? 2_000_000 / source.FramesPerSecond : 250_000))
             throw new InvalidDataException("Output không khớp codec/container/kích thước/thời lượng đã yêu cầu.");
     }
+    private static void ValidateSoftSubtitle(MediaProbeInfo output, MediaProbeInfo source, ContainerChoice container)
+    {
+        string subtitleCodec = container == ContainerChoice.Mp4 ? "mov_text" : "subrip";
+        // -map 0:V followed by -map 0:a groups streams by type. Preserve the order within each type.
+        var expected = source.Streams.Where(s => s.Type is "video" or "audio").OrderBy(s => s.Type, StringComparer.Ordinal).Select(s => (s.Type, s.Codec));
+        var actual = output.Streams.Where(s => s.Type is "video" or "audio").OrderBy(s => s.Type, StringComparer.Ordinal).Select(s => (s.Type, s.Codec));
+        if (!actual.SequenceEqual(expected) || output.VideoCodec != source.VideoCodec ||
+            (output.Width, output.Height, output.Rotation) != (source.Width, source.Height, source.Rotation) ||
+            output.Streams.Count(s => s.Type == "subtitle") != 1 || !output.Streams.Any(s => s.Type == "subtitle" && s.Codec == subtitleCodec) ||
+            !(container == ContainerChoice.Mp4 ? output.Format.Split(',').Contains("mp4") : output.Format.Split(',').Contains("matroska")) ||
+            Math.Abs(output.DurationUs - source.DurationUs) > Math.Max(250_000, source.FramesPerSecond > 0 ? 2_000_000 / source.FramesPerSecond : 250_000))
+            throw new InvalidDataException("Output không khớp video/audio/track phụ đề hoặc thời lượng nguồn.");
+    }
     private sealed record Candidate(string Path, long Bytes, MediaProbeInfo Info);
     private sealed record WorkResult(Candidate Candidate, int Attempts, bool TargetMet, string? Error);
-    private sealed record JobContext(string[] Partials, Func<IReadOnlyList<string>, string, bool, string, Task<Candidate>> RunAsync);
+    private sealed record JobContext(string Directory, string[] Partials, Func<IReadOnlyList<string>, string, bool, string, Task<Candidate>> RunAsync);
     private sealed class CapacityException(string message, Exception? inner = null) : IOException(message, inner);
     private sealed class SourceLease(MediaArtifact artifact, IArtifactLeaseManager leases, ProcessIdentity owner, OperationLease lease) : IAsyncDisposable
     {
