@@ -130,12 +130,18 @@ public sealed class CueEditorViewModel : CueEditorObservable
         ExportCommand = new(ExportAsync, () => CanSave && (ExportSrt || ExportVtt || ExportTxt));
         SeekCommand = Command(() => { RequestSeek(); return true; }, () => !IsBusy && SelectedRow is { Error.Length: 0 });
         OpenPlayerCommand = new(() => OpenPlayerRequested?.Invoke(SelectedPositionUs) ?? Task.CompletedTask, () => !IsBusy);
-        commands = [MergeCommand, SplitCommand, OffsetCommand, DeleteCommand, UndoCommand, RedoCommand, SaveCommand, ExportCommand, SeekCommand, OpenPlayerCommand];
+        ExportVideoCommand = new(async () =>
+        {
+            try { if (ExportVideoRequested is { } export) await export(); }
+            catch (Exception error) { Status = "Không thể mở xuất video: " + error.Message; }
+        }, () => !IsBusy && ExportVideoRequested is not null);
+        commands = [MergeCommand, SplitCommand, OffsetCommand, DeleteCommand, UndoCommand, RedoCommand, SaveCommand, ExportCommand, SeekCommand, OpenPlayerCommand, ExportVideoCommand];
         Refresh();
     }
     public event Action<long>? SeekRequested;
     public event Func<long, Task>? OpenPlayerRequested;
     public event Func<IReadOnlyList<ExportedSubtitle>, Task>? ExportRequested;
+    public event Func<Task>? ExportVideoRequested;
     public IReadOnlyList<CueEditorRow> Rows { get; private set; }
     public long DurationUs { get; }
     public string BaseCuesArtifactId { get; private set; }
@@ -172,6 +178,7 @@ public sealed class CueEditorViewModel : CueEditorObservable
     public CueEditorCommand ExportCommand { get; }
     public CueEditorCommand SeekCommand { get; }
     public CueEditorCommand OpenPlayerCommand { get; }
+    public CueEditorCommand ExportVideoCommand { get; }
     private CueEditorCommand Command(Func<bool> action, Func<bool> enabled) => new(() => { action(); return Task.CompletedTask; }, enabled);
     public void Select(IEnumerable<string> ids)
     {

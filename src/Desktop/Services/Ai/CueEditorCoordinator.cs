@@ -17,6 +17,17 @@ public sealed class CueEditorCoordinator(MainViewModel shell)
     private CueEditorWindow? window;
     private readonly Dictionary<string, string> savedVersions = new(StringComparer.Ordinal);
     private bool opening;
+    private string? sourceArtifactId;
+    public bool HasUnsavedChanges(string sourceId) => sourceArtifactId == sourceId && window?.Editor.HasUnsavedChanges == true;
+    public void BindVideoExport(CueEditorViewModel editor, MediaEditorSource source, Action commitPendingEdits)
+    {
+        editor.ExportVideoRequested += async () =>
+        {
+            commitPendingEdits();
+            var range = CueEditorPlayerLink.For(shell).SelectedRange(source.Artifact.Path);
+            await SubtitledExportCoordinator.For(shell).OpenAsync(source.Artifact.Id, range?.Start, range?.End);
+        };
+    }
     public async Task OpenAsync(MediaEditorSource source, string cuesArtifactId)
     {
         if (opening) return;
@@ -62,7 +73,8 @@ public sealed class CueEditorCoordinator(MainViewModel shell)
                 }
             };
             var created = new CueEditorWindow(editor) { Owner = System.Windows.Application.Current.MainWindow };
-            window = created;
+            BindVideoExport(editor, source, created.CommitPendingEdits);
+            window = created; sourceArtifactId = source.Artifact.Id;
             created.Closed += (_, _) => { if (ReferenceEquals(window, created)) window = null; };
             created.Show();
         }

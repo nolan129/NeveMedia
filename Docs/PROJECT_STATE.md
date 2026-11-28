@@ -43,3 +43,10 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - NLLB dung tokenizers (khong import transformers; token/decode trung khop 100% voi AutoTokenizer tren model that); lenh worker Warmup; host warm khi mo tab Truc tiep/Tu file; trang thai tung buoc + dem giay + goi y >60 s; nut Dung bam duoc khi dang khoi dong.
 - Do (runtime that, o dia nong): Start 23 s -> 9,6-15,6 s (khoi dong lanh), 6,5 s sau Prepare. Chua do duoc truong hop cache dia lanh hoan toan.
 - Test: Tests 609 (6 skip), Recorder 86, Windows 422, Python 243, Desktop self-test/render-check OK.
+
+## M3b (2026-11-28): sua cue + xuat video co phu de - xong
+- Xong + commit: trinh sua cue (gop/tach/offset/undo-redo, luu phien ban moi, xuat SRT/VTT/TXT, tua player, bao ve cue da sua khi AI chay lai); soft track (MKV srt / MP4 mov_text) + burn-in (ASS, working dir tuong doi) qua ffmpeg; hop thoai 'Xuat video co phu de' (tien trinh/huy/Mo player/Sao chep/Luu) noi tu man phu de file, cua so sua cue, panel phu de player.
+- Chay that ffmpeg: burn-in chu Viet day du dau + CJK, song ngu dich tren/goc duoi; soft MKV/MP4 co subtitle track; file xuat giai ma sach. Soft subtitle UI chi xuat ca video.
+- Test: Tests 724 (8 skip), Recorder 86, Windows 486 (tru NativeClipboardTests), Python 243, Desktop self-test/render-check OK.
+- LOI MOI TRUONG: 5 test NativeClipboardTests fail vi clipboard khong doc lai duoc trong phien nay (Set-Clipboard -> Get-Clipboard rong, moi tien trinh); SangforCSClient (VPN) khoi dong 14:10 truoc do cac test pass. Chua chung minh nguyen nhan; chay lai khi tat VPN/co lap clipboard.
+- CHUA: ghi hinh kem phu de (AI-04), live theo tung ung dung, xuat soft theo doan, thu live Google that, kiem GUI overlay/editor/export bang mat.

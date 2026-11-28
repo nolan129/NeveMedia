@@ -49,6 +49,7 @@ internal static class DesktopVerification
         await OverlayVerification.Run(output, model, render, Check);
         await TranslationUiVerification.Run(Check);
         await CueEditorVerification.Run(Check);
+        SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
         var settings = model.Record;
         Check(model.Navigation.Count == 6, "exactly six navigation destinations");

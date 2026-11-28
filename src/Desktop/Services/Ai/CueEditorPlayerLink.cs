@@ -11,6 +11,9 @@ public sealed class CueEditorPlayerLink
     public static CueEditorPlayerLink For(MainViewModel shell) => instances.GetValue(shell, _ => new());
     private WeakReference<PlayerPlaybackViewModel>? current;
     private (string Path, long Position)? pending;
+    public (long Start, long End)? SelectedRange(string path) => current?.TryGetTarget(out var target) == true &&
+        string.Equals(target.Snapshot.Path, path, StringComparison.OrdinalIgnoreCase) && target.HasSelection
+        ? (target.SelectionIn, target.SelectionOut) : null;
     internal void Register(PlayerPlaybackViewModel player) => current = new(player);
     internal void Unregister(PlayerPlaybackViewModel player)
     { if (current?.TryGetTarget(out var target) == true && ReferenceEquals(target, player)) current = null; }

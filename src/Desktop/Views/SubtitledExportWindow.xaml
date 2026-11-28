@@ -1,0 +1,71 @@
+<Window x:Class="NeveMedia.Desktop.Views.SubtitledExportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Xuất video có phụ đề" Width="720" Height="800" MinWidth="560" MinHeight="500"
+        Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}" WindowStartupLocation="CenterOwner">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24">
+            <TextBlock Text="Xuất video có phụ đề" Style="{StaticResource PageTitle}"/>
+            <TextBlock Text="{Binding SourceName}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
+            <TextBlock Text="Đây là bản mới · không ghi đè video nguồn · giữ bản tạm 24 giờ" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <Border Style="{StaticResource Card}" Padding="16">
+                <StackPanel IsEnabled="{Binding CanEdit}">
+                    <TextBlock Text="Kiểu xuất" Style="{StaticResource Label}"/>
+                    <ComboBox SelectedIndex="{Binding KindIndex}" AutomationProperties.Name="Kiểu xuất" Margin="0,4,0,12">
+                        <ComboBoxItem><TextBlock Text="Gắn chữ vào hình (burn-in, mọi trình phát đều thấy)" TextWrapping="Wrap"/></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Nhúng track phụ đề (không encode lại hình)" TextWrapping="Wrap"/></ComboBoxItem>
+                    </ComboBox>
+                    <TextBlock Text="Nội dung chữ" Style="{StaticResource Label}"/>
+                    <ComboBox SelectedIndex="{Binding TextIndex}" AutomationProperties.Name="Nội dung chữ" Margin="0,4,0,12">
+                        <ComboBoxItem Content="Gốc"/><ComboBoxItem Content="Dịch" IsEnabled="{Binding HasTranslation}"/><ComboBoxItem Content="Song ngữ" IsEnabled="{Binding HasTranslation}"/>
+                    </ComboBox>
+                    <TextBlock Text="{Binding SavedInfo}" TextWrapping="Wrap" Foreground="{StaticResource SubtitleBrush}" Margin="0,0,0,12"/>
+                    <StackPanel Visibility="{Binding IsBurnIn, Converter={StaticResource BoolToVisibility}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="16"/><ColumnDefinition/></Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="Cỡ chữ (% chiều cao, 3–8)" Style="{StaticResource Label}"/>
+                                <Slider Minimum="3" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding FontSizePercent}" AutomationProperties.Name="Cỡ chữ phần trăm chiều cao"/>
+                                <TextBlock Text="{Binding FontSizePercent, StringFormat={}{0}%}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Lề dưới (%, 0–30)" Style="{StaticResource Label}"/>
+                                <Slider Minimum="0" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True" Value="{Binding MarginBottomPercent}" AutomationProperties.Name="Lề dưới phần trăm"/>
+                                <TextBlock Text="{Binding MarginBottomPercent, StringFormat={}{0}%}"/>
+                            </StackPanel>
+                        </Grid>
+                        <CheckBox Content="Nền hộp phụ đề" IsChecked="{Binding OutlineBox}" Margin="0,8,0,12"/>
+                        <TextBlock Text="Giới hạn chiều cao" Style="{StaticResource Label}"/>
+                        <ComboBox SelectedIndex="{Binding HeightIndex}" AutomationProperties.Name="Giới hạn chiều cao" Margin="0,4,0,12"><ComboBoxItem Content="Giữ nguyên"/><ComboBoxItem Content="1080"/><ComboBoxItem Content="720"/><ComboBoxItem Content="480"/></ComboBox>
+                        <TextBlock Text="Codec" Style="{StaticResource Label}"/>
+                        <ComboBox SelectedIndex="{Binding CodecIndex}" AutomationProperties.Name="Codec" Margin="0,4,0,12"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="H.265"/></ComboBox>
+                        <TextBlock Text="Chất lượng" Style="{StaticResource Label}"/>
+                        <ComboBox SelectedIndex="{Binding QualityIndex}" AutomationProperties.Name="Chất lượng" Margin="0,4,0,12"><ComboBoxItem Content="Nhỏ"/><ComboBoxItem Content="Cân bằng"/><ComboBoxItem Content="Cao"/></ComboBox>
+                        <TextBlock Text="Khoảng thời gian" Style="{StaticResource Label}"/>
+                        <CheckBox Content="Chỉ xuất đoạn đang chọn (bỏ chọn: cả video)" IsChecked="{Binding UseSelectedRange}" IsEnabled="{Binding CanSelectRange}" Margin="0,6,0,4"/>
+                        <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    </StackPanel>
+                    <TextBlock Text="Container" Style="{StaticResource Label}"/>
+                    <ComboBox SelectedIndex="{Binding ContainerIndex}" AutomationProperties.Name="Container" Margin="0,4,0,8"><ComboBoxItem Content="MP4"/><ComboBoxItem Content="MKV (khuyến nghị cho track phụ đề)"/></ComboBox>
+                    <TextBlock Text="{Binding Warning}" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock Text="{Binding SoftRangeHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="{Binding BlockReason}" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+            <Button Content="Xuất video có phụ đề" Command="{Binding RunCommand}" Background="{StaticResource AccentBrush}" Foreground="White" Padding="18,10" Margin="0,10,0,12"/>
+            <Border Style="{StaticResource Card}" Padding="16">
+                <StackPanel>
+                    <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress, Mode=OneWay}" Height="6" AutomationProperties.Name="Tiến trình xuất video"/>
+                    <DockPanel Margin="0,10,0,0"><Button DockPanel.Dock="Right" Content="Hủy" Command="{Binding CancelCommand}" Padding="12,6"/><TextBlock Text="{Binding Elapsed}" VerticalAlignment="Center"/></DockPanel>
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,10,0,0" AutomationProperties.LiveSetting="Polite"/>
+                    <TextBlock Text="{Binding OutputInfo}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Content="Mở trong player" Command="{Binding PlayerCommand}" Padding="10,6" Margin="0,0,8,8"/>
+                        <Button Content="Sao chép video" Command="{Binding CopyCommand}" Padding="10,6" Margin="0,0,8,8"/>
+                        <Button Content="Lưu thành…" Command="{Binding SaveCommand}" Padding="10,6" Margin="0,0,8,8"/>
+                        <Button Content="Xem thư mục" Command="{Binding LocationCommand}" Padding="10,6" Margin="0,0,0,8"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

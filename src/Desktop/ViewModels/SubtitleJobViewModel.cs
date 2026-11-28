@@ -44,6 +44,12 @@ public sealed class SubtitleJobViewModel : ObservableObject
             if (source is not null && State.Result?.CuesArtifactId is { } id)
                 await CueEditorCoordinator.For(shell).OpenAsync(source, id);
         }, Fail, () => CanEditCues);
+        ExportVideoCommand = new(async () =>
+        {
+            if (source is null) return;
+            var range = CueEditorPlayerLink.For(shell).SelectedRange(source.Artifact.Path);
+            await SubtitledExportCoordinator.For(shell).OpenAsync(source.Artifact.Id, range?.Start, range?.End);
+        }, Fail, () => source is not null && State.Result?.CuesArtifactId is not null);
         if (gateway.TakeSource() is { } pending) Load(pending);
     }
     private void ResetState()
@@ -119,6 +125,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public AsyncCommand LocationCommand { get; }
     public AsyncCommand PlayerCommand { get; }
     public AsyncCommand EditCuesCommand { get; }
+    public AsyncCommand ExportVideoCommand { get; }
     public void Load(MediaEditorSource value)
     {
         if (!CanEdit) throw new InvalidOperationException("Đang tạo phụ đề.");

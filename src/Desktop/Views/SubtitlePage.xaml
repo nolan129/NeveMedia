@@ -29,10 +29,7 @@
                             <TextBlock Text="Tùy chọn xuất" Style="{StaticResource SectionTitle}"/>
                             <TextBlock Text="{DynamicResource SubtitleExportLabel}" TextWrapping="Wrap"/>
                             <WrapPanel Margin="0,8,0,14"><CheckBox Content="SRT" IsChecked="{Binding State.ExportSrt}" Margin="0,0,14,0"/><CheckBox Content="VTT" IsChecked="{Binding State.ExportVtt}" Margin="0,0,14,0"/><CheckBox Content="TXT" IsChecked="{Binding State.ExportTxt}"/></WrapPanel>
-                            <CheckBox Content="{DynamicResource SubtitleSoftM3b}" IsEnabled="False" Margin="0,0,0,5"/>
-                            <TextBlock Text="{DynamicResource SubtitleM3bHint}" Style="{StaticResource Muted}" Margin="22,0,0,10"/>
-                            <CheckBox Content="{DynamicResource SubtitleBurnM3b}" IsEnabled="False" Margin="0,0,0,5"/>
-                            <TextBlock Text="{DynamicResource SubtitleM3bHint}" Style="{StaticResource Muted}" Margin="22,0,0,10"/>
+                            <TextBlock Text="Sau khi có phụ đề, chọn ‘Xuất video có phụ đề…’ để gắn chữ vào hình hoặc nhúng track." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                             <TextBlock Text="File nguồn không bị sửa. Bản xuất là artifact mới, giữ 24 giờ." Style="{StaticResource Muted}" TextWrapping="Wrap"/>
                         </StackPanel></Border>
                     </Grid>
@@ -48,7 +45,7 @@
                             </StackPanel>
                         </StackPanel>
                     </Border>
-                    <DockPanel Margin="0,0,0,6"><Button Content="Chỉnh sửa" Command="{Binding EditCuesCommand}" DockPanel.Dock="Right" Padding="12,6"/><TextBlock Text="Cue theo thời gian nguồn · cập nhật dần" Style="{StaticResource Label}" VerticalAlignment="Center"/></DockPanel>
+                    <DockPanel Margin="0,0,0,6"><Button Content="Chỉnh sửa" Command="{Binding EditCuesCommand}" DockPanel.Dock="Right" Padding="12,6"/><Button Content="Xuất video có phụ đề…" Command="{Binding ExportVideoCommand}" DockPanel.Dock="Right" Padding="12,6" Margin="0,0,8,0"/><TextBlock Text="Cue theo thời gian nguồn · cập nhật dần" Style="{StaticResource Label}" VerticalAlignment="Center"/></DockPanel>
                     <DataGrid ItemsSource="{Binding State.Cues}" AutoGenerateColumns="False" IsReadOnly="True" Height="190" EnableRowVirtualization="True" EnableColumnVirtualization="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" ScrollViewer.CanContentScroll="True" CanUserAddRows="False" CanUserSortColumns="False" HeadersVisibility="Column">
                         <DataGrid.Columns><DataGridTextColumn Header="Bắt đầu" Binding="{Binding StartUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Kết thúc" Binding="{Binding EndUs, Converter={StaticResource SubtitleTime}}" Width="100"/><DataGridTextColumn Header="Gốc" Binding="{Binding SourceText}" Width="*"/><DataGridTextColumn Header="Dịch" Binding="{Binding TranslatedText}" Width="*"/></DataGrid.Columns>
                     </DataGrid>

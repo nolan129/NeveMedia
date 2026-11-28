@@ -31,6 +31,7 @@
                         <TextBlock Text="{Binding SubtitleJob.Status}" TextWrapping="Wrap" Margin="0,4,0,6"/>
                         <Button Content="Hủy tạo phụ đề" Command="{Binding CancelSubtitlesCommand}" Padding="8,6" Margin="0,0,0,10"/>
                         <Button Content="Chỉnh sửa phụ đề" Command="{Binding SubtitleJob.EditCuesCommand}" Padding="8,6" Margin="0,0,0,10"/>
+                        <Button Command="{Binding ExportSubtitledVideoCommand}" Padding="8,6" Margin="0,0,0,10"><TextBlock Text="Xuất video có phụ đề…" TextWrapping="Wrap" TextAlignment="Center"/></Button>
                         <CheckBox Content="{DynamicResource SubtitleLiveM3b}" IsEnabled="False"/>
                         <TextBlock Text="Chọn track gốc / dịch / hai dòng (nếu có) trong danh sách phụ đề bên dưới." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                     </StackPanel>

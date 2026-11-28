@@ -2,6 +2,7 @@ using System.ComponentModel;
 using NeveMedia.Application.Ai;
 using NeveMedia.Desktop.Services.Ai;
 using NeveMedia.Desktop.Services.Player;
+using NeveMedia.Desktop.Services.MediaTools;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -12,6 +13,16 @@ public sealed partial class PlayerPlaybackViewModel
     private bool ownsSubtitleJob;
     private AsyncCommand? generateSubtitles;
     private RelayCommand? cancelSubtitles;
+    private AsyncCommand? exportSubtitledVideo;
+    public AsyncCommand ExportSubtitledVideoCommand => exportSubtitledVideo ??= new(async () =>
+    {
+        if (editorShell is null || !HasMedia) return;
+        string path = filePath;
+        var range = HasSelection ? (Start: SelectionIn, End: SelectionOut) : ((long Start, long End)?)null;
+        var source = await MediaEditorGateway.For(editorShell).ResolvePlaying(path, Snapshot.DurationUs);
+        if (!string.Equals(path, filePath, StringComparison.OrdinalIgnoreCase)) return;
+        await SubtitledExportCoordinator.For(editorShell).OpenAsync(source.Artifact.Id, range?.Start, range?.End);
+    }, Fail, () => HasMedia && editorShell is not null);
     private string? pendingGeneratedSubtitle;
     private long subtitleMediaGeneration;
     public SubtitleJobViewModel? SubtitleJob => subtitleJob;

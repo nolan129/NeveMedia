@@ -67,3 +67,8 @@
 ## Tiep theo (sau live)
 1. Anh thu tab 'Truc tiep' + overlay tren GUI that; nhap key Google de thu live cloud.
 2. M3b con lai: ghi hinh kem phu de (remap SubtitleTimeline), soft track + burn-in, editor cue, audio theo tung ung dung cho live.
+
+## Con lai cua M3
+1. AI-04 ghi hinh kem phu de: bat cue live trong luc quay, remap qua pause (SubtitleTimeline.RemapPauses), luu cues.json + nut 'Xuat video co phu de' sau quay; video khong cho AI.
+2. Live theo tung ung dung (process loopback), gop cue ngan truoc khi dich, nut 'Kiem tra toan ven' model, glossary/LLM (M4).
+3. Anh kiem GUI that: overlay, tab Truc tiep, editor cue, hop thoai xuat; chay lai NativeClipboardTests khi clipboard binh thuong.

@@ -20,6 +20,7 @@ public partial class CueEditorWindow : Window
     {
         CuesGrid.CommitEdit(DataGridEditingUnit.Cell, true); CuesGrid.CommitEdit(DataGridEditingUnit.Row, true); Editor.CommitEdit();
     }
+    public void CommitPendingEdits() => CommitGrid();
     public async Task<bool> TryCloseAsync()
     {
         if (closing || Editor.IsBusy) return false;

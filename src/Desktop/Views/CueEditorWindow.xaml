@@ -57,6 +57,7 @@
             </StackPanel>
         </Border>
         <StackPanel Grid.Row="4">
+            <Button Content="Xuất video có phụ đề…" Command="{Binding ExportVideoCommand}" HorizontalAlignment="Left" Padding="12,8" Margin="0,0,0,10"/>
             <DockPanel>
                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                     <CheckBox Content="SRT" IsChecked="{Binding ExportSrt}" Margin="0,0,10,0"/>
