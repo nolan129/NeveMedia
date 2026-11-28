@@ -9,6 +9,7 @@ public sealed class AiActivityGate
     private readonly object sync = new();
     private int files;
     private bool live;
+    public bool IsBusy { get { lock (sync) return live || files != 0; } }
     public static AiActivityGate For(IAiWorkerClient client) => Gates.GetValue(client, _ => new());
     public IDisposable? TryEnter(bool isLive)
     {

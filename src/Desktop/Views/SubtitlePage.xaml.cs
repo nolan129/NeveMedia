@@ -8,9 +8,15 @@ namespace NeveMedia.Desktop.Views;
 public partial class SubtitlePage : UserControl
 {
     public SubtitleJobViewModel? Job { get; private set; }
+    private bool fileOpen;
     public SubtitlePage()
     {
         InitializeComponent();
+        SubtitleTabs.SelectionChanged += async (sender, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, SubtitleTabs) && IsLoaded) await PrepareFileTabAsync();
+        };
+        Unloaded += (_, _) => fileOpen = false;
         Loaded += async (_, _) =>
         {
             if (Job is null && DataContext is SubtitlesViewModel page)
@@ -24,7 +30,15 @@ public partial class SubtitlePage : UserControl
             }
             if (SubtitleTabs.SelectedIndex == 0 && LiveView.DataContext is not LiveSubtitleViewModel { IsRunning: true } && Job is { State.IsBusy: false })
                 await Job.State.RefreshAvailability();
+            await PrepareFileTabAsync();
         };
+    }
+    private async Task PrepareFileTabAsync()
+    {
+        if (SubtitleTabs.SelectedIndex != 0) { fileOpen = false; return; }
+        if (fileOpen) return;
+        fileOpen = true;
+        if (LiveView.DataContext is LiveSubtitleViewModel live && Job is { State.IsBusy: false }) await live.PrepareAsync();
     }
     public void Bind(SubtitleJobViewModel job) { Job = job; Page.DataContext = job; }
     private void FileDragOver(object sender, DragEventArgs e)

@@ -1,6 +1,7 @@
 """Local NLLB/Qwen CT2 translation with validation and an LRU cache."""
 
 from collections import Counter, OrderedDict
+from pathlib import Path
 import re
 
 from .errors import WorkerError, check_cancel
@@ -61,20 +62,26 @@ class NllbTranslator:
     CONTEXT_TOKENS = 96
     INPUT_TOKENS = 512
 
-    def __init__(self, spec):
-        import ctranslate2
-        from transformers import AutoTokenizer
-        self.tokenizer = AutoTokenizer.from_pretrained(spec["path"], local_files_only=True, trust_remote_code=False)
-        self.model = ctranslate2.Translator(spec["path"], device=spec["device"], compute_type=spec["computeType"],
-                                            inter_threads=1, intra_threads=4)
+    def __init__(self, spec, tokenizer=None, model_factory=None):
+        if tokenizer is None:
+            path = Path(spec["path"]) / "tokenizer.json"
+            if not path.is_file():
+                raise WorkerError("ModelMissing", "Không tìm thấy tokenizer.json của model NLLB local.")
+            from tokenizers import Tokenizer
+            tokenizer = Tokenizer.from_file(str(path))
+        self.tokenizer = tokenizer
+        if model_factory is None:
+            import ctranslate2
+            model_factory = ctranslate2.Translator
+        self.model = model_factory(spec["path"], device=spec["device"], compute_type=spec["computeType"],
+                                   inter_threads=1, intra_threads=4)
 
     def _tokens(self, text):
-        return self.tokenizer.convert_ids_to_tokens(self.tokenizer.encode(text, add_special_tokens=False))
+        return self.tokenizer.encode(text, add_special_tokens=False).tokens
 
     def translate(self, text, source, target, context, cancel):
         check_cancel(cancel)
         src, dst = nllb_language(source), nllb_language(target)
-        self.tokenizer.src_lang = src
         current = self._tokens(text)
         if len(current) > 384:
             raise WorkerError("TranslationTooLong", "Câu quá dài để dịch an toàn.")
@@ -82,7 +89,7 @@ class NllbTranslator:
         # target prefix (the earlier approach) was measured on the real model to corrupt the START of later cues: dropped
         # first syllables ("Lần" -> "n"), empty outputs, and a hallucinated opening phrase copied across many cues.
         # Each cue is therefore translated on its own; `context` stays in the signature for engines that can use it.
-        tokens = [src] + current + [self.tokenizer.eos_token]
+        tokens = [src] + current + ["</s>"]
         prefix = [dst]
         output = self.model.translate_batch([tokens], target_prefix=[prefix], beam_size=1,
                                             max_input_length=self.INPUT_TOKENS, max_decoding_length=256)[0]
@@ -92,7 +99,7 @@ class NllbTranslator:
             raise WorkerError("TranslationTruncated", "Bản dịch vượt giới hạn; giữ câu gốc để kiểm tra.")
         if hypothesis[:len(prefix)] != prefix:
             raise WorkerError("TranslationContextMismatch", "Model không giữ được ngữ cảnh dịch.")
-        return self.tokenizer.decode(self.tokenizer.convert_tokens_to_ids(hypothesis[len(prefix):]),
+        return self.tokenizer.decode([self.tokenizer.token_to_id(token) for token in hypothesis[len(prefix):]],
                                      skip_special_tokens=True).strip()
 
     def close(self):

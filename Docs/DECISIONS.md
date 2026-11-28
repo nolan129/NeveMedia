@@ -25,3 +25,6 @@
 
 ## ADR M3b-1: live
 - Audio capture o host (NAudio.Wasapi), worker Python nhan qua pipe MTA1; 1 phien live, loai tru voi job file (AiActivityGate). Loopback im lang = nhay timestamp voi sequence lien tuc (khong phai AudioGap). Overlay mac dinh an khoi video dang quay (WDA_EXCLUDEFROMCAPTURE). Qwen khong dung cho live (VRAM, ~1 s/cue).
+
+## ADR: tin cay model khi liet ke
+- SHA-256 day du chi o InstallAsync (marker ghi sau verify). ListAsync/khoi dong chi kiem marker + descriptor + kich thuoc file. Doi noi dung giu nguyen kich thuoc khong bi phat hien luc liet ke (danh doi lay toc do); co the them nut 'Kiem tra toan ven' sau.

@@ -29,6 +29,13 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
     public event Action<SubtitleCue>? CueChanged;
     public event Action<LiveStatus>? StatusChanged;
 
+    public async Task PrepareAsync(CancellationToken cancellationToken = default)
+    {
+        if (IsRunning || worker.Activities.IsBusy || cancellationToken.IsCancellationRequested) return;
+        try { await worker.WarmUpAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception) { /* Preparation is optional; StartAsync reports actionable failures. */ }
+    }
+
     private sealed class Run(IDisposable reservation, CancellationToken ct)
     {
         public readonly string Id = Guid.NewGuid().ToString();
@@ -94,11 +101,12 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
         Exception? startError = null;
         bool startCancelled = false;
         Task dispatch = DispatchAsync(r);
-        Status(r, "starting");
+        Status(r, "starting", "Đang kiểm tra AI runtime…");
         try
         {
             var capability = await runtime.ProbeAsync(r.Startup.Token);
             if (!capability.PythonFound) throw new AiWorkerException("RuntimeMissing", "Chưa cài runtime AI. Mở Cài đặt > Model & Tài nguyên.");
+            Status(r, "starting", "Đang kiểm tra model…");
             var installed = (await models.ListAsync(r.Startup.Token)).Where(m => m.State == ModelInstallState.Installed && !string.IsNullOrWhiteSpace(m.Path))
                 .ToDictionary(m => m.Descriptor.Id, StringComparer.Ordinal);
             bool offline = request.TargetLanguage is not null && request.TranslationEngine == TranslationEngines.Nllb;
@@ -118,13 +126,15 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
                 throw new AiWorkerException("ModelMissing", "Chưa cài model dịch NLLB. Mở Cài đặt > Model & Tài nguyên.");
             var profiles = Profiles(request.Profile, capability.CudaAvailable).Where(p => installed.ContainsKey(p.Id)).ToArray();
             if (profiles.Length == 0) throw new AiWorkerException("ModelMissing", "Chưa cài model nhận diện phù hợp. Mở Cài đặt > Model & Tài nguyên.");
+            Status(r, "starting", "Đang khởi động AI worker…");
             await worker.RunExclusiveAsync(async (session, workerToken) =>
             {
                 using var startup = CancellationTokenSource.CreateLinkedTokenSource(r.Startup.Token, workerToken);
+                await session.EnsureReadyAsync(startup.Token);
                 await LoadAsync(session, profiles, installed, offline, r, startup.Token);
                 await RunSessionAsync(session, r, request, offline, startup.Token, workerToken);
                 return true;
-            });
+            }, r.Startup.Token);
         }
         catch (OperationCanceledException) when (r.Startup.IsCancellationRequested)
         { startCancelled = true; }
@@ -151,11 +161,13 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
         await using var pipe = new LiveAudioPipe();
         bool sentStart = false;
         Task pump = Task.CompletedTask, translate = TranslateAsync(r);
+        Status(r, "starting", "Đang mở thiết bị âm thanh…");
         void Audio(LiveAudioBlock b) => EnqueueAudio(r, b);
         void Fault(string message) => r.Fail(message);
         capture.BlockCaptured += Audio; capture.Faulted += Fault;
         try
         {
+            Status(r, "starting", "Đang kết nối luồng âm thanh…");
             using var connectLimit = new CancellationTokenSource(options.ConnectTimeout, time);
             using var connect = CancellationTokenSource.CreateLinkedTokenSource(startup, connectLimit.Token);
             Task authentication = pipe.AuthenticateAsync(connect.Token);
@@ -171,6 +183,7 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
             }
             finally { connect.Cancel(); try { await authentication; } catch (OperationCanceledException) when (connect.IsCancellationRequested) { } }
             pump = PumpAsync(r, pipe);
+            // Audio setup includes authenticating the consumer. Never activate capture for an untrusted pipe peer.
             await capture.StartAsync(request.Source, request.DeviceId, startup);
             if (r.Failure is not null) throw new AiWorkerException("CaptureFailed", r.Failure);
             startup.ThrowIfCancellationRequested();
@@ -188,7 +201,7 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
             catch (TimeoutException) { Status(r, "degraded", "Đã bỏ phần âm thanh còn chờ khi dừng pipe quá hạn."); }
             finally { r.AudioLife.Cancel(); await pipe.DisposeAsync(); }
             try { await pump; } catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
-            if (sentStart)
+            if (sentStart && !startup.IsCancellationRequested)
             {
                 try
                 {
@@ -390,6 +403,8 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
             var profile = profiles[i];
             try
             {
+                Status(r, "starting", offline ? "Đang nạp model nhận dạng và dịch (lần đầu có thể mất ~10–20 giây)…" :
+                    "Đang nạp model nhận dạng…");
                 await session.CommandAsync("LoadModels", new
                 {
                     asr = new { id = profile.Id, path = installed[profile.Id].Path, device = profile.Device, computeType = profile.Compute },

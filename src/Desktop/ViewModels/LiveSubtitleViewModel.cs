@@ -11,6 +11,13 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private readonly ILiveAudioDevices devices;
     private readonly Action<Action> dispatch;
     private readonly Func<Task<string?>> availability;
+    private readonly TimeProvider time;
+    private ITimer? startupTimer;
+    private long startupStamp, timerGeneration;
+    private bool starting, stopping, viewOpen;
+    private long? lastPrepare;
+    private CancellationTokenSource preparation = new();
+    private Task prepareOperation = Task.CompletedTask;
     private CancellationTokenSource? startup;
     private Task serviceOperation = Task.CompletedTask;
     private Task? shutdown;
@@ -20,13 +27,18 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private int sourceKindIndex, sourceIndex, targetIndex, profileIndex;
     private string status = "Đã dừng", unavailableReason = "Đang kiểm tra runtime AI…";
     private string notice = "";
+    private string startupStep = "";
     private string engine = TranslationEngines.GoogleNmt;
     private bool hasKey, keyChecked;
     private IReadOnlyList<LiveAudioDevice> allDevices = [];
     private LiveDeviceChoice? device;
     public LiveSubtitleViewModel(ILiveSubtitleService service, ILiveAudioDevices devices, Action<Action> dispatch,
         Func<Task<string?>> availability, Action openModels, Action openTranslation)
+        : this(service, devices, dispatch, availability, openModels, openTranslation, TimeProvider.System) { }
+    public LiveSubtitleViewModel(ILiveSubtitleService service, ILiveAudioDevices devices, Action<Action> dispatch,
+        Func<Task<string?>> availability, Action openModels, Action openTranslation, TimeProvider timeProvider)
     {
+        time = timeProvider;
         this.service = service; this.devices = devices; this.dispatch = dispatch; this.availability = availability;
         StartCommand = new(StartAsync, Fail, () => CanStart);
         StopCommand = new(StopAsync, Fail, () => CanStop);
@@ -48,16 +60,18 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public LiveDeviceChoice? SelectedDevice { get => device; set { if (CanEdit) Set(ref device, value); } }
     public bool CanEdit => !closed && !running && !Transitioning;
     public bool CanStart => CanEdit && !refreshing && unavailableReason.Length == 0;
-    public bool CanStop => !closed && running && !Transitioning;
+    public bool CanStop => !closed && !stopping && (starting || running && !Transitioning);
     public bool IsRunning => running;
     public bool IsTransitioning => Transitioning;
     public string Status => status;
-    public string ServiceNotice => notice;
+    public string ServiceNotice => (starting ? string.Join(" · ", new[] { startupStep, notice }.Where(s => s.Length != 0)) : notice) +
+        (starting && StartupSeconds > 60 ? " · Khởi động lâu bất thường; kiểm tra Cài đặt > Model & Tài nguyên" : "");
+    private long StartupSeconds => (long)Math.Max(0, time.GetElapsedTime(startupStamp).TotalSeconds);
     public string StartLabel => unavailableReason.Length == 0 ? "Bắt đầu · Ctrl+Alt+L" : "Bắt đầu chưa khả dụng";
     public string UnavailableReason => unavailableReason;
-    public bool NeedsModels => (unavailableReason + status + notice).Contains("model", StringComparison.OrdinalIgnoreCase) ||
-        (unavailableReason + status + notice).Contains("runtime", StringComparison.OrdinalIgnoreCase) ||
-        (unavailableReason + status + notice).Contains("Python", StringComparison.OrdinalIgnoreCase);
+    public bool NeedsModels => (unavailableReason + status + ServiceNotice).Contains("model", StringComparison.OrdinalIgnoreCase) ||
+        (unavailableReason + status + ServiceNotice).Contains("runtime", StringComparison.OrdinalIgnoreCase) ||
+        (unavailableReason + status + ServiceNotice).Contains("Python", StringComparison.OrdinalIgnoreCase);
     public string EngineLabel => engine == TranslationEngines.Nllb ? "NLLB — offline" :
         (engine == TranslationEngines.Gemini ? "Gemini 3.5 Flash-Lite" : "Google NMT") +
         (!keyChecked ? " — đang kiểm tra key" : hasKey ? " — đã có key" : " — chưa có key — dùng NLLB offline (cần model)");
@@ -70,6 +84,45 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public RelayCommand TranslationCommand { get; }
     public event Action<SubtitleCue>? CuePresented;
     public event Action? Stopped;
+    public Task OnOpenedAsync()
+    {
+        if (viewOpen || closed) return Task.CompletedTask;
+        viewOpen = true;
+        return PrepareAsync();
+    }
+    public void OnClosed() => viewOpen = false;
+    public Task PrepareAsync()
+    {
+        if (closed || running || Transitioning || !prepareOperation.IsCompleted ||
+            lastPrepare is { } stamp && time.GetElapsedTime(stamp) < TimeSpan.FromSeconds(2)) return Task.CompletedTask;
+        lastPrepare = time.GetTimestamp();
+        if (preparation.IsCancellationRequested) { preparation.Dispose(); preparation = new(); }
+        var token = preparation.Token;
+        prepareOperation = Task.Run(async () =>
+        {
+            try { await service.PrepareAsync(token).ConfigureAwait(false); }
+            catch (Exception) { /* Best effort, including older service implementations. */ }
+        });
+        return prepareOperation;
+    }
+    private void BeginStartupClock()
+    {
+        if (starting) return;
+        starting = true; startupStamp = time.GetTimestamp();
+        long generation = ++timerGeneration;
+        startupTimer = time.CreateTimer(_ => dispatch(() =>
+        {
+            if (closed || !starting || generation != timerGeneration) return;
+            UpdateStartupText(); Notify();
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+        UpdateStartupText();
+    }
+    private void UpdateStartupText() => status = $"Đang khởi động… {StartupSeconds} s";
+    private void EndStartupClock()
+    {
+        starting = false; timerGeneration++;
+        startupTimer?.Dispose(); startupTimer = null;
+    }
     public void UpdateEngine(string id, bool present, bool checkedKey)
     {
         engine = id; hasKey = present; keyChecked = checkedKey;
@@ -100,7 +153,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public async Task StartAsync()
     {
         if (!CanStart) return;
-        transitions++; failed = false; notice = ""; status = "Đang khởi động"; Cues.Clear(); Stopped?.Invoke(); Notify();
+        transitions++; failed = false; notice = startupStep = ""; BeginStartupClock(); Cues.Clear(); Stopped?.Invoke(); Notify();
         startup?.Dispose(); startup = new();
         var token = startup.Token;
         var request = new LiveSubtitleRequest((LiveAudioSourceKind)sourceKindIndex, device?.Id,
@@ -114,34 +167,48 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { if (!closed) { running = false; serviceTransition = false; status = "Đã dừng"; Stopped?.Invoke(); } }
         catch (Exception error) { if (!closed) Fail(error); }
-        finally { transitions--; if (!closed) Notify(); }
+        finally { EndStartupClock(); transitions--; if (!closed) Notify(); }
     }
     public async Task StopAsync()
     {
         if (!CanStop) return;
-        transitions++; status = "Đang dừng"; Notify();
+        transitions++; stopping = true; EndStartupClock();
+        if (!serviceOperation.IsCompleted) startup?.Cancel();
+        preparation.Cancel(); status = "Đang dừng"; Notify();
+        var pending = serviceOperation;
         try
         {
-            serviceOperation = Task.Run(service.StopAsync); await serviceOperation;
+            serviceOperation = Task.Run(async () =>
+            {
+                // Startup cancellation must settle before a queued Start can race past Stop.
+                try { await pending.ConfigureAwait(false); }
+                catch (Exception) { /* Still release the service after a cancelled/failed start. */ }
+                await service.StopAsync().ConfigureAwait(false);
+                await prepareOperation.ConfigureAwait(false);
+            });
+            await serviceOperation;
             if (!closed) { running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
         }
         catch (Exception error) { if (!closed) { serviceTransition = false; status = "Lỗi · " + error.Message; } }
-        finally { transitions--; if (!closed) Notify(); }
+        finally { stopping = false; transitions--; if (!closed) Notify(); }
     }
     public async Task ToggleAsync() { if (CanStop) await StopAsync(); else if (CanStart) await StartAsync(); }
     public async Task StopForCloseAsync()
     {
         if (closed) return;
-        transitions++; startup?.Cancel(); status = "Đang dừng"; Notify();
+        transitions++; stopping = true; EndStartupClock();
+        if (!serviceOperation.IsCompleted) startup?.Cancel();
+        preparation.Cancel(); status = "Đang dừng"; Notify();
         var pending = serviceOperation;
         serviceOperation = Task.Run(async () =>
         {
             try { await pending.ConfigureAwait(false); }
             catch (Exception) { /* Failed/cancelled startup still needs StopAsync cleanup. */ }
             await service.StopAsync().ConfigureAwait(false);
+            await prepareOperation.ConfigureAwait(false);
         });
         try { await serviceOperation; running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
-        finally { transitions--; if (!closed) Notify(); }
+        finally { stopping = false; transitions--; if (!closed) Notify(); }
     }
     private void CueReceived(SubtitleCue cue) => dispatch(() =>
     {
@@ -167,9 +234,16 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private void StatusReceived(LiveStatus value) => dispatch(() =>
     {
         if (closed) return;
+        if (value.State == "starting" && !stopping) BeginStartupClock();
+        else EndStartupClock();
+        if (stopping && value.State == "starting") return;
         serviceTransition = value.State is "starting" or "stopping";
         failed = value.State == "failed";
-        if (!string.IsNullOrWhiteSpace(value.Message)) notice = value.Message;
+        if (!string.IsNullOrWhiteSpace(value.Message))
+        {
+            if (value.State == "starting" && value.Message.StartsWith("Đang ", StringComparison.Ordinal)) startupStep = value.Message;
+            else notice = value.Message;
+        }
         running = value.State is "starting" or "listening" or "speech" or "degraded" or "stopping";
         status = (value.State switch
         {
@@ -177,11 +251,13 @@ public sealed class LiveSubtitleViewModel : ObservableObject
             "degraded" => $"Chậm (backlog {value.BacklogSeconds:0.#} s)", "stopping" => "Đang dừng",
             "failed" => "Lỗi", _ => "Đã dừng"
         }) + (string.IsNullOrWhiteSpace(value.Message) ? "" : " · " + value.Message);
+        if (starting) UpdateStartupText();
         if (!running) Stopped?.Invoke();
         Notify();
     });
     private void Fail(Exception error)
     {
+        EndStartupClock();
         status = "Lỗi · " + error.Message; running = serviceTransition = false; failed = true; Stopped?.Invoke(); Notify();
     }
     private void Notify()
@@ -195,7 +271,9 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public Task ShutdownAsync()
     {
         if (shutdown is not null) return shutdown;
-        closed = true; startup?.Cancel();
+        closed = true; EndStartupClock();
+        if (!serviceOperation.IsCompleted) startup?.Cancel();
+        preparation.Cancel();
         service.CueChanged -= CueReceived; service.StatusChanged -= StatusReceived; Stopped?.Invoke();
         var pending = serviceOperation;
         shutdown = Task.Run(async () =>
@@ -203,6 +281,8 @@ public sealed class LiveSubtitleViewModel : ObservableObject
             try { await pending.ConfigureAwait(false); }
             catch (Exception) { /* Start errors are already surfaced by the UI; still release the session. */ }
             await service.StopAsync().ConfigureAwait(false);
+            await prepareOperation.ConfigureAwait(false);
+            preparation.Dispose();
             startup?.Dispose();
         });
         return shutdown;

@@ -35,6 +35,8 @@ public interface ILiveAudioCapture : IAsyncDisposable
 
 public interface ILiveSubtitleService
 {
+    /// <summary>Best-effort worker warmup, skipped while live or file work is active. Does not load models.</summary>
+    Task PrepareAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     bool IsRunning { get; }
     /// <summary>Partial cues share the Id of their final cue (revision increases). A translated final is a later revision of the same Id. Gap cues have status Gap and empty text.</summary>
     event Action<SubtitleCue>? CueChanged;

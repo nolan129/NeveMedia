@@ -19,7 +19,7 @@ public sealed class LiveUiViewModelTests
         var devices = new LiveUiFakeDevices(); dynamic vm = Create(service, devices);
         await (Task)vm.RefreshAsync(); Assert.NotEqual(ui, devices.ListThread);
         Task starting = (Task)vm.StartAsync(); await service.StartEntered.Task; await LiveUiDesktop.Drain();
-        Assert.False((bool)vm.StartCommand.CanExecute(null)); Assert.False((bool)vm.StopCommand.CanExecute(null));
+        Assert.False((bool)vm.StartCommand.CanExecute(null)); Assert.True((bool)vm.StopCommand.CanExecute(null));
         Assert.False((bool)vm.CanEdit); Assert.Contains("Đang khởi động", (string)vm.Status);
         await (Task)vm.StartAsync(); Assert.Equal(1, service.Starts);
         start.SetResult(); await starting; await LiveUiDesktop.Drain();

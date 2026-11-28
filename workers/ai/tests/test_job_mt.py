@@ -246,11 +246,9 @@ class TranslationTests(unittest.TestCase):
             eos_token = "</s>"
             src_lang = None
             def encode(self, text, **kwargs):
-                return text.split()
-            def convert_ids_to_tokens(self, ids):
-                return ids
-            def convert_tokens_to_ids(self, tokens):
-                return tokens
+                return type("Encoding", (), {"tokens": text.split()})()
+            def token_to_id(self, token):
+                return token
             def decode(self, tokens, **kwargs):
                 return " ".join(tokens)
         class Model:
@@ -262,7 +260,6 @@ class TranslationTests(unittest.TestCase):
         context = [dict(sourceText="old source " + str(i), translatedText="old target " + str(i), sourceLanguage="en") for i in range(3)]
         result = adapter.translate("current cue", "en", "vi", context, threading.Event())
         self.assertEqual("new translation", result)
-        self.assertEqual("eng_Latn", adapter.tokenizer.src_lang)
         self.assertEqual("vie_Latn", adapter.model.kwargs["target_prefix"][0][0])
         # Regression (measured on the real NLLB model): forcing previous translations as a target prefix corrupted the
         # start of later cues (dropped syllables, empty output, a repeated hallucinated opening). Context must not be encoded.

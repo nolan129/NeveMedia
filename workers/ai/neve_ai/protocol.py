@@ -20,7 +20,7 @@ from .errors import WorkerError, failure
 MAX_FRAME = 256 * 1024
 EMPTY_ID = str(uuid.UUID(int=0))
 COMMANDS = {"ProbeRuntime", "DownloadModel", "LoadModels", "UnloadModels", "TranscribeFile", "CancelJob", "Shutdown",
-            "StartLive", "StopLive"}
+            "StartLive", "StopLive", "Warmup"}
 
 
 class ProtocolError(ValueError):
@@ -174,6 +174,7 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
     from .models import ModelStore
     from .live import LiveSession, validate_start
+    from .warmup import Warmup
     models = (model_factory or ModelStore)()
     cancel = threading.Event()
     send_lock = threading.RLock()
@@ -183,16 +184,22 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
         with send_lock:
             connection.send((event, body))
 
+    warmup = Warmup(emit)
     try:
         while True:
             kind, payload = connection.recv()
             if kind == "_Shutdown":
                 break
+            if kind == "Warmup":
+                warmup.start()
+                continue
             def job_emit(event, body):
                 if event == "JobFailed" and body.get("code") == "OutOfMemory":
                     models.unload()
                 emit(event, body)
             try:
+                if kind == "LoadModels":
+                    warmup.done.wait()
                 if kind == "StartLive":
                     validate_start(payload)
                     if live is not None and not live.done.is_set():
@@ -317,6 +324,8 @@ class Controller:
         self.stop_deadline = None
         self.last_live = None
         self.live_cue_count = 0
+        self.warmup_commands = []
+        self.warmup_result = None
 
     def emit(self, kind, payload, correlation=None):
         with self.emit_lock:
@@ -341,6 +350,21 @@ class Controller:
             return False
         if kind not in COMMANDS:
             self.failed(command, "UnknownCommand", "Lệnh AI không được hỗ trợ.")
+        elif kind == "Warmup":
+            if self.warmup_result is not None:
+                self.emit("WarmedUp", self.warmup_result, command["messageId"])
+            else:
+                self.warmup_commands.append(command)
+                if len(self.warmup_commands) == 1:
+                    try:
+                        if self.engine is None:
+                            self.engine = self.engine_factory()
+                        self.engine.submit(kind, payload)
+                    except Exception:
+                        active = self.active
+                        self.close()
+                        if active:
+                            self.failed(active, "WorkerExited", "Process model đã kết thúc bất ngờ.")
         elif kind == "CancelJob":
             job_id = payload.get("jobId")
             current = self.active["payload"] if self.active else {}
@@ -425,6 +449,13 @@ class Controller:
             if kind == "_Complete":
                 self.active = None
                 self.stop_command = self.stop_deadline = None
+            elif kind in ("_WarmupWarning", "_WarmedUp"):
+                event = "Warning" if kind == "_WarmupWarning" else "WarmedUp"
+                for command in self.warmup_commands:
+                    self.emit(event, payload, command["messageId"])
+                if kind == "_WarmedUp":
+                    self.warmup_result = payload
+                    self.warmup_commands.clear()
             elif self.active:
                 # All v1 events belong to the command, including streamed cues.
                 if kind == "LiveCue" and payload["cue"]["status"] != "partial":
@@ -448,6 +479,12 @@ class Controller:
             self.engine.close(graceful=graceful)
         self.engine = self.active = None
         self.stop_command = self.stop_deadline = None
+        commands, self.warmup_commands = self.warmup_commands, []
+        self.warmup_result = None
+        for command in commands:
+            correlation = command["messageId"]
+            self.emit("Warning", dict(code="WarmupFailed", message="Process AI đã dừng khi đang làm nóng."), correlation)
+            self.emit("WarmedUp", dict(seconds=0.0, failed=True), correlation)
 
 
 def serve(stream, token, engine_factory=EngineProcess):

@@ -15,6 +15,11 @@ public partial class LiveSubtitleView : UserControl
     {
         InitializeComponent(); Loaded += LoadedView; Unloaded += (_, _) => Detach();
         DataContextChanged += (_, _) => { if (IsLoaded) Attach(); };
+        IsVisibleChanged += async (_, _) =>
+        {
+            if (subscribed is not { } live) return;
+            if (IsVisible) await live.OnOpenedAsync(); else live.OnClosed();
+        };
     }
     private async void LoadedView(object sender, RoutedEventArgs e)
     {
@@ -25,9 +30,17 @@ public partial class LiveSubtitleView : UserControl
     private void Attach()
     {
         Detach(); subscribed = DataContext as LiveSubtitleViewModel;
-        if (subscribed is not null) subscribed.Cues.CollectionChanged += CuesChanged;
+        if (subscribed is not null)
+        {
+            subscribed.Cues.CollectionChanged += CuesChanged;
+            if (IsVisible) _ = subscribed.OnOpenedAsync();
+        }
     }
-    private void Detach() { if (subscribed is not null) subscribed.Cues.CollectionChanged -= CuesChanged; subscribed = null; }
+    private void Detach()
+    {
+        if (subscribed is not null) { subscribed.Cues.CollectionChanged -= CuesChanged; subscribed.OnClosed(); }
+        subscribed = null;
+    }
     private void CuesChanged(object? sender, NotifyCollectionChangedEventArgs e) => QueueScroll();
     private void QueueScroll()
     {

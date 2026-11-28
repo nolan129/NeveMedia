@@ -9,12 +9,14 @@ namespace NeveMedia.Infrastructure.Ai;
 
 public interface IAiWorkerSession
 {
+    Task EnsureReadyAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     Task<AiMessage> CommandAsync(string type, object payload, Action<AiMessage>? onEvent = null,
         string? messageId = null, CancellationToken cancellationToken = default);
 }
 public interface IAiWorkerClient
 {
     AiActivityGate Activities => AiActivityGate.For(this);
+    Task WarmUpAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     bool IsModelInUse(string modelId);
     Task<T> RunExclusiveAsync<T>(Func<IAiWorkerSession, CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default);
 }
@@ -62,12 +64,45 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
     private int disposed;
     private Exception? failure;
     private Pending? livePending;
+    private int warming;
+    private DateTimeOffset warmupRetryAfter;
 
     public AiWorkerHost(AiRuntimeLocator? locator = null, AiWorkerHostOptions? options = null,
         Func<AiWorkerLaunchContext, CancellationToken, Task<IAiWorkerProcess>>? launcher = null)
     { this.locator = locator ?? new(); this.options = options ?? new(); launch = launcher ?? LaunchAsync; }
 
     public bool IsModelInUse(string modelId) { lock (modelLock) return loaded.Contains(modelId); }
+
+    public async Task WarmUpAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.CompareExchange(ref warming, 1, 0) != 0) return;
+        try
+        {
+            if (Volatile.Read(ref disposed) != 0 || cancellationToken.IsCancellationRequested ||
+                options.TimeProvider.GetUtcNow() < warmupRetryAfter ||
+                AiActivityGate.For(this).IsBusy || gate.CurrentCount == 0) return;
+            if (locator.Locate().Error is not null)
+            { warmupRetryAfter = options.TimeProvider.GetUtcNow().AddSeconds(60); return; }
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30), options.TimeProvider);
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            await RunExclusiveAsync(async (session, ct) =>
+            {
+                // Admission may have changed while acquiring the worker; interactive jobs win.
+                if (AiActivityGate.For(this).IsBusy) return false;
+                var reply = await session.CommandAsync("Warmup", new { }, cancellationToken: ct);
+                if (reply.Type != "WarmedUp" || reply.Payload.TryGetProperty("failed", out var failed) &&
+                    failed.ValueKind is not (JsonValueKind.False or JsonValueKind.Null))
+                    warmupRetryAfter = options.TimeProvider.GetUtcNow().AddSeconds(60);
+                return true;
+            }, bounded.Token);
+        }
+        catch (Exception)
+        {
+            // Optional acceleration must never surface worker/runtime details in the UI.
+            warmupRetryAfter = options.TimeProvider.GetUtcNow().AddSeconds(60);
+        }
+        finally { Volatile.Write(ref warming, 0); }
+    }
 
     public async Task<T> RunExclusiveAsync<T>(Func<IAiWorkerSession, CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)
     {
@@ -85,7 +120,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         {
             scope.Close();
             // An escaped task may never keep a native operation running outside its scope.
-            if (pending.Values.Any(p => !p.Reply.Task.IsCompleted)) await StopAsync(false);
+            if (linked.IsCancellationRequested || pending.Values.Any(p => !p.Reply.Task.IsCompleted)) await StopAsync(false);
             if (Volatile.Read(ref disposed) == 0)
             {
                 lock (idleLock)
@@ -172,6 +207,12 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            if (type == "Warmup")
+            {
+                // No jobId exists for warmup. Reap immediately at its deadline instead of a CancelJob grace period.
+                await StopAsync(false);
+                throw new OperationCanceledException(ct);
+            }
             if (lifetime.IsCancellationRequested)
             {
                 // Disposal already stopped the reader; an acknowledgement can no longer arrive.
@@ -261,6 +302,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         ("ProbeRuntime", "RuntimeInfo") or ("DownloadModel", "DownloadDone") or ("LoadModels", "ModelsLoaded") or
         ("UnloadModels", "ModelsUnloaded") or ("TranscribeFile", "JobDone" or "JobCancelled") or ("CancelJob", "JobCancelled") => true,
         ("StartLive", "LiveStarted") or ("StopLive", "LiveStopped") => true,
+        ("Warmup", "WarmedUp" or "UnknownCommand") => true,
         _ => false
     };
     private void Fail(Exception error)
@@ -354,6 +396,17 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         private int closed;
         private readonly SemaphoreSlim serial = new(1);
         public void Close() => Interlocked.Exchange(ref closed, 1);
+        public async Task EnsureReadyAsync(CancellationToken cancellationToken = default)
+        {
+            await serial.WaitAsync(cancellationToken);
+            try
+            {
+                ObjectDisposedException.ThrowIf(Volatile.Read(ref closed) != 0, this);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, host.lifetime.Token);
+                await host.ConnectAsync(linked.Token);
+            }
+            finally { serial.Release(); }
+        }
         public async Task<AiMessage> CommandAsync(string type, object payload, Action<AiMessage>? onEvent = null, string? messageId = null, CancellationToken cancellationToken = default)
         {
             await serial.WaitAsync(cancellationToken);

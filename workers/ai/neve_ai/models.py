@@ -135,7 +135,8 @@ class ModelStore:
                     start = time.monotonic()
                     self.translator = CachedTranslator((self.mt_factory or NllbTranslator)(request["translator"]))
                     mt_seconds = time.monotonic() - start
-            return dict(asrLoadSeconds=asr_seconds, translatorLoadSeconds=mt_seconds, vramMiB=gpu_info()[2])
+            return dict(asrLoadSeconds=asr_seconds, translatorLoadSeconds=mt_seconds, vramMiB=gpu_info()[2],
+                        timings=dict(asrLoadSeconds=asr_seconds, translatorLoadSeconds=mt_seconds))
         except Exception as original:
             try:
                 self.unload()

@@ -37,3 +37,9 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Chay that (RTX 2060, loopback phat en/zh, NLLB): chu tam sau ~0,5 s; chu chot + dich sau ~1,1-1,8 s tinh tu het cau. Da sua loi gia 'AudioGap/degraded' khi loopback im lang (nhay timestamp != mat audio).
 - Test: Tests 588 (6 skip), Recorder 86, Windows 416, Python 223, Desktop self-test/render-check OK.
 - CHUA: thu live voi Google NMT that (can key), thu GUI overlay that (DPI/da man hinh/WDA), audio theo tung ung dung, ghi hinh kem phu de, burn-in/soft track, editor cue.
+
+## Khoi dong live nhanh (2026-11-28)
+- Nguyen nhan 'khoi dong vai phut': ModelManager.ListAsync bam lai SHA-256 ~6,7 GB model moi lan (+ cho worker). Da sua: SHA-256 chi luc cai; list chi kiem marker + kich thuoc, khong cho worker.
+- NLLB dung tokenizers (khong import transformers; token/decode trung khop 100% voi AutoTokenizer tren model that); lenh worker Warmup; host warm khi mo tab Truc tiep/Tu file; trang thai tung buoc + dem giay + goi y >60 s; nut Dung bam duoc khi dang khoi dong.
+- Do (runtime that, o dia nong): Start 23 s -> 9,6-15,6 s (khoi dong lanh), 6,5 s sau Prepare. Chua do duoc truong hop cache dia lanh hoan toan.
+- Test: Tests 609 (6 skip), Recorder 86, Windows 422, Python 243, Desktop self-test/render-check OK.

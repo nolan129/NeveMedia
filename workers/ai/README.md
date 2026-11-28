@@ -74,6 +74,38 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
 - Shutdown thử unload/thoát child khi rảnh, sau đó terminate/kill có giới hạn nếu cần.
   Mất control pipe thì dừng model child và thoát; không để native inference giữ pipe reader.
 
+## Làm nóng worker khi mở tab phụ đề
+
+Sau `Hello`/`WorkerReady`, host có thể gửi `Warmup` với payload `{}` ngay khi mở tab phụ đề,
+trước khi người dùng bấm Bắt đầu. Đây là lệnh bổ sung; các lệnh và trường phản hồi cũ giữ nguyên.
+Phần nối sự kiện mở tab ở C# do host tích hợp riêng; thay đổi này chỉ ở worker.
+
+- Lần đầu khởi chạy process model nếu cần, rồi import bằng một thread nền **trong process đó**:
+  `ctranslate2`, `faster_whisper`, `faster_whisper.vad`, `onnxruntime`, `tokenizers`, `av`, `numpy`.
+  Gọi `configure_cuda()` trước các import để đăng ký DLL; tạo `SileroGate` chỉ để chuẩn bị options/hàm,
+  không chạy VAD, tạo ONNX session hay nạp weights ASR/MT. Không mở model/GPU hoặc cấp VRAM chủ động.
+- Trả `WarmedUp {"seconds": <thời gian thực hiện>}` theo correlation của lệnh `Warmup`.
+  Nhiều lệnh đến khi đang làm nóng cùng chờ một lượt; mỗi lệnh nhận một phản hồi.
+  Gọi lại sau khi xong trả ngay kết quả đã lưu (seconds của lượt đầu), không import lại.
+  Kết quả lưu chỉ có hiệu lực trong vòng đời process model; cancel/crash tạo lại process thì làm nóng lại.
+- Import lỗi vẫn thử các thư viện còn lại, phát `Warning` với code `WarmupFailed`, sau đó
+  `WarmedUp {"seconds": ..., "failed": true}`. Không phát `JobFailed` cho warmup.
+  Lỗi làm nóng không ngăn host thử `LoadModels`.
+- Warmup không chiếm `Controller.active`, không đặt worker thành bận, không giữ hoặc reset idle timeout.
+  Worker Python hiện không sở hữu bộ đếm idle; host tiếp tục dùng timeout rảnh hiện có.
+  `LoadModels` đến trong lúc này được nhận bình thường và chờ Event trong process model;
+  vòng lệnh control vẫn nhận Shutdown/CancelJob, handshake không phụ thuộc import nặng.
+- `ModelsLoaded` giữ `asrLoadSeconds`, `translatorLoadSeconds`, `vramMiB` ở cấp payload và bổ sung
+  `timings: {"asrLoadSeconds": ..., "translatorLoadSeconds": ...}` với cùng giá trị.
+  Thời gian nạp không tính khoảng chờ warmup; chưa tách `importSeconds` khỏi constructor.
+
+Test startup gồm fake import/model, tokenizer.json tối giản thật nếu runtime có `tokenizers`,
+và subprocess dùng các import native thật để bắt mọi import `transformers` trên đường NLLB/ASR/live/warmup
+(bỏ qua kiểm native nếu runtime thiếu thư viện). Không nạp weights, không tải model hay cài package.
+Test NLLB cũ chỉ đổi fake encode sang `.tokens` và ánh xạ `token_to_id`; test Qwen giữ nguyên.
+So sánh token với `AutoTokenizer` trên model NLLB thật và benchmark cold start cần Claude kiểm riêng;
+tokenizer.json tối giản chỉ xác nhận hợp đồng API và cách ghép/bỏ special token.
+
 ## ASR, thời gian và dịch
 
 - PyAV mở file **chỉ đọc**, audioStreamIndex là index stream tuyệt đối; mặc định audio đầu tiên.
@@ -90,8 +122,12 @@ Inference chỉ dùng model local; chỉ `DownloadModel` mới gọi Hugging Fac
   no_speech_prob > 0.6 **hoặc** avg_logprob < -1.0 → bỏ; cần tune trên tiếng thật.
 - JobProgress gộp toàn pipeline tối đa 10 Hz, có processedUs, stage, cueCount và RTF.
   JobDone mang detectedLanguage (null nếu không xác định được) và RTF tính theo media đã xử lý.
-- NLLB CT2 int8 CPU là baseline ADR-5. AutoTokenizer đọc tokenizer.json local,
-  `local_files_only=True`, `trust_remote_code=False`; không tải hay chạy Python từ repo model.
+- NLLB CT2 int8 CPU là baseline ADR-5. `tokenizers.Tokenizer.from_file` đọc `tokenizer.json` local;
+  thiếu file → `ModelMissing` tiếng Việt, không tải hay chạy Python từ repo model.
+  Input chính xác: `[src_code] + tokenizer.encode(text, add_special_tokens=False).tokens + ["</s>"]`.
+  Output bỏ tiền tố ngôn ngữ đích, đổi từng token bằng `token_to_id`, rồi `decode(ids, skip_special_tokens=True)`.
+  Constructor vẫn cho tiêm `tokenizer` và `model_factory`; test cũ tiêm qua thuộc tính cũng tiếp tục dùng được.
+  Chỉ Qwen import `transformers.AutoTokenizer`, lazy trong constructor để giữ `apply_chat_template`.
   Source token map có zh/en/vi/ja/ko/fr/de/es/ru/th/id; đích Việt dùng `vie_Latn`.
 - NLLB không phải model instruction: dịch từng cue độc lập, target_prefix chỉ chứa mã ngôn ngữ đích.
   Không đưa cue trước vào model; pipeline vẫn truyền tối đa 2 cue context theo chữ ký hiện có.
