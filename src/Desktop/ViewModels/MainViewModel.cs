@@ -2,6 +2,7 @@ using System.Windows.Input;
 using NeveMedia.Desktop.Services;
 using NeveMedia.Application.Sharing;
 using NeveMedia.Desktop.Services.Ai;
+using NeveMedia.Desktop.Services.Capture;
 
 namespace NeveMedia.Desktop.ViewModels;
 
@@ -15,6 +16,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? preparation;
     private string notice, platformNotice = "";
     private bool preparing, completing;
+    private readonly CaptureRecordingLimit captureLimit = new();
+    public bool IsCaptureRecording { get; private set; }
+    public CaptureRecordOptions CaptureOptions { get; private set; } = new();
+    public string CaptureDuration => CaptureRecordingLayout.Time(recording.Snapshot.DurationMicroseconds);
     public MainViewModel(IRecordingController recording, ISharingController sharing, ICaptureSourceProvider sources,
         IUserInteraction interaction, IRecordingOverlays overlays, MainIntegration? integration = null)
     {
@@ -23,6 +28,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         notice = UiText.Get(IsSimulated ? "FakeNotice" : "ReadyToRecord");
         Settings = new(this, integration?.Preferences, integration?.ChooseFolder, integration?.CleanupNow);
         Record = new(this, sources); Result = new(this, sharing, interaction, integration?.AcquirePreviewLease);
+        Services.MediaTools.MediaEditorGateway.For(this).RegisterSharing(sharing, integration?.AcquirePreviewLease);
         Recent = new(this, integration?.Store, sharing, interaction, integration?.CleanupNow);
         Editor = new(this); Subtitles = new(this);
         OpenWindowCommand = new RelayCommand(p => OpenWindow(p as string ?? "player"));
@@ -39,6 +45,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
     public RecordViewModel Record { get; }
     public ResultViewModel Result { get; }
+    public Capture.RecordingEditViewModel RecordingEdit { get; private set; } = null!;
     public SettingsViewModel Settings { get; }
     public RecordedSubtitleJobs RecordedSubtitles => SubtitleGateway.For(this).RecordedJobs;
     public System.Collections.ObjectModel.ObservableCollection<RecordedSubtitleNotice> SubtitleNotices { get; } = [];
@@ -95,11 +102,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             Result.Load(job.Artifact); interaction.ShowMain(); OpenWindow("result");
         })));
     }
-    private void RecordingChanged(object? sender, RecordingSnapshot value) => NotifyRecording();
+    private void RecordingChanged(object? sender, RecordingSnapshot value)
+    {
+        NotifyRecording();
+        if (IsCaptureRecording && captureLimit.ShouldStop(value)) StopCommand.Execute(null);
+    }
     private void NotifyRecording()
     {
         foreach (string name in new[] { nameof(State), nameof(IsRecordingActive), nameof(IsBusy), nameof(CanConfigure), nameof(Duration),
-            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(ActivityLabel), nameof(AudioMeterAvailable) }) Changed(name);
+            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(ActivityLabel), nameof(AudioMeterAvailable), nameof(CaptureDuration) }) Changed(name);
         CommandManager.InvalidateRequerySuggested();
     }
     private async Task Start()
@@ -107,6 +118,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (IsBusy) return;
         var source = Record.SelectedSource;
         if (source is null || !Record.SourceStillAvailable()) { Report("SourceMissing"); return; }
+        IsCaptureRecording = false; CaptureOptions = new();
         preparation = new(); preparing = true; NotifyRecording();
         var token = preparation.Token;
         try
@@ -124,22 +136,58 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
                 source = source with { Kind = CaptureKind.Region };
             }
-            var request = Record.CreateRequest(source, region); ActiveRequest = request;
-            // Warm the worker/storage while the countdown is shown so Start is nearly instant afterwards.
-            Task warm = recording.Prepare(request, token);
-            bool counted;
-            try { counted = await overlays.Countdown(Record.CountdownSeconds, source, token); }
-            catch { await recording.CancelPrepare(); throw; }
-            if (!counted) { await recording.CancelPrepare(); Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
-            try { await warm; } catch { /* Start reports the real error */ }
-            token.ThrowIfCancellationRequested();
-            if (!Record.SourceStillAvailable()) { await recording.CancelPrepare(); Report("SourceMissing"); return; }
-            starting = true; Changed(nameof(IsStarting)); Changed(nameof(ActivityLabel));
-            await recording.Start(request, token);
-            Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
+            await StartPrepared(Record.CreateRequest(source, region), Record.SourceStillAvailable, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); }
         finally { preparing = false; if (starting) { starting = false; Changed(nameof(IsStarting)); } preparation.Dispose(); preparation = null; NotifyRecording(); }
+    }
+    public async Task StartRegionRecording(CaptureSource monitor, PixelRect region, CaptureRecordOptions options)
+    {
+        if (IsBusy) return;
+        options.Validate();
+        if (region.Width < 2 || region.Height < 2 || region.X < monitor.Bounds.X || region.Y < monitor.Bounds.Y ||
+            region.Right > monitor.Bounds.Right || region.Bottom > monitor.Bounds.Bottom)
+            throw new ArgumentException("Vùng quay phải nằm trong một màn hình.");
+        if (!Record.MonitorStillAvailable(monitor)) { Report("SourceMissing"); return; }
+        IsCaptureRecording = true; CaptureOptions = options; captureLimit.Reset();
+        preparation = new(); preparing = true; NotifyRecording();
+        var token = preparation.Token;
+        try
+        {
+            var request = Record.CreateRequest(monitor with { Kind = CaptureKind.Region }, region);
+            await StartPrepared(request, () => Record.MonitorStillAvailable(monitor), token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { Report("RecordingCanceledNotice"); }
+        finally
+        {
+            preparing = false; starting = false; Changed(nameof(IsStarting));
+            preparation.Dispose(); preparation = null; NotifyRecording();
+        }
+    }
+    private async Task StartPrepared(RecordingRequest request, Func<bool> sourceAvailable, CancellationToken token)
+    {
+        ActiveRequest = request;
+        bool started = false;
+        Task warm = Task.CompletedTask;
+        try
+        {
+            warm = recording.Prepare(request, token);
+            if (!await overlays.Countdown(Record.CountdownSeconds, request.Source, token))
+            { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
+            try { await warm; } catch when (!token.IsCancellationRequested) { /* Start retries/reports preparation errors. */ }
+            token.ThrowIfCancellationRequested();
+            if (!sourceAvailable()) { Report("SourceMissing"); return; }
+            starting = true; Changed(nameof(IsStarting)); Changed(nameof(ActivityLabel));
+            await recording.Start(request, token); started = true;
+            Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
+        }
+        finally
+        {
+            if (!started) { preparation?.Cancel(); await recording.CancelPrepare(); }
+            // Always observe a preparation cancelled while Countdown was in progress.
+            if (!started) { try { await warm; } catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch (Exception error) { ReportError(error); } }
+        }
     }
     private async Task ChooseRegion()
     {
@@ -174,13 +222,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             RecordedSubtitles.Register(artifact, ActiveRequest is { } request && (request.SystemAudio || request.Microphone || request.ApplicationAudio));
-            Result.Load(artifact); interaction.ShowMain(); OpenWindow("result");
+            Result.Load(artifact); RecordingEdit = new(this); RecordingEdit.Load(artifact, CaptureOptions); interaction.ShowMain(); OpenWindow("recording-edit");
             RecordedSubtitles.StartAutomatically(artifact.Id, Record.AutoSubtitlesEnabled);
             Report(artifact.IsSimulated ? "ResultFakeNotice" : "ResultReadyNotice");
             if (!artifact.IsSimulated && integration is not null)
             {
                 await Settings.FlushAsync();
-                var result = await integration.AfterRecording(artifact, Settings.Action);
+                var result = Settings.Action == AfterRecordingAction.ShowResult
+                    ? await integration.AfterRecording(artifact, Settings.Action)
+                    : await RecordingEdit.RunAutomatic(output => integration.AfterRecording(output, Settings.Action));
                 if (result.Copied) Report("Copied");
                 else if (result.SavedArtifact is not null) Report("Saved");
                 Result.RefreshRetention();
@@ -202,7 +252,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else await recording.Cancel();
         Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice");
     }
-    public void Dispose() { preparation?.Cancel(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); Playback.Dispose(); }
+    public void Dispose() { preparation?.Cancel(); foreach (var editor in RecordingEditorSessions.For(this).ToArray()) editor.Dispose(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); Playback.Dispose(); }
 }
 
 public abstract class PageViewModel(MainViewModel shell) : ObservableObject { public MainViewModel Shell { get; } = shell; }

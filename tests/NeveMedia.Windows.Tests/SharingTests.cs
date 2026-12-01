@@ -125,6 +125,20 @@ public sealed class SharingTests
         Assert.Empty(await f.ActiveLeases(a.Id));
     }
     [Fact]
+    public async Task GifExportCanBeCopiedAndSavedOnlyAsGif()
+    {
+        using var f = new SharingFixture(); var a = await f.AddAsync(extension: ".gif");
+        await f.Sharing.CopyAsync(a.Id);
+        Assert.Equal(1, f.Api.Publishes);
+        // The suggested name follows the source format; an MP4 destination is rejected for a GIF source.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => f.Sharing.SaveAsAsync(a.Id));
+        Assert.EndsWith(".gif", f.Dialog.Suggested);
+        f.Dialog.Selection = new(Path.ChangeExtension(f.SavePath, ".gif"));
+        var saved = (await f.Sharing.SaveAsAsync(a.Id))!;
+        Assert.Equal(".gif", Path.GetExtension(saved.Path)); Assert.Equal(a.Id, saved.ParentId);
+        Assert.Empty(await f.ActiveLeases(a.Id));
+    }
+    [Fact]
     public async Task CancelSavePreservesSourceAndPreviousClipboard()
     {
         using var f = new SharingFixture(); var a = await f.AddAsync(); f.Dialog.Selection = null;

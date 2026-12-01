@@ -4,7 +4,7 @@ using ProcessAudioCapability = NeveMedia.Recorder.Protocol.ProcessAudioCapabilit
 
 namespace NeveMedia.Desktop.ViewModels;
 
-public sealed class RecordViewModel : PageViewModel
+public sealed partial class RecordViewModel : PageViewModel
 {
     private readonly ICaptureSourceProvider sources;
     private bool applyingPreset, systemAudio = true, microphone, cursor = true;
@@ -33,7 +33,12 @@ public sealed class RecordViewModel : PageViewModel
     public string[] AudioDevices { get; private set; } = [UiText.Get("DefaultDevice")];
     private IReadOnlyList<CaptureAudioDevice> audioDevices = [];
     public int OutputDeviceIndex { get; set; }
-    public int MicrophoneDeviceIndex { get; set; }
+    private int microphoneDeviceIndex;
+    public int MicrophoneDeviceIndex { get => microphoneDeviceIndex; set => Set(ref microphoneDeviceIndex, value); }
+    public CaptureSource? FindMonitor(string device, PixelRect bounds) => sources.GetScreens().FirstOrDefault(s =>
+        s.Bounds == bounds && string.Equals(s.NativeTarget, device, StringComparison.OrdinalIgnoreCase));
+    public bool MonitorStillAvailable(CaptureSource monitor) => sources.GetScreens().Any(s => s.Id == monitor.Id &&
+        s.NativeTarget == monitor.NativeTarget && s.Bounds == monitor.Bounds);
     public ICommand ResetAudioModeCommand { get; }
     public string[] AudioModes { get; } = ["Theo công tắc hệ thống / microphone", "Ứng dụng", "Ứng dụng + microphone"];
     public IReadOnlyList<CaptureAudioApplication> Applications => applications;
@@ -110,8 +115,10 @@ public sealed class RecordViewModel : PageViewModel
             await worker.RefreshAsync();
             audioDevices = worker.SystemDevices.Concat(worker.MicrophoneDevices).DistinctBy(d => d.Id).ToArray();
             AudioDevices = new[] { UiText.Get("DefaultDevice") }.Concat(audioDevices.Select(d => d.Label)).ToArray();
-            OutputDeviceIndex = MicrophoneDeviceIndex = 0;
+            OutputDeviceIndex = 0;
+            RestoreMicrophoneDevice();
             Changed(nameof(AudioDevices)); Changed(nameof(OutputDeviceIndex)); Changed(nameof(MicrophoneDeviceIndex));
+            Changed(nameof(MicrophoneChoices));
             int? selectedPid = SelectedApplication?.ProcessId;
             applications = worker.Applications;
             SelectedApplication = selectedPid is null ? applications.FirstOrDefault() : applications.FirstOrDefault(a => a.ProcessId == selectedPid);

@@ -52,7 +52,17 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
     }
 
     public Task<MediaArtifact?> SaveAsAsync(string id, CancellationToken cancellationToken = default) =>
-        SaveWithSelectionAsync(id, token => saveDialog.ChooseAsync(SuggestedName(), token), cancellationToken);
+        SaveWithSelectionAsync(id, (source, token) => saveDialog.ChooseAsync(SuggestedName(ShareExtension(source.Path)), token), cancellationToken);
+
+    // Recordings are MP4; the capture tool's recording editor can also export GIF.
+    private static readonly string[] ShareableExtensions = [".mp4", ".gif"];
+    private static string ShareExtension(string path)
+    {
+        var extension = Path.GetExtension(path);
+        return ShareableExtensions.FirstOrDefault(e => string.Equals(e, extension, StringComparison.OrdinalIgnoreCase)) ?? ".mp4";
+    }
+    private static bool IsShareable(string path) =>
+        ShareableExtensions.Any(e => string.Equals(e, Path.GetExtension(path), StringComparison.OrdinalIgnoreCase));
 
     public Task ConfigureAutoSaveDirectoryAsync(string directory, CancellationToken cancellationToken = default)
     {
@@ -65,10 +75,10 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
     }
 
     private async Task<MediaArtifact?> SaveWithSelectionAsync(string id,
-        Func<CancellationToken, Task<SaveSelection?>> select, CancellationToken cancellationToken)
+        Func<MediaArtifact, CancellationToken, Task<SaveSelection?>> select, CancellationToken cancellationToken)
     {
         await using var lease = await AcquireAsync(id, LeaseKind.Save, cancellationToken).ConfigureAwait(false);
-        var choice = await select(cancellationToken).ConfigureAwait(false);
+        var choice = await select(lease.Artifact, cancellationToken).ConfigureAwait(false);
         if (choice is null) return null;
         if (!Path.IsPathFullyQualified(choice.Path)) throw new ArgumentException("Save requires an absolute destination path.");
         var destination = Path.GetFullPath(choice.Path);
@@ -143,7 +153,7 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
         return new(copy, saved);
     }
 
-    private Task<SaveSelection?> AutoSaveSelectionAsync(CancellationToken cancellationToken) =>
+    private Task<SaveSelection?> AutoSaveSelectionAsync(MediaArtifact source, CancellationToken cancellationToken) =>
         store.ExecuteAsync(s =>
         {
             var directory = s.GetSetting(AutoSaveDirectorySetting) ??
@@ -152,18 +162,19 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
             var registered = AllArtifacts(s).SelectMany(a => s.GetFiles(a.Id).Select(f => f.Path).Append(a.Path))
                 .Concat(s.GetJobs().Where(j => j.IsActive).SelectMany(j => j.OwnedPaths ?? []))
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var stem = Path.GetFileNameWithoutExtension(SuggestedName());
+            var extension = ShareExtension(source.Path);
+            var stem = Path.GetFileNameWithoutExtension(SuggestedName(extension));
             for (var suffix = 0; suffix < 10000; suffix++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var path = Path.Combine(directory, stem + (suffix == 0 ? "" : "_" + suffix) + ".mp4");
+                var path = Path.Combine(directory, stem + (suffix == 0 ? "" : "_" + suffix) + extension);
                 if (!files.Exists(path) && !Directory.Exists(path) && !registered.Contains(path))
                     return Task.FromResult<SaveSelection?>(new(path));
             }
             throw new IOException("Không tìm được tên AutoSave còn trống; video tạm vẫn được giữ.");
         }, cancellationToken);
 
-    private string SuggestedName() => $"Recording_{clock.UtcNow.LocalDateTime:yyyy-MM-dd_HHmmss}.mp4";
+    private string SuggestedName(string extension) => $"Recording_{clock.UtcNow.LocalDateTime:yyyy-MM-dd_HHmmss}{extension}";
     private void ValidateAutoSaveDirectory(string directory)
     {
         if (!Path.IsPathFullyQualified(directory)) throw new ArgumentException("AutoSave requires an absolute directory.");
@@ -226,8 +237,8 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
     {
         var artifact = Find(session, id);
         artifact.EnsureReady();
-        if (!Path.IsPathFullyQualified(artifact.Path) || !string.Equals(Path.GetExtension(artifact.Path), ".mp4", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Chỉ chia sẻ MP4 đã hoàn tất, không dùng .partial.");
+        if (!Path.IsPathFullyQualified(artifact.Path) || !IsShareable(artifact.Path))
+            throw new InvalidOperationException("Chỉ chia sẻ MP4/GIF đã hoàn tất, không dùng .partial.");
         if (!files.Exists(artifact.Path))
         {
             session.SaveArtifact(artifact.TransitionTo(ArtifactState.Missing));
@@ -241,8 +252,8 @@ public sealed class SharingService(IArtifactStore store, IArtifactLeaseManager l
     private void ValidateDestination(IArtifactStoreSession session, MediaArtifact source, string destination)
     {
         roots.EnsureSaveDestination(destination);
-        if (!string.Equals(Path.GetExtension(destination), ".mp4", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Bản lưu phải là MP4.");
+        if (!string.Equals(Path.GetExtension(destination), ShareExtension(source.Path), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(ShareExtension(source.Path) == ".gif" ? "Bản lưu phải là GIF." : "Bản lưu phải là MP4.");
         if (SamePath(source.Path, destination) || AllArtifacts(session).Any(a => SamePath(a.Path, destination) ||
             session.GetFiles(a.Id).Any(f => SamePath(f.Path, destination)) ||
             session.GetClipboardPackets(a.Id).Any(p => p.FilePaths.Any(pth => SamePath(pth, destination)))))

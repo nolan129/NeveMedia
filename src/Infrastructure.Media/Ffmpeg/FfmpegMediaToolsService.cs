@@ -119,6 +119,28 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             }, cancellationToken);
     }, cancellationToken);
 
+    public Task<MediaJobResult> ExportRecordingAsync(RecordingExportRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!request.Gif) return CutAsync(new(request.SourceArtifactId, request.StartUs, request.EndUs, true), progress, cancellationToken);
+        return WithSourceAsync(request.SourceArtifactId, async (source, info) =>
+        {
+            long duration = MediaEncodingPolicy.Duration(info, request.StartUs, request.EndUs);
+            EnsureSdr(info);
+            return await ExecuteAsync(source, info, ContainerChoice.Mp4, false, duration, null, progress, async context =>
+            {
+                var candidate = await context.RunAsync(MediaCommandBuilder.RecordingGif(source.Path, context.Partials[0], info,
+                    request.StartUs, request.EndUs), context.Partials[0], false, "Đang xuất GIF");
+                if (candidate.Info.VideoCodec != "gif" || candidate.Info.Width > 960 || candidate.Info.HasAudio ||
+                    candidate.Info.FramesPerSecond > 15.1 || Math.Abs(candidate.Info.DurationUs - duration) > 250_000)
+                    throw new InvalidDataException("GIF không khớp định dạng/kích thước/FPS/thời lượng yêu cầu " +
+                        $"(codec {candidate.Info.VideoCodec}, rộng {candidate.Info.Width}, audio {candidate.Info.HasAudio}, " +
+                        $"{candidate.Info.FramesPerSecond:0.##} fps, {candidate.Info.DurationUs / 1000} ms / yêu cầu {duration / 1000} ms).");
+                return new(candidate, 1, false, null);
+            }, cancellationToken, gif: true);
+        }, cancellationToken);
+    }
+
     public Task<MediaJobResult> CutAsync(CutRequest request, IProgress<MediaJobProgress>? progress = null,
         CancellationToken cancellationToken = default) => WithSourceAsync(request.SourceArtifactId, async (source, info) =>
     {
@@ -266,11 +288,11 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
     private async Task<MediaJobResult> ExecuteAsync(MediaArtifact source, MediaProbeInfo info, ContainerChoice container, bool snapshot,
         long duration, long? targetBytes, IProgress<MediaJobProgress>? progress, Func<JobContext, Task<WorkResult>> work,
         CancellationToken ct, string? exportPath = null, string? exportStaging = null,
-        string? auxiliaryFileName = null, bool useWorkingDirectory = false)
+        string? auxiliaryFileName = null, bool useWorkingDirectory = false, bool gif = false)
     {
         string sessionId = EntityId.New(), outputId = EntityId.New();
         string directory = Path.Combine(roots.ManagedRoots[0], "Sessions", sessionId);
-        string output = Path.Combine(directory, snapshot ? "frame.png" : container == ContainerChoice.Mp4 ? "video.mp4" : "video.mkv");
+        string output = Path.Combine(directory, snapshot ? "frame.png" : gif ? "recording.gif" : container == ContainerChoice.Mp4 ? "video.mp4" : "video.mkv");
         string[] partials = Enumerable.Range(1, 3).Select(i => Path.Combine(directory, $"attempt-{i}.partial")).ToArray();
         string[] auxiliary = auxiliaryFileName is null ? [] : [Path.Combine(directory, auxiliaryFileName)];
         string[] owned = [.. partials, output, .. auxiliary];
@@ -279,6 +301,9 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
         long sourceBytes = new FileInfo(source.Path).Length;
         long perAttempt = snapshot ? checked(info.DisplayWidth * (long)info.DisplayHeight * 8 + 1_048_576)
             : checked(Math.Max(4_194_304, Math.Max(sourceBytes * 2, (targetBytes ?? 0) * 2)));
+        // Palette animation can exceed the source's H.264 size by orders of magnitude.
+        if (gif) perAttempt = checked(Math.Max(perAttempt, (long)(Math.Min(960, info.DisplayWidth) *
+            (double)info.DisplayHeight * Math.Min(1, 960d / info.DisplayWidth) * 15 * duration / 1_000_000d * 2) + 1_048_576));
         long outputReservation = checked(perAttempt * (snapshot ? 1 : 2));
         // Managed inputs are already counted in the store. External inputs get a conservative source reservation.
         long sourceReservation = source.Ownership == ArtifactOwnership.ManagedTemporary ? 0 : sourceBytes;

@@ -28,6 +28,7 @@ public sealed record CompressRequest(string SourceArtifactId, CompressMode Mode,
 /// <param name="Exact">false = fast cut without re-encode (snaps to keyframes; UI must say so); true = re-encode for frame accuracy.</param>
 public sealed record CutRequest(string SourceArtifactId, long StartUs, long EndUs, bool Exact);
 public sealed record ConvertRequest(string SourceArtifactId, VideoCodecChoice Codec, ContainerChoice Container, int? MaxHeight = null);
+public sealed record RecordingExportRequest(string SourceArtifactId, long StartUs, long EndUs, bool Gif);
 
 public sealed record SizeEstimate(long EstimatedBytes, long SourceBytes, double ReductionPercent, bool BelowQualityFloor, string? Warning);
 public sealed record MediaJobProgress(double Fraction, long ProcessedUs, TimeSpan Elapsed, string Stage);
@@ -37,6 +38,8 @@ public sealed record MediaJobResult(bool Succeeded, string? OutputArtifactId, st
 
 public interface IMediaToolsService
 {
+    Task<MediaJobResult> ExportRecordingAsync(RecordingExportRequest request, IProgress<MediaJobProgress>? progress = null,
+        CancellationToken cancellationToken = default) => Task.FromResult(new MediaJobResult(false, null, null, 0, false, 0, "Dịch vụ chưa hỗ trợ xuất bản quay."));
     Task<MediaJobResult> AddSoftSubtitleAsync(SoftSubtitleRequest request, IProgress<MediaJobProgress>? progress = null,
         CancellationToken cancellationToken = default) => Task.FromResult(new MediaJobResult(false, null, null, 0, false, 0, "Dịch vụ chưa hỗ trợ gắn track phụ đề."));
     Task<MediaJobResult> BurnInAsync(BurnInRequest request, IProgress<MediaJobProgress>? progress = null,

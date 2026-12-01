@@ -33,11 +33,13 @@ internal sealed class ShellWindows : IDisposable
     }
     internal void Open(string key, string? tab)
     {
+        if (key == "recording-edit") key += ":" + model.RecordingEdit.Artifact!.Id;
         if (!owner.IsVisible) owner.Show();
         if (owner.WindowState == WindowState.Minimized) owner.WindowState = WindowState.Normal;
         if (!windows.TryGetValue(key, out var window))
         {
-            window = key == "settings" ? new SettingsWindow { DataContext = model.Settings } : CreateTool(key);
+            window = key == "settings" ? new SettingsWindow { DataContext = model.Settings }
+                : key.StartsWith("recording-edit:", StringComparison.Ordinal) ? new Views.Capture.RecordingEditWindow(model.RecordingEdit) : CreateTool(key);
             window.Owner = owner;
             windows.Add(key, window);
             window.Closed += (_, _) => { windows.Remove(key); hiddenWithOwner.Remove(window); if (key == "result") model.Result.Leave(); };

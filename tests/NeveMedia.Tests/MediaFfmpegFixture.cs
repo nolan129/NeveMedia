@@ -185,7 +185,8 @@ internal sealed class MediaFfmpegFixture : IDisposable
         if (FailEncode) return MediaRuntime.Result(1, stderr: "encode failed");
         var size = call.Value("-vf")?.Split(',')[0].Split('=')[1].Split(':');
         bool image = call.Value("-c:v") == "png";
-        string codec = image ? "png" : call.Value("-c:v") is "hevc_nvenc" or "libx265" ? "hevc" : "h264";
+        bool gif = call.Value("-f") == "gif";
+        string codec = gif ? "gif" : image ? "png" : call.Value("-c:v") is "hevc_nvenc" or "libx265" ? "hevc" : "h264";
         long duration = call.Value("-t") is { } seconds ? (long)(decimal.Parse(seconds, System.Globalization.CultureInfo.InvariantCulture) * 1_000_000)
             : call.Value("-to") is { } end ? (long)((decimal.Parse(end, System.Globalization.CultureInfo.InvariantCulture) - decimal.Parse(call.Value("-ss")!, System.Globalization.CultureInfo.InvariantCulture)) * 1_000_000) : Info.DurationUs;
         outputs[destination] = Info with
@@ -194,6 +195,9 @@ internal sealed class MediaFfmpegFixture : IDisposable
             Rotation = 0, VideoCodec = InvalidOutput ? "wrong" : codec, Format = image ? "image2" : call.Arguments.Contains("matroska") ? "matroska,webm" : "mov,mp4,m4a,3gp,3g2,mj2",
             Streams = image ? [new("video", "png")] : Info.HasAudio ? [new("video", codec), new("audio", "aac")] : [new("video", codec)]
         };
+        if (gif) outputs[destination] = outputs[destination] with { Width = Math.Min(960, Info.DisplayWidth),
+            Height = (int)(Info.DisplayHeight * Math.Min(1d, 960d / Info.DisplayWidth)), FramesPerSecond = 15,
+            Format = "gif", Streams = [new("video", "gif")] };
         stdout?.Invoke("out_time_us=1000000"); stdout?.Invoke("speed=2.3x"); stdout?.Invoke("progress=continue");
         return MediaRuntime.Result();
     }

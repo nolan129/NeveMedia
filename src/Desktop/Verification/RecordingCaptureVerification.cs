@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using NeveMedia.Desktop.Services;
+using NeveMedia.Desktop.Services.Capture;
+using NeveMedia.Desktop.ViewModels;
+using NeveMedia.Desktop.ViewModels.Capture;
+using NeveMedia.Desktop.Views.Capture;
+
+namespace NeveMedia.Desktop.Verification;
+
+internal static class RecordingCaptureVerification
+{
+    private sealed class Interaction : IUserInteraction
+    {
+        public bool Confirm(string key) => true;
+        public string? ChooseSavePath() => null;
+        public void ShowMain() { }
+    }
+    private sealed class Controller(List<string> calls) : IRecordingController
+    {
+        public long Clock;
+        public FakeRecordingController Inner { get; } = new(automaticTicks: false);
+        private FakeRecordingController? timed;
+        public bool HoldPrepare;
+        public RecordingRequest? Request;
+        public RecordingSnapshot Snapshot => (timed ?? Inner).Snapshot;
+        public event EventHandler<RecordingSnapshot>? Changed;
+        public void UseClock()
+        {
+            timed = new(() => Clock, false); timed.Changed += (s, v) => Changed?.Invoke(this, v);
+        }
+        public Task Prepare(RecordingRequest request, CancellationToken ct)
+        { calls.Add("Prepare"); return HoldPrepare ? Task.Delay(Timeout.Infinite, ct) : Task.CompletedTask; }
+        public Task CancelPrepare() { calls.Add("CancelPrepare"); return Task.CompletedTask; }
+        public Task Start(RecordingRequest request, CancellationToken ct)
+        { calls.Add("Start"); Request = request; return timed!.Start(request, ct); }
+        public void Pulse() => timed!.Pulse();
+        public Task Pause() => timed!.Pause();
+        public Task Resume() => timed!.Resume();
+        public Task<RecordingArtifact?> Stop() => timed!.Stop();
+        public Task Cancel() => timed!.Cancel();
+        public void Dispose() { timed?.Dispose(); Inner.Dispose(); }
+    }
+    private sealed class Overlays(List<string> calls) : IRecordingOverlays
+    {
+        public Func<CancellationToken, Task<bool>> Count = _ => Task.FromResult(true);
+        public Task<PixelRect?> SelectRegion(CaptureSource monitor, CancellationToken ct) => throw new InvalidOperationException("Region was already selected.");
+        public Task<bool> Countdown(int seconds, CaptureSource monitor, CancellationToken ct) { calls.Add("Countdown"); return Count(ct); }
+    }
+    internal static async Task Run(string output, bool render, Action<bool, string> check)
+    {
+        List<string> calls = [];
+        using var controller = new Controller(calls); controller.UseClock();
+        var interaction = new Interaction(); var overlays = new Overlays(calls); var sources = new FakeCaptureSourceProvider();
+        using var shell = new MainViewModel(controller, new FakeSharingController(interaction), sources, interaction, overlays);
+        var monitor = sources.GetScreens()[0];
+        var region = new PixelRect(monitor.Bounds.X + 30, monitor.Bounds.Y + 40, 640, 480);
+        var selectedBefore = shell.Record.SelectedSource;
+        await shell.StartRegionRecording(monitor, region, new("gif"));
+        check(calls.SequenceEqual(new[] { "Prepare", "Countdown", "Start" }), "CAP-51 Prepare → Countdown → Start ordering");
+        check(controller.Request is { Source.Kind: CaptureKind.Region } r && r.Region == region && r.Source.NativeTarget == monitor.NativeTarget &&
+            shell.Record.SelectedSource == selectedBefore && shell.IsCaptureRecording && shell.CaptureOptions.Gif, "CAP-51 physical region and monitor enter existing pipeline without changing legacy source");
+        controller.Clock = CaptureRecordingLayout.LimitUs - 1; controller.Pulse();
+        check(shell.IsRecordingActive, "CAP-51 no automatic stop before one hour");
+        await shell.PauseCommand.ExecuteAsync(); controller.Clock += 500_000_000; controller.Pulse();
+        check(shell.IsRecordingActive && shell.State == RecordingState.Paused, "CAP-51 paused wall time does not consume recording limit");
+        await shell.PauseCommand.ExecuteAsync(); controller.Clock++; controller.Pulse();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        check(shell.State == RecordingState.Ready && shell.LastOpenedWindow == "recording-edit" && shell.RecordingEdit.Format == "gif", "CAP-51 fake media clock stops at one hour into CAP-52 editor");
+        shell.RecordingEdit.MoreCommand.Execute(null);
+        check(shell.LastOpenedWindow == "result", "CAP-52 more options opens original Result for subtitles and retention");
+
+        calls.Clear(); overlays.Count = _ => Task.FromResult(false);
+        await shell.StartRegionRecording(monitor, region, new());
+        check(calls.SequenceEqual(new[] { "Prepare", "Countdown", "CancelPrepare" }) && !shell.IsPreparing && !shell.IsStarting,
+            "CAP-51 cancelled Countdown discards Prepare and never starts");
+        calls.Clear(); controller.HoldPrepare = true;
+        overlays.Count = ct => { shell.CancelPreparation(); ct.ThrowIfCancellationRequested(); return Task.FromResult(true); };
+        await shell.StartRegionRecording(monitor, region, new());
+        check(calls.SequenceEqual(new[] { "Prepare", "Countdown", "CancelPrepare" }) && !shell.IsBusy, "CAP-51 cancellation while warming drains Prepare and unlocks settings");
+
+        calls.Clear(); controller.HoldPrepare = false; overlays.Count = _ => Task.FromResult(true);
+        await shell.StartCommand.ExecuteAsync();
+        check(!shell.IsCaptureRecording && !shell.CaptureOptions.Gif, "Ctrl+Alt+R retains original toolbar routing and MP4 default");
+        controller.Clock += 24_000_000; await shell.StopCommand.ExecuteAsync();
+        check(shell.LastOpenedWindow == "recording-edit", "SH-05 legacy recordings also open CAP-52");
+        using var editor = new RecordingEditViewModel(shell);
+        editor.Load(new(Guid.NewGuid().ToString(), "fake://recording.mp4", 24_000_000, 2_000_000, 1280, 720, true), new());
+        editor.StartUs = 2_000_000; editor.EndUs = 22_000_000; editor.StartUs = 23_000_000;
+        check(editor.StartUs < editor.EndUs && editor.EndUs <= editor.DurationUs, "CAP-52 trim handles cannot cross or escape source duration");
+        editor.StartUs = 0; editor.EndUs = editor.DurationUs;
+        await editor.CopyCommand.ExecuteAsync(); check(editor.Status.Contains("Đã sao chép", StringComparison.Ordinal), "CAP-52 unchanged MP4 uses existing CopyForSend");
+        await editor.DownloadCommand.ExecuteAsync(); check(editor.Status.Contains("Đã hủy lưu", StringComparison.Ordinal), "CAP-52 SaveAs cancellation leaves editor available");
+        await RecordingExportVerification.Run(output, shell, check);
+        if (render) await Render(output, shell, editor, check);
+    }
+    private static async Task Render(string output, MainViewModel shell, RecordingEditViewModel editor, Action<bool, string> check)
+    {
+        using var warnings = new StringWriter(); using var listener = new TextWriterTraceListener(warnings);
+        PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
+        PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        try
+        {
+            bool started = false;
+            var panel = RecordingModeHandler.CreatePanel(shell.Record, () => started = true);
+            panel.Measure(new(470, 300)); panel.Arrange(new(0, 0, 470, 300)); panel.UpdateLayout(); Save(panel, Path.Combine(output, "capture-record-panel.png"));
+            var start = Descendants(panel).OfType<Button>().Single(b => Equals(b.Content, "Quay"));
+            start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            check(started && !start.IsEnabled, "CAP-50 panel renders and starts only once");
+            var labels = Descendants(panel).OfType<TextBlock>().Select(x => x.Text).ToArray();
+            check(labels.Contains("Định dạng:") && !labels.Contains("Camera"), "CAP-50 format and audio/mouse options render without Camera");
+            var window = new RecordingEditWindow(editor) { ShowActivated = false, Opacity = 0 };
+            window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            try
+            {
+                foreach (var size in new[] { new Size(940, 680), new Size(740, 520) })
+                {
+                    window.Width = size.Width; window.Height = size.Height; window.UpdateLayout();
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var root = (FrameworkElement)window.Content; Save(root, Path.Combine(output, $"recording-edit-{size.Width}.png"));
+                    check(root.ActualHeight > 350 && Descendants(root).OfType<System.Windows.Controls.Primitives.Thumb>().Count(t => t.Name is "StartHandle" or "EndHandle") == 2,
+                        $"CAP-52 editor renders timeline handles at {size.Width}x{size.Height}");
+                    check(Descendants(root).OfType<Button>().Where(b => b.Content is string s && s is "Tải về" or "Sao chép vào clipboard" or "Mở trong player" or "Tùy chọn khác…").All(b => b.Command is not null), "CAP-52 actions retain commands");
+                }
+            }
+            finally { window.Close(); }
+            listener.Flush(); check(warnings.ToString().Length == 0, "CAP-50/CAP-52 render without binding warnings");
+        }
+        finally { PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); }
+    }
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        yield return root;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++) foreach (var child in Descendants(VisualTreeHelper.GetChild(root, i))) yield return child;
+    }
+    private static void Save(FrameworkElement element, string path)
+    {
+        var bitmap = new RenderTargetBitmap((int)Math.Ceiling(element.ActualWidth), (int)Math.Ceiling(element.ActualHeight), 96, 96, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (var drawing = visual.RenderOpen()) drawing.DrawRectangle(new VisualBrush(element) { Stretch = Stretch.Fill }, null, new(0, 0, element.ActualWidth, element.ActualHeight));
+        bitmap.Render(visual); var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path); encoder.Save(file);
+    }
+}

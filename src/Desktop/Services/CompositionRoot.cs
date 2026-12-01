@@ -114,9 +114,11 @@ internal sealed class CompositionRoot : IDisposable
                 path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
+            await model.Record.InitializeCaptureSettings(storage.Store);
             capture = new(storage.Store, message => model.AddPlatformNotice(message))
             { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
             CaptureGateway.Attach(model, capture);
+            capture.RegisterModeHandler(new RecordingModeHandler(model));
             await capture.InitializeAsync();
             var captureService = capture;
             model.CaptureHotkeyText = captureService.HotkeyText;
@@ -233,6 +235,7 @@ internal sealed class CompositionRoot : IDisposable
         {
             if (capture is not null) await capture.FlushAsync();
             await model.Record.FlushSubtitleSettingsAsync();
+            await model.Record.FlushCaptureSettings();
             await model.RecordedSubtitles.ShutdownAsync();
         }
         if (live is not null)

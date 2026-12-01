@@ -6,7 +6,7 @@ namespace NeveMedia.Desktop.Services.Capture;
 
 public enum CaptureMode { Screenshot, Scrolling, Recording, Ocr }
 public sealed record CaptureModeContext(PixelRect Region, CaptureFrame Frame, Action Close);
-public sealed record CaptureModePresentation(bool Annotations, FrameworkElement? Panel = null);
+public sealed record CaptureModePresentation(bool Annotations, FrameworkElement? Panel = null, bool Centered = false);
 
 /// <summary>Called only after a region is committed. A future handler can supply its own start/result panel.</summary>
 public interface ICaptureModeHandler

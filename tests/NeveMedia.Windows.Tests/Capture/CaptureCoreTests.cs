@@ -20,7 +20,7 @@ internal static class CaptureCode
         const string configuration = "Release";
 #endif
         string root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(source)!, "../../.."));
-        return Assembly.LoadFrom(Path.Combine(root, "src/Desktop/bin", configuration, "net10.0-windows/NeveMedia.Desktop.dll"));
+        return Assembly.LoadFrom(Path.Combine(root, "src/Desktop/bin", configuration, "net10.0-windows10.0.19041.0/NeveMedia.Desktop.dll"));
     }
     internal static Type Type(string name) => Desktop.GetType("NeveMedia.Desktop.Services.Capture." + name, true)!;
     internal static object New(string name, params object?[] args) => Activator.CreateInstance(Type(name), args)!;
