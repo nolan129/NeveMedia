@@ -51,6 +51,7 @@ internal static class DesktopVerification
         await CueEditorVerification.Run(Check);
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
+        await CaptureVerification.Run(output, render, Check);
         var settings = model.Record;
         Check(model.Navigation.Count == 6, "exactly six navigation destinations");
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");

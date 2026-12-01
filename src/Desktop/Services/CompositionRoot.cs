@@ -19,6 +19,7 @@ using NeveMedia.Infrastructure.Storage;
 using NeveMedia.Infrastructure.Windows.Sharing;
 using NeveMedia.Infrastructure.Ai.Live;
 using NeveMedia.Infrastructure.Windows.Audio;
+using NeveMedia.Desktop.Services.Capture;
 
 namespace NeveMedia.Desktop.Services;
 
@@ -40,6 +41,7 @@ internal sealed class CompositionRoot : IDisposable
     private ILiveAudioCapture? liveCapture;
     private LiveOverlaySettingsViewModel? liveOverlaySettings;
     private LiveSubtitleOverlayController? liveOverlay;
+    private CaptureService? capture;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -55,9 +57,10 @@ internal sealed class CompositionRoot : IDisposable
             instance = new();
             string? activationPath = null;
             Exception? activationError = null;
-            if (args.Length > 0)
+            var fileArgs = args.Where(arg => arg != "--capture-demo").ToArray();
+            if (fileArgs.Length > 0)
             {
-                try { activationPath = SingleInstance.ValidateFilePath(args.Single()); }
+                try { activationPath = SingleInstance.ValidateFilePath(fileArgs.Single()); }
                 catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException)
                 { activationError = error; }
             }
@@ -111,6 +114,10 @@ internal sealed class CompositionRoot : IDisposable
                 path => _ = OpenActivatedMedia(path), ChooseSaveFolder, () => CleanupNow(cleanupCoordinator));
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
+            capture = new(storage.Store, message => model.AddPlatformNotice(message))
+            { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
+            CaptureGateway.Attach(model, capture);
+            await capture.InitializeAsync();
             var postRecordingPreferences = new PostRecordingSubtitlePreferences(storage.Store);
             model.Record.ConfigureAutoSubtitles(await postRecordingPreferences.LoadAsync(), postRecordingPreferences.SaveAsync);
             string translationData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia");
@@ -203,6 +210,7 @@ internal sealed class CompositionRoot : IDisposable
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();
             if (pendingPath is not null) model.OpenMedia(pendingPath);
+            if (args.Contains("--capture-demo")) _ = dispatcher.BeginInvoke(capture.Open);
         }
         catch (Exception error)
         {
@@ -224,6 +232,7 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (exit && model is not null)
         {
+            if (capture is not null) await capture.FlushAsync();
             await model.Record.FlushSubtitleSettingsAsync();
             await model.RecordedSubtitles.ShutdownAsync();
         }
@@ -336,6 +345,7 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        capture?.Dispose();
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
         var recordedCompletion = model?.RecordedSubtitles.ShutdownAsync() ?? Task.CompletedTask;
         liveOverlay?.Dispose();
