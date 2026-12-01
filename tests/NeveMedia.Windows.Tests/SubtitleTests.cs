@@ -14,7 +14,7 @@ internal static class SubtitleFixture
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "NeveMedia.sln"))) directory = directory.Parent;
         if (directory is null) throw new InvalidOperationException("Không tìm thấy repo để nạp Desktop đã build.");
         string configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
-        return Assembly.LoadFrom(Path.Combine(directory.FullName, "src", "Desktop", "bin", configuration, "net10.0-windows", "NeveMedia.Desktop.dll"));
+        return Assembly.LoadFrom(Path.Combine(directory.FullName, "src", "Desktop", "bin", configuration, new DirectoryInfo(AppContext.BaseDirectory).Name, "NeveMedia.Desktop.dll")); // same TFM as this test project
     });
     public static dynamic Session(Engine? engine = null, Models? models = null, Probe? probe = null)
     {

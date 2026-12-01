@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure.Windows\NeveMedia.Infrastructure.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure.Ocr\NeveMedia.Infrastructure.Ocr.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure.Media\NeveMedia.Infrastructure.Media.csproj" />
     <ProjectReference Include="..\..\src\Application\NeveMedia.Application.csproj" />
     <ProjectReference Include="..\..\src\Domain\NeveMedia.Domain.csproj" />
