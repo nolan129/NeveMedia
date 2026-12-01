@@ -52,10 +52,9 @@ internal static class DesktopVerification
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
         var settings = model.Record;
-        Check(model.Navigation.Count == 6, "exactly six navigation destinations");
+        await ShellVerification.Run(model, Check);
+        await PlayerNativeVerification.Run(output, Check);
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");
-        foreach (var item in model.Navigation)
-        { model.NavigateCommand.Execute(item.Key); Check(model.Navigation.Count(i => i.IsSelected) == 1 && item.IsSelected, $"navigation {item.Key}"); }
         Check(settings.EstimatedBytesPerMinute == 7_980_000, "default preset uses 8.4 decimal MB estimate");
         settings.PresetIndex = 0; Check(settings.ResolutionIndex == 0 && settings.FpsIndex == 0 && settings.VideoKbps == 500, "tiny preset fields");
         settings.PresetIndex = 2; Check(settings.ResolutionIndex == 2 && settings.FpsIndex == 0 && settings.EstimatedBytesPerMinute == 12_480_000, "text preset fields and estimate");
@@ -84,7 +83,7 @@ internal static class DesktopVerification
         await model.PauseCommand.ExecuteAsync(); clock = 32_000_000; recorder.Pulse();
         Check(recorder.Snapshot.DurationMicroseconds == 5_000_000 && model.PauseIcon == "Pause24", "resume keeps media timeline continuous");
         await model.StopCommand.ExecuteAsync();
-        Check(model.CurrentPage == model.Result && model.Result.Artifact?.DurationMicroseconds == 5_000_000, "stop opens result with integer duration");
+        Check(model.LastOpenedWindow == "result" && model.Result.Artifact?.DurationMicroseconds == 5_000_000, "stop opens result with integer duration");
         var first = model.Result.Artifact!;
         Check(first.IsSimulated && first.Path.StartsWith("fake://", StringComparison.Ordinal), "fake artifact cannot be mistaken for real file");
         Check(first.Bytes == 665_000 && Guid.TryParse(first.Id, out _), "result has byte count and GUID");
@@ -146,31 +145,66 @@ internal static class DesktopVerification
         MainWindow window = new() { DataContext = model, ShowActivated = false, Opacity = 0 };
         System.Windows.Application.Current.MainWindow = window;
         window.Show();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
         try
         {
-            var sidebar = (Wpf.Ui.Controls.NavigationView)window.FindName("Sidebar");
-            check(sidebar.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>().Count() == 6, "rendered sidebar has six destinations");
-            foreach (var item in sidebar.MenuItems.OfType<Wpf.Ui.Controls.NavigationViewItem>()) check(item.Command is not null, $"bound sidebar {item.CommandParameter}");
+            var menuBar = (Menu)window.FindName("PlayerMenu");
+            check(menuBar.Items.OfType<MenuItem>().Count() == 8, "player shell has eight top-level menus");
+            check(!Descendants(window).OfType<Wpf.Ui.Controls.NavigationView>().Any(), "player shell has no sidebar navigation");
+            check(window.InputBindings.OfType<System.Windows.Input.KeyBinding>().Count() == 15, "main window installs real keyboard bindings");
+            ShellVerification.VerifyBindings(window, check);
             foreach (var size in new[] { new Size(1000, 760), new Size(820, 620), new Size(1280, 800) })
             {
                 window.Width = size.Width; window.Height = size.Height;
-                foreach (string page in new[] { "home", "record", "result", "player", "subtitles", "editor", "recent", "settings" })
-                {
-                    model.Navigate(page);
-                    var root = (FrameworkElement)window.Content;
-                    root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();
-                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle); root.UpdateLayout();
-                    if (size.Width == 1000 && page is "home" or "record" or "result" or "settings") Save(root, size, Path.Combine(output, page + ".png"));
-                    check(root.ActualWidth > 0 && root.ActualHeight > 0, $"layout {page} {size.Width}x{size.Height}");
-                }
+                window.UpdateLayout(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var root = (FrameworkElement)window.Content;
+                Save(root, size, Path.Combine(output, $"player-{size.Width}.png"));
+                check(window.MainPlayer.ActualHeight > size.Height * .6, $"player fills shell {size.Width}x{size.Height}");
             }
-            model.Navigate("result"); window.UpdateLayout(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            var menu = Descendants(window).OfType<Wpf.Ui.Controls.DropDownButton>().First();
+            foreach (var item in menuBar.Items.OfType<MenuItem>().Where(i => i.HasItems))
+            {
+                item.IsSubmenuOpen = true; await Task.Delay(150);
+                check(item.Items.OfType<MenuItem>().All(i => i.HasItems || i.Command is not null || i.IsCheckable || !i.IsEnabled), "menu leaves have actions " + item.Header);
+                if (item.Template.FindName("PART_Popup", item) is System.Windows.Controls.Primitives.Popup { Child: FrameworkElement popup })
+                {
+                    popup.UpdateLayout();
+                    if (popup.ActualWidth > 0 && popup.ActualHeight > 0)
+                        Save(popup, new(popup.ActualWidth, popup.ActualHeight), Path.Combine(output, "menu-" + menuBar.Items.IndexOf(item) + ".png"));
+                }
+                item.IsSubmenuOpen = false;
+            }
+            foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles", "result" })
+            {
+                model.OpenWindow(key); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var tool = window.ToolWindows!.Windows[key];
+                model.OpenWindow(key);
+                check(ReferenceEquals(tool, window.ToolWindows.Windows[key]) && tool.Owner == window, $"single owned non-modal window {key}");
+                tool.UpdateLayout(); await Task.Delay(250);
+                Save((Visual)tool.Content, new(tool.ActualWidth, tool.ActualHeight), Path.Combine(output, key + ".png"));
+                check(tool.IsVisible && tool.ActualWidth > 0, $"rendered tool {key}");
+            }
+            SettingsWindow? settingsWindow = null;
+            foreach (string tab in new[] { "general", "record", "capture", "player", "subtitles", "models", "storage", "hotkeys", "about", "live", "translation" })
+            {
+                model.OpenSettings(tab); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                var settingsTool = (SettingsWindow)window.ToolWindows!.Windows["settings"];
+                settingsWindow ??= settingsTool;
+                check(ReferenceEquals(settingsWindow, settingsTool) && settingsTool.Owner == window, $"same settings window tab {tab}");
+                settingsTool.UpdateLayout(); await Task.Delay(250);
+                var tabs = ((TabControl)settingsTool.FindName("SettingsTabs")).Items.OfType<TabItem>().ToArray();
+                check(tabs.Length == 9 && tabs.All(t => t.IsVisible && t.ActualHeight > 0), "all nine settings tabs remain visible " + tab);
+                if (tab == "record") check(Descendants(settingsTool).OfType<ComboBox>().Count() >= 6, "recording settings render all source and encoding controls");
+                Save((Visual)settingsTool.Content, new(settingsTool.ActualWidth, settingsTool.ActualHeight), Path.Combine(output, "settings-" + tab + ".png"));
+                check(settingsTool.FindName("CaptureSettingsHost") is ContentControl, "capture settings extension host exists " + tab);
+            }
+            var resultWindow = window.ToolWindows!.Windows["result"];
+            var menu = Descendants(resultWindow).OfType<Wpf.Ui.Controls.DropDownButton>().First();
             var flyout = menu.Flyout as ContextMenu ?? throw new InvalidOperationException("Result menu is missing.");
             flyout.PlacementTarget = menu; flyout.IsOpen = true;
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             check(flyout.Items.OfType<MenuItem>().All(i => i.Command is not null), "result menu commands resolve across popup boundary");
             flyout.IsOpen = false;
+            foreach (var tool in window.ToolWindows.Windows.Values.ToArray()) tool.Close();
             await recorder.Start(model.Record.CreateRequest(model.Record.SelectedSource!, null));
             FloatingRecorderWindow floating = new() { DataContext = new FloatingRecorderViewModel(model), ShowActivated = false, Opacity = 0 };
             List<string> nativeWarnings = [];
@@ -194,6 +228,7 @@ internal static class DesktopVerification
             }.Concat(nativeWarnings));
             floating.Close(); await recorder.Cancel();
             await VerifyHotkeys(window, model, check);
+            foreach (var tool in window.ToolWindows!.Windows.Values.ToArray()) tool.Close();
             await VerifyOverlays(window, check);
             await OverlayVerification.RenderBorders(output, window, model, check);
             await VerifyTray(model, recorder, check);
@@ -218,7 +253,7 @@ internal static class DesktopVerification
             check(model.State == RecordingState.Paused, "WM_HOTKEY pause toggles state");
             NativeMethods.SendMessage(firstHandle, 0x0312, 1, 0);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            check(model.State == RecordingState.Ready && model.CurrentPage == model.Result, "WM_HOTKEY record stops into result");
+            check(model.State == RecordingState.Ready && model.LastOpenedWindow == "result", "WM_HOTKEY record stops into result");
         }
         finally { other.Close(); }
     }

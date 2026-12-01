@@ -95,6 +95,7 @@ public sealed class MediaEditorGateway
     {
         if (owner is not null) return;
         owner = window;
+        window.Closed += (_, _) => { if (ReferenceEquals(owner, window)) owner = null; };
         window.Closing += (_, args) =>
         {
             if (Editor?.IsBusy != true) return;
@@ -112,7 +113,7 @@ public sealed class MediaEditorGateway
         if (startUs.HasValue && endUs.HasValue) EditorTime.ValidateRange(startUs.Value, endUs.Value, source.Artifact.DurationMicroseconds);
         gateway.PendingSource = source;
         gateway.PendingRange = startUs.HasValue && endUs.HasValue ? (startUs.Value, endUs.Value) : null;
-        shell.Navigate(tab == 1 ? "editor:trim" : "editor:compress");
+        shell.OpenWindow(tab == 1 ? "editor:trim" : "editor:compress");
         if (gateway.Editor is { } editor)
         {
             editor.TabIndex = tab; editor.Load(source, gateway.PendingRange);

@@ -1,8 +1,19 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels" xmlns:views="clr-namespace:NeveMedia.Desktop.Views">
-    <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
-        <StackPanel>
-            <TextBlock Text="{DynamicResource Settings}" Style="{StaticResource PageTitle}" />
-            <TabControl Style="{StaticResource UniformTabControl}" ItemContainerStyle="{StaticResource UniformTabItem}">
+<ui:FluentWindow x:Class="NeveMedia.Desktop.Views.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:views="clr-namespace:NeveMedia.Desktop.Views" WindowBackdropType="None" Title="Cài đặt" Width="1000" Height="780" MinWidth="820" MinHeight="620" WindowStartupLocation="CenterOwner" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}">
+    <ui:FluentWindow.Resources>
+        <Style x:Key="SettingsTabsStyle" TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TabControl">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="176"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                    <StackPanel IsItemsHost="True" Margin="0,0,16,0"/>
+                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent"/>
+                    </ScrollViewer>
+                </Grid>
+            </ControlTemplate></Setter.Value></Setter>
+        </Style>
+    </ui:FluentWindow.Resources>
+    <Grid Background="{StaticResource WindowBrush}">
+            <TabControl x:Name="SettingsTabs" Margin="20" Style="{StaticResource SettingsTabsStyle}" SelectedIndex="{Binding SelectedTabIndex}">
                 <TabItem Header="{DynamicResource General}">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
@@ -22,8 +33,6 @@
                                     <ComboBoxItem Content="{DynamicResource AutoPending}" IsEnabled="False" />
                                 </ComboBox>
                             </StackPanel>
-                            <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}" />
-                            <ComboBox ItemsSource="{Binding AfterActions}" SelectedIndex="{Binding ActionIndex}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource AfterRecordingLabel}" Margin="0,0,0,12" />
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource TemporaryRetention}" Style="{StaticResource Label}" />
                                 <ComboBox ItemsSource="{Binding Retentions}" SelectedIndex="{Binding RetentionIndex}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource TemporaryRetention}" />
@@ -37,45 +46,21 @@
                         </StackPanel>
                     </Border>
                 </TabItem>
-                <TabItem Header="{DynamicResource Record}">
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <DockPanel Margin="0,5,0,12">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" />
-                                <TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                            </DockPanel>
-                            <StackPanel Margin="0,0,0,12">
-                                <TextBlock Text="{DynamicResource DefaultPreset}" Style="{StaticResource Label}" />
-                                <ComboBox ItemsSource="{Binding Shell.Record.Presets}" SelectedIndex="{Binding Shell.Record.PresetIndex}" IsEnabled="{Binding Shell.CanConfigure}" />
-                            </StackPanel>
-                            <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Record.Cursor}" IsEnabled="{Binding Shell.CanConfigure}" OnContent="" OffContent="" />
-                                <TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                            </DockPanel>
-                            <StackPanel Margin="0,0,0,12">
-                                <TextBlock Text="{DynamicResource Countdown}" Style="{StaticResource Label}" />
-                                <ComboBox ItemsSource="{Binding Shell.Record.Countdowns}" SelectedIndex="{Binding Shell.Record.CountdownIndex}" IsEnabled="{Binding Shell.CanConfigure}" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </TabItem>
-                <TabItem Header="{DynamicResource Player}">
-                    <Border Style="{StaticResource Card}">
-                        <StackPanel>
-                            <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent="" />
-                                <TextBlock Text="{DynamicResource ResumePlayback}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                            </DockPanel>
-                            <StackPanel Margin="0,0,0,12">
-                                <TextBlock Text="{DynamicResource PlaybackSpeed}" Style="{StaticResource Label}" />
-                                <ComboBox SelectedIndex="0">
-                                    <ComboBoxItem Content="{DynamicResource NormalSpeed}" />
-                                </ComboBox>
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-                </TabItem>
-                <TabItem Header="{DynamicResource Subtitles}">
+                <TabItem Header="Quay màn hình"><ContentControl Content="{Binding Shell.Record}"/></TabItem>
+                <TabItem Header="Chụp màn hình"><StackPanel><TextBlock Text="Cấu hình bộ công cụ chụp/quay" Style="{StaticResource SectionTitle}"/><ContentControl x:Name="CaptureSettingsHost"/></StackPanel></TabItem>
+                <TabItem Header="Player"><Border Style="{StaticResource Card}"><StackPanel>
+                    <DockPanel Margin="0,5,0,16">
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="True" OnContent="" OffContent=""/>
+                        <TextBlock Text="{DynamicResource ResumePlayback}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                    </DockPanel>
+                    <TextBlock Text="Tốc độ phát" Style="{StaticResource Label}"/>
+                    <ComboBox ItemsSource="{Binding Shell.Playback.Speeds}" SelectedItem="{Binding Shell.Playback.Speed}" IsEnabled="{Binding Shell.Playback.HasMedia}"/>
+                    <TextBlock Text="Âm lượng" Style="{StaticResource Label}" Margin="0,16,0,6"/>
+                    <Slider Minimum="0" Maximum="100" Value="{Binding Shell.Playback.Volume}" IsEnabled="{Binding Shell.Playback.HasMedia}"/>
+                    <CheckBox Content="Tắt tiếng" IsChecked="{Binding Shell.Playback.Mute}" IsEnabled="{Binding Shell.Playback.HasMedia}" Margin="0,12,0,0"/>
+                </StackPanel></Border></TabItem>
+                <TabItem Header="Phụ đề AI"><TabControl x:Name="SubtitleSettingsTabs" SelectedIndex="{Binding SubtitleTabIndex}">
+                <TabItem Header="Hiển thị">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <StackPanel Margin="0,0,0,12">
@@ -104,10 +89,11 @@
                         </views:TranslationSettingsView>
                     </Grid>
                 </TabItem>
+                </TabControl></TabItem>
                 <TabItem Header="{DynamicResource ModelResources}" views:AiModelsNavigation.Shell="{Binding Shell}">
                     <Border Style="{StaticResource Card}"><views:AiModelsView /></Border>
                 </TabItem>
-                <TabItem Header="{DynamicResource Storage}">
+                <TabItem Header="Lưu trữ">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <StackPanel Margin="0,0,0,12">
@@ -126,11 +112,15 @@
                         <StackPanel>
                             <TextBlock Text="{DynamicResource RecordHotkey}" Margin="0,0,0,20" />
                             <TextBlock Text="{DynamicResource PauseHotkey}" Margin="0,0,0,20" />
-                            <TextBlock Text="{DynamicResource SubtitleHotkey}" />
+                            <TextBlock Text="{DynamicResource SubtitleHotkey}" Margin="0,0,0,12"/>
+                            <TextBlock Text="Mở file: Ctrl+O · Đóng file: Ctrl+W · Cài đặt: Ctrl+," TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBlock Text="Phát / Tạm dừng: Space · Tua 5 giây: ← / → · Âm lượng: ↑ / ↓ · Tắt tiếng: M" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBlock Text="Toàn màn hình: F / Enter / double-click · Thoát toàn màn hình: Esc · Bước khung hình: , / ." TextWrapping="Wrap" Margin="0,0,0,12"/>
+                            <TextBlock Text="{Binding Shell.CaptureHotkeyText, StringFormat=Chụp / quay màn hình: {0}}"/>
                         </StackPanel>
                     </Border>
                 </TabItem>
-                <TabItem Header="{DynamicResource AboutUpdate}">
+                <TabItem Header="Giới thiệu">
                     <Border Style="{StaticResource Card}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource AppName}" Style="{StaticResource SectionTitle}" />
@@ -139,6 +129,5 @@
                     </Border>
                 </TabItem>
             </TabControl>
-        </StackPanel>
-    </DataTemplate>
-</ResourceDictionary>
+    </Grid>
+</ui:FluentWindow>

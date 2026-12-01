@@ -1,7 +1,14 @@
 <UserControl x:Class="NeveMedia.Desktop.Views.PlayerSurface" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:player="clr-namespace:NeveMedia.Desktop.Services.Player" Focusable="True">
     <Grid x:Name="Surface" Background="{DynamicResource WindowBrush}">
         <Grid.RowDefinitions><RowDefinition Height="*" MinHeight="180"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <Border Background="Black" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1"><player:VideoHostControl x:Name="Video"/></Border>
+        <Border Background="Black" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <Grid>
+                <TextBlock Text="Kéo thả video vào đây hoặc Tệp &gt; Mở file… (Ctrl+O)" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="24">
+                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Visible"/><Style.Triggers><DataTrigger Binding="{Binding HasFile}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                </TextBlock>
+                <player:VideoHostControl x:Name="Video" Visibility="{Binding HasFile, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+        </Border>
         <!-- WPF controls occupy a separate row; no overlay on the child HWND. -->
         <StackPanel x:Name="Transport" Grid.Row="1" Margin="4,8,4,4">
             <Grid Height="3" Margin="8,0,8,0" IsHitTestVisible="False" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">

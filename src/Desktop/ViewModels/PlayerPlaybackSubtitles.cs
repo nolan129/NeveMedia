@@ -27,14 +27,15 @@ public sealed partial class PlayerPlaybackViewModel
     private long subtitleMediaGeneration;
     public SubtitleJobViewModel? SubtitleJob => subtitleJob;
     public AsyncCommand GenerateSubtitlesCommand => generateSubtitles ??= new(GeneratePlayerSubtitles, Fail,
-        () => HasMedia && aiGateway?.Connected == true && subtitleJob?.CanEdit == true);
+        () => HasMedia && aiGateway?.Connected == true && subtitleJob?.CanEdit == true && !aiGateway.OtherFileJobBusy(subtitleJob) && !aiGateway.RecordedJobs.IsBusy);
     public RelayCommand CancelSubtitlesCommand => cancelSubtitles ??= new(_ => subtitleJob?.State.Cancel(), _ => ownsSubtitleJob && subtitleJob?.State.IsBusy == true);
     private void ConnectSubtitles(MainViewModel shell)
     {
         DisconnectSubtitles();
         aiGateway = SubtitleGateway.For(shell);
         cueEditorLink = CueEditorPlayerLink.For(shell); cueEditorLink.Register(this);
-        subtitleJob = aiGateway.Job ?? new(shell);
+        subtitleJob = aiGateway.PlayerJob ?? new(shell, false);
+        aiGateway.PlayerJob = subtitleJob;
         subtitleJob.PropertyChanged += SubtitlesChanged;
         Changed(nameof(SubtitleJob));
     }

@@ -22,7 +22,7 @@ public sealed class SubtitleGateway
         var context = SynchronizationContext.Current;
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         RecordedJobs = new(() => new SubtitleSession(Service, Models, Runtime), ct => Runtime.ProbeAsync(ct),
-            () => Job?.State.IsBusy == true || Live?.IsRunning == true || Live?.IsTransitioning == true || AdditionalAiBusy?.Invoke() == true,
+            () => Job?.State.IsBusy == true || PlayerJob?.State.IsBusy == true || Live?.IsRunning == true || Live?.IsTransitioning == true || AdditionalAiBusy?.Invoke() == true,
             () => TranslationSettings?.FileEngine ?? TranslationEngineChoice.Default.FileEngine,
             action =>
             {
@@ -41,7 +41,7 @@ public sealed class SubtitleGateway
     public static event Action<MainViewModel>? TranslationSettingsRequested;
     public void OpenTranslation()
     {
-        TranslationRequested = true; shell.Navigate("settings"); TranslationSettingsRequested?.Invoke(shell);
+        TranslationRequested = true; shell.OpenSettings("translation"); TranslationSettingsRequested?.Invoke(shell);
     }
     public ISubtitleService Service { get; private set; } = new UnavailableAi();
     public IModelManager Models { get; private set; } = new UnavailableAi();
@@ -61,6 +61,9 @@ public sealed class SubtitleGateway
         if (persistDirectory is not null) await persistDirectory(ModelDirectory);   // remembered for the next start
     }
     public SubtitleJobViewModel? Job { get; internal set; }
+    internal SubtitleJobViewModel? PlayerJob { get; set; }
+    internal bool OtherFileJobBusy(SubtitleJobViewModel current) =>
+        (!ReferenceEquals(Job, current) && Job?.State.IsBusy == true) || (!ReferenceEquals(PlayerJob, current) && PlayerJob?.State.IsBusy == true);
     internal AiModelsViewModel? ModelsPage { get; set; }
     public MediaEditorSource? PendingSource { get; private set; }
     public void Configure(ISubtitleService service, IModelManager models, IAiRuntimeProbe runtime, ISharingController sharing,
@@ -68,7 +71,7 @@ public sealed class SubtitleGateway
         Func<string, long, Task<MediaEditorSource>>? resolveFile = null,
         IModelLocation? location = null, Func<string, Task>? persistModelDirectory = null)
     {
-        if (RecordedJobs.IsBusy || Job?.State.IsBusy == true || ModelsPage?.State.IsBusy == true) throw new InvalidOperationException("Hủy hoặc chờ tác vụ AI kết thúc trước khi đổi dịch vụ.");
+        if (RecordedJobs.IsBusy || Job?.State.IsBusy == true || PlayerJob?.State.IsBusy == true || ModelsPage?.State.IsBusy == true) throw new InvalidOperationException("Hủy hoặc chờ tác vụ AI kết thúc trước khi đổi dịch vụ.");
         Service = service; Models = models; Runtime = runtime; Sharing = sharing;
         ModelDirectory = modelDirectory; ResolveSource = resolveSource; ResolveFile = resolveFile;
         Location = location; persistDirectory = persistModelDirectory;
@@ -81,14 +84,14 @@ public sealed class SubtitleGateway
         if (Job?.State.IsBusy == true) throw new InvalidOperationException("Đang tạo phụ đề; hãy hủy hoặc chờ hoàn tất.");
         var source = await Resolve(artifactId);
         if (Job?.State.IsBusy == true) throw new InvalidOperationException("Đang tạo phụ đề.");
-        PendingSource = source; shell.Navigate("subtitles");
+        PendingSource = source; shell.OpenWindow("subtitles");
         Job?.Load(source);
     }
     internal MediaEditorSource? TakeSource() { var source = PendingSource; PendingSource = null; return source; }
     public void OpenModels()
     {
         ModelsRequested = true;
-        shell.Navigate("settings");
+        shell.OpenSettings("models");
         ModelSettingsRequested?.Invoke(shell);
     }
     public static event Action<MainViewModel>? ModelSettingsRequested;

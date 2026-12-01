@@ -180,6 +180,9 @@ internal static class OverlayVerification
             await model.StopCommand.ExecuteAsync();
             check(!System.Windows.Application.Current.Windows.OfType<RecordingBorderWindow>().Any(), "stopping recording destroys border");
         }
+        // SH-05 opens the owned Result window after Stop; it is not an overlay leak.
+        if (main is MainWindow { ToolWindows: { } tools })
+            foreach (var tool in tools.Windows.Values.ToArray()) tool.Close();
         check(System.Windows.Application.Current.Windows.Count == baseline, "live toggle test releases all overlay windows");
     }
 

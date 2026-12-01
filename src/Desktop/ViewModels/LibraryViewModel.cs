@@ -145,6 +145,12 @@ public sealed class RecentViewModel : PageViewModel
     public AsyncCommand PreviousCommand { get; }
     public AsyncCommand CleanupCommand { get; }
     public Task RefreshFiles() => Load(true);
+    public async Task<IReadOnlyList<LibraryFileItem>> GetMenuFiles()
+    {
+        if (library is null) return [];
+        var latest = await Task.Run(() => library.QueryAsync());
+        return latest.Rows.Take(10).Select(row => new LibraryFileItem(row, this)).ToArray();
+    }
     private async Task Load(bool reset, bool debounce = false)
     {
         query?.Cancel();

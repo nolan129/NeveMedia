@@ -14,7 +14,7 @@ public static class PlayerActivation
     {
         System.Windows.Application.Current.Dispatcher.VerifyAccess();
         paths.GetOrCreateValue(shell).Path = System.IO.Path.GetFullPath(path);
-        shell.Navigate("player"); FileRequested?.Invoke(shell);
+        shell.OpenWindow("player"); FileRequested?.Invoke(shell);
     }
     public static string? Take(MainViewModel shell)
     {

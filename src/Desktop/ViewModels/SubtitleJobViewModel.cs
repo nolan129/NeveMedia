@@ -16,9 +16,11 @@ public sealed class SubtitleJobViewModel : ObservableObject
     private SubtitleSession state = null!;
     private ExportedSubtitle? selectedOutput;
     private bool preparing;
-    public SubtitleJobViewModel(MainViewModel shell)
+    public SubtitleJobViewModel(MainViewModel shell) : this(shell, true) { }
+    internal SubtitleJobViewModel(MainViewModel shell, bool registerFileJob)
     {
-        gateway = SubtitleGateway.For(shell); gateway.Job = this;
+        gateway = SubtitleGateway.For(shell);
+        if (registerFileJob) gateway.Job = this;
         ResetState(); gateway.ConnectionChanged += ConnectionChanged;
         if (gateway.TranslationSettings is { } translation)
             translation.PropertyChanged += (_, e) =>
@@ -32,7 +34,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
             OpenFileDialog dialog = new() { CheckFileExists = true, Filter = "Video / âm thanh|*.mp4;*.mkv;*.mov;*.webm;*.avi;*.mp3;*.wav;*.m4a;*.flac|Mọi file|*.*" };
             if (dialog.ShowDialog() == true) await LoadPath(dialog.FileName);
         }, Fail, () => CanEdit);
-        RunCommand = new(GenerateAsync, Fail, () => CanEdit && Connected && source is not null);
+        RunCommand = new(GenerateAsync, Fail, () => CanEdit && Connected && source is not null && !gateway.OtherFileJobBusy(this));
         CancelCommand = new RelayCommand(_ => State.Cancel(), _ => State.IsBusy);
         ModelsCommand = new RelayCommand(_ => gateway.OpenModels());
         SaveCommand = new(() => Share(0), Fail, () => HasOutput);
@@ -83,6 +85,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public string Connection => !Connected ? "AI chưa kết nối" : gateway.Service is FakeSubtitleService ? "GIẢ LẬP AI · chỉ dùng test / render" : "AI cục bộ · file nguồn được giữ nguyên";
     public string Status => outputStatus.Length > 0 ? outputStatus : State.Status;
     public string FileName => source is null ? "Chưa chọn file · kéo thả video hoặc âm thanh vào đây" : Path.GetFileName(source.Artifact.Path);
+    public string? SourcePath => source?.Artifact.Path;
     public string FileDetails => source is null ? "Hoặc mở từ Player / File gần đây / Kết quả qua artifactId" :
         $"{(source.Artifact.DurationMicroseconds > 0 ? PlayerPlaybackViewModel.FormatTime(source.Artifact.DurationMicroseconds) : "Chưa đọc thời lượng")} · {(source.Artifact.Width > 0 ? $"{source.Artifact.Width} × {source.Artifact.Height}" : "Âm thanh / chưa đọc độ phân giải")} · {source.Artifact.Bytes / 1_000_000d:0.##} MB";
     public string ProgressText => $"{Stage(State.Progress.Stage)} · {State.Progress.Fraction:P0} · {State.Progress.CueCount} cue · RTF {(State.Progress.RealtimeFactor is { } r ? r.ToString("0.000") : "—")}";
@@ -130,7 +133,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     {
         if (!CanEdit) throw new InvalidOperationException("Đang tạo phụ đề.");
         source = value; ResetState(); outputs.Clear(); selectedOutput = null; outputStatus = "";
-        foreach (var name in new[] { nameof(FileName), nameof(FileDetails), nameof(SourceIndex), nameof(TargetIndex), nameof(ProfileIndex), nameof(TranslationEngineIndex), nameof(ResourceHint) }) Changed(name);
+        foreach (var name in new[] { nameof(FileName), nameof(SourcePath), nameof(FileDetails), nameof(SourceIndex), nameof(TargetIndex), nameof(ProfileIndex), nameof(TranslationEngineIndex), nameof(ResourceHint) }) Changed(name);
         Refresh();
     }
     public async Task LoadPath(string path, long duration = 0)
@@ -143,6 +146,7 @@ public sealed class SubtitleJobViewModel : ObservableObject
     public async Task GenerateAsync()
     {
         if (!Connected || !CanEdit || source is null) return;
+        if (gateway.OtherFileJobBusy(this)) { outputStatus = "AI đang bận tạo phụ đề cho file khác. Hãy hủy hoặc chờ hoàn tất."; Refresh(); return; }
         if (gateway.RecordedJobs.IsBusy) { outputStatus = "AI đang bận tạo phụ đề cho bản quay. Hãy hủy hoặc chờ hoàn tất."; Refresh(); return; }
         outputStatus = ""; outputs.Clear(); selectedOutput = null;
         var input = source;
