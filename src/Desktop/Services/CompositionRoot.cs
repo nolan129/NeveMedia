@@ -118,6 +118,10 @@ internal sealed class CompositionRoot : IDisposable
             { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
             CaptureGateway.Attach(model, capture);
             await capture.InitializeAsync();
+            var captureService = capture;
+            model.CaptureHotkeyText = captureService.HotkeyText;
+            captureService.HotkeyTextChanged += (_, _) => model.CaptureHotkeyText = captureService.HotkeyText;
+            model.CaptureLauncher = captureService.Open;
             var postRecordingPreferences = new PostRecordingSubtitlePreferences(storage.Store);
             model.Record.ConfigureAutoSubtitles(await postRecordingPreferences.LoadAsync(), postRecordingPreferences.SaveAsync);
             string translationData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NeveMedia");
