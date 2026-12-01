@@ -51,6 +51,7 @@ internal static class DesktopVerification
         await CueEditorVerification.Run(Check);
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
+        await CaptureVerification.Run(output, render, Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);
         await PlayerNativeVerification.Run(output, Check);

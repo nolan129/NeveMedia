@@ -1,0 +1,64 @@
+using NeveMedia.Desktop.Views.Capture;
+
+namespace NeveMedia.Desktop.Services.Capture;
+
+internal sealed class CaptureSession : IDisposable
+{
+    private readonly List<CaptureOverlayWindow> windows = [];
+    private readonly IReadOnlyDictionary<CaptureMode, ICaptureModeHandler> handlers;
+    private bool closed;
+    internal DesktopSnapshot Snapshot { get; }
+    internal CapturePreferences Preferences { get; }
+    internal CaptureMode Mode { get; private set; }
+    internal CaptureOverlayWindow? SelectionWindow { get; private set; }
+    internal CaptureOverlayWindow? HoverWindow { get; private set; }
+    internal Action<string> Notice { get; }
+    internal event EventHandler? Closed;
+    internal CaptureSession(DesktopSnapshot snapshot, CapturePreferences preferences,
+        IReadOnlyDictionary<CaptureMode, ICaptureModeHandler> handlers, Action<string> notice)
+    {
+        Snapshot = snapshot; Preferences = preferences; this.handlers = handlers; Notice = notice;
+    }
+    internal void Show()
+    {
+        using var dpi = new CaptureNative.PhysicalDpiScope();
+        var initial = Snapshot.Frames.FirstOrDefault(f => CaptureGeometry.Contains(f.Monitor.Bounds, Snapshot.Cursor)) ?? Snapshot.Frames[0];
+        foreach (var frame in Snapshot.Frames) windows.Add(new(this, frame, frame == initial));
+        HoverWindow = windows.First(w => w.Frame == initial);
+        foreach (var window in windows.ToArray()) { if (closed) break; window.Show(); }
+        windows.FirstOrDefault(w => w.Frame == initial)?.Activate();
+    }
+    internal void Hover(CaptureOverlayWindow window)
+    {
+        if (HoverWindow == window) return;
+        var old = HoverWindow; HoverWindow = window; old?.Redraw();
+    }
+    internal void RedrawAll() { foreach (var window in windows) window.Redraw(); }
+    internal void Select(CaptureOverlayWindow window)
+    {
+        if (SelectionWindow == window) return;
+        SelectionWindow?.Reset(); SelectionWindow = window;
+        foreach (var other in windows) other.Redraw();
+    }
+    internal void ResetSelection()
+    {
+        SelectionWindow?.Reset(); SelectionWindow = null;
+        foreach (var window in windows) window.Redraw();
+    }
+    internal void SetMode(CaptureMode mode)
+    {
+        SelectionWindow?.CommitText(); Mode = mode;
+        foreach (var window in windows) window.ModeChanged();
+    }
+    internal CaptureModePresentation Present(CaptureOverlayWindow window, PixelRect region) => handlers[Mode].Present(new(region, window.Frame, Dispose));
+    internal void Fail(Exception error)
+    {
+        Notice("Đã dừng lớp phủ chụp màn hình: " + error.Message); Dispose();
+    }
+    public void Dispose()
+    {
+        if (closed) return; closed = true;
+        foreach (var window in windows) window.CloseFromSession();
+        windows.Clear(); Closed?.Invoke(this, EventArgs.Empty);
+    }
+}
