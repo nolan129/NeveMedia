@@ -21,7 +21,7 @@ internal static class LiveUiDesktop
 #else
         const string configuration = "Release";
 #endif
-        string path = Path.Combine(root.FullName, "src", "Desktop", "bin", configuration, "net10.0-windows", "NeveMedia.Desktop.dll");
+        string path = Path.Combine(root.FullName, "src", "Desktop", "bin", configuration, new DirectoryInfo(AppContext.BaseDirectory).Name, "NeveMedia.Desktop.dll"); // same TFM as this test project
         return AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
     });
     public static Type Type(string name) => Desktop.Value.GetType("NeveMedia.Desktop." + name, throwOnError: true)!;

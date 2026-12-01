@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Tesseract" Version="5.2.0" GeneratePathProperty="true" />
+    <!-- Explicit content propagates through ProjectReference to Desktop and publish output.
+         The package's build/ target alone is not transitive. Keep the loader's x64 layout. -->
+    <Content Include="$(PkgTesseract)\x64\*.dll" Link="x64\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
