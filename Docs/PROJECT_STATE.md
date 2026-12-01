@@ -66,3 +66,16 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Xong + commit: runtime health (ProbeRuntime tra packages/missingPackages, AiRuntimeStatus.MissingPackages, trang thai runtime o Model & Tai nguyen, thong bao thieu goi khi Start), nut 'Kiem tra toan ven' model (SHA-256 day du nen, huy duoc, khong cho worker), sua AiIntegrationTests (bo Qwen khoi doi chieu cache), gop cue ngan truoc dich cho phu de offline (cuemerge.py, mac dinh bat, mergeShortCues=false de tat, live khong doi).
 - Loi chat luong tim ra khi chay that (clip zh): cue ngan '请注意,' bi dan vao cau TRUOC (mat nghia khi dich). Da sua quy tac: cue ngan sau cau da ket thuc (。！？.!?) hoac ket thuc bang dau ngat (,，、:) di theo cue SAU. Sau sua: 'Xin luu y rang, viec viet lai phai giu dung ten va con so...'.
 - Test: Tests 739 (8 skip), Recorder 86, Windows 514, Python 281, Desktop self-test/render-check OK; AiIntegrationTests opt-in 4/4 pass tren worker + model that.
+
+## Shell kieu video player + bo cong cu chup/quay (2026-12-02) - dot 1 xong
+- Thiet ke: `Docs/CAPTURE_SHELL_DESIGN.md` (SH-01..06, CAP-01..52), tham chieu bo cong cu Ctrl+Shift+A cua Feishu (da khao sat tren may).
+- Xong + gop main: cua so chinh = player co menu bar (Tep/Phat lai/Am thanh/Video/Phu de/Cong cu/Cai dat/Tro giup), bo trang chu + sidebar; Cai dat la cua so rieng
+  (tab Quay man hinh chua cau hinh trang Quay cu, tab Chup man hinh); cac man cu (File gan day, Nen/Cat, Phu de, Ket qua) thanh cua so rieng.
+- Xong + gop main: bo cong cu chup (phim tat cau hinh duoc, mac dinh Ctrl+Shift+A, bao trung phim; lop phu moi man hinh, tu nhan dien cua so/man hinh, kinh lup RGB/HEX,
+  thanh 4 che do, chup man hinh + chu thich dot 1: chu nhat/oval/duong/mui ten/ve tay/chu/tag/mosaic/hoan tac/tai ve/clipboard). Noi menu Tep, tray, tab Cai dat.
+- Xong + gop main: OCR offline `src/Infrastructure.Ocr` (Windows OCR en/zh + Tesseract vie, tessdata_fast tai lan dau, SHA-256 da doi chieu file goc). TFM Desktop/test -> net10.0-windows10.0.19041.0.
+- Kiem GUI that (Claude, bang hanh vi vi lop phu WDA_EXCLUDEFROMCAPTURE): tu nhan dien cua so 500x400 va keo vung 250x220 tren man trai (toa do am) khop tung pixel; Esc khong dung clipboard; clipboard co DIB + PNG.
+  Feishu dang giu Ctrl+Shift+A -> app bao trung phim dung cau (anh can doi phim o Feishu hoac trong Cai dat).
+- Test: build 0 loi 0 canh bao; OCR 27/27 (co test that opt-in NM_OCR_TESTS=1); Desktop self-test 160 + render-check 297 pass; Windows suite chay chong voi worker co 1 test UI chap chon (chay le pass).
+- Dang lam (dot 2): D che do Quay man hinh + hop thoai 'Chinh sua ban quay' + GIF (Codex, dw/record); C chup cuon va F bang OCR + chu thich dot 2 hen giao 05:22 sau reset han muc Codex.
+- Chua kiem bang mat: giao dien thanh cong cu/kinh lup/chu thich tren lop phu (khong chup duoc), menu player khi phat video that.

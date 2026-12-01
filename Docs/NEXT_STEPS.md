@@ -82,6 +82,12 @@
 2. Runtime AI: them kiem tra phien ban requirements/goi thieu o muc app (hien chi Qwen kiem jinja2/transformers khi nap); sua AiIntegrationTests (cache model theo manifest co Qwen).
 3. Live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, xuat soft theo doan, glossary/LLM (M4).
 
+## Shell player + bo cong cu chup/quay (2026-12-02)
+1. Dot 2: D Quay man hinh + hop thoai sau quay + GIF (dang chay); C Chup cuon, F bang OCR + chu thich dot 2 (giao 05:22 +07:00 sau reset Codex primary).
+2. Claude kiem + gop tung nhanh, chay lai toan bo test khi khong con worker (tranh test UI chap chon), kiem GUI that.
+3. Anh kiem bang mat: menu player, cua so Cai dat, lop phu Ctrl+Shift+A (can tat Ctrl+Shift+A ben Feishu hoac doi phim trong Cai dat > Chup man hinh).
+4. Sau do: Camera trong bang quay (hoan), polish (bieu tuong, toc do hien '1' -> '1x').
+
 ## Con lai (2026-12-02)
 1. Live theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + nhieu model thay the (M4), nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
 2. Anh kiem GUI that: khoi 'Phu de' sau quay, tab Truc tiep/overlay, editor cue, hop thoai xuat, nut 'Kiem tra toan ven', trang thai runtime.

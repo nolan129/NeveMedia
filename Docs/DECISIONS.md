@@ -26,5 +26,12 @@
 ## ADR M3b-1: live
 - Audio capture o host (NAudio.Wasapi), worker Python nhan qua pipe MTA1; 1 phien live, loai tru voi job file (AiActivityGate). Loopback im lang = nhay timestamp voi sequence lien tuc (khong phai AudioGap). Overlay mac dinh an khoi video dang quay (WDA_EXCLUDEFROMCAPTURE). Qwen khong dung cho live (VRAM, ~1 s/cue).
 
+## ADR: shell player + bo cong cu chup/quay (2026-12-02)
+- Thay D7: cua so chinh chi la video player co menu bar; Cai dat la cua so rieng; man cu thanh cua so rieng mo tu menu. Nguon quay chon bang bo cong cu (Ctrl+Shift+A).
+- Phim tat bo cong cu cau hinh duoc, mac dinh Ctrl+Shift+A (trung Feishu -> bao trung, nguoi dung tu doi). Dang ky tren cua so message rieng, khong qua GlobalHotkeys.
+- OCR: Windows OCR (en/zh, co san) + Tesseract tessdata_fast (vie+eng, tai lan dau, SHA-256 ghim); auto = chay ca hai, >=30% ky tu CJK thi lay Windows.
+- Camera trong bang quay: hoan. Giao dien chup cuon tu thiet ke (Feishu an giao dien khoi anh chup). Cong cu chu thich chia 2 dot.
+- Lop phu chup: anh tinh tung man hinh, mot cua so moi man hinh (PMv2, pixel vat ly), WDA_EXCLUDEFROMCAPTURE; kiem GUI bang hanh vi (clipboard/pixel) vi khong chup duoc lop phu.
+
 ## ADR: tin cay model khi liet ke
 - SHA-256 day du chi o InstallAsync (marker ghi sau verify). ListAsync/khoi dong chi kiem marker + descriptor + kich thuoc file. Doi noi dung giu nguyen kich thuoc khong bi phat hien luc liet ke (danh doi lay toc do); co the them nut 'Kiem tra toan ven' sau.
