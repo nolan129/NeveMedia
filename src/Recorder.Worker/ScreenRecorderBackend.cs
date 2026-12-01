@@ -92,7 +92,8 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 long right = (long)r.X + r.Width, bottom = (long)r.Y + r.Height;
                 if (r.X < monitor.Left || r.Y < monitor.Top || right > monitor.Right || bottom > monitor.Bottom)
                     throw new InvalidOperationException("Region must be inside the selected monitor in physical desktop pixels");
-                crop = new ScreenRect(r.X - monitor.Left, r.Y - monitor.Top, right - monitor.Left, bottom - monitor.Top);
+                // ScreenRect is (left, top, WIDTH, HEIGHT) relative to the monitor; passing right/bottom recorded a larger area.
+                crop = new ScreenRect(r.X - monitor.Left, r.Y - monitor.Top, r.Width, r.Height);
                 // Crop must be set on the recording source; OutputOptions.SourceRect is ignored (verified: full screen was recorded).
                 source.SourceRect = crop;
             }
