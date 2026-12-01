@@ -31,6 +31,8 @@
 - Phim tat bo cong cu cau hinh duoc, mac dinh Ctrl+Shift+A (trung Feishu -> bao trung, nguoi dung tu doi). Dang ky tren cua so message rieng, khong qua GlobalHotkeys.
 - OCR: Windows OCR (en/zh, co san) + Tesseract tessdata_fast (vie+eng, tai lan dau, SHA-256 ghim); auto = chay ca hai, >=30% ky tu CJK thi lay Windows.
 - Camera trong bang quay: hoan. Giao dien chup cuon tu thiet ke (Feishu an giao dien khoi anh chup). Cong cu chu thich chia 2 dot.
+- Sau moi lan quay (ca Ctrl+Alt+R) mo cua so 'Chinh sua ban quay' thay man Ket qua; Ket qua cu van mo duoc qua 'Tuy chon khac...' va thong bao phu de.
+- GIF: 12.5 fps (25/2, chinh xac 8/100 s), rong <= 960, palettegen/paletteuse; chia se/luu giu dung dinh dang nguon (MP4 hoac GIF).
 - Lop phu chup: anh tinh tung man hinh, mot cua so moi man hinh (PMv2, pixel vat ly), WDA_EXCLUDEFROMCAPTURE; kiem GUI bang hanh vi (clipboard/pixel) vi khong chup duoc lop phu.
 
 ## ADR: tin cay model khi liet ke

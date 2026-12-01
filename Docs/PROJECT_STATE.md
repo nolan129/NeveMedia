@@ -77,5 +77,15 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Kiem GUI that (Claude, bang hanh vi vi lop phu WDA_EXCLUDEFROMCAPTURE): tu nhan dien cua so 500x400 va keo vung 250x220 tren man trai (toa do am) khop tung pixel; Esc khong dung clipboard; clipboard co DIB + PNG.
   Feishu dang giu Ctrl+Shift+A -> app bao trung phim dung cau (anh can doi phim o Feishu hoac trong Cai dat).
 - Test: build 0 loi 0 canh bao; OCR 27/27 (co test that opt-in NM_OCR_TESTS=1); Desktop self-test 160 + render-check 297 pass; Windows suite chay chong voi worker co 1 test UI chap chon (chay le pass).
-- Dang lam (dot 2): D che do Quay man hinh + hop thoai 'Chinh sua ban quay' + GIF (Codex, dw/record); C chup cuon va F bang OCR + chu thich dot 2 hen giao 05:22 sau reset han muc Codex.
 - Chua kiem bang mat: giao dien thanh cong cu/kinh lup/chu thich tren lop phu (khong chup duoc), menu player khi phat video that.
+
+## Dot 2 (2026-12-02 sang)
+- Xong + gop main: che do Quay man hinh (bang MP4/GIF, loa/micro/hieu ung chuot; toi ngoai vung + vien + thanh dieu khien deu excluded; tu dung 1 gio) va cua so
+  'Chinh sua ban quay' (xem lai, cat dau/duoi, Tai ve, Sao chep vao clipboard, Mo trong player, Tuy chon khac -> cua so Ket qua cu); thay Ket qua sau moi lan quay.
+  Chia se (SharingService/clipboard/hop thoai luu) cho phep GIF; GIF 12.5 fps (do tre GIF tinh bang 1/100 s, 15 fps bi lam tron thanh 16.67).
+- Xong + gop main: che do Anh thanh van ban (bang OCR duoi vung, Chinh sua/Sao chep, tien do tai tessdata, huy khi chon lai).
+- LOI CU DA SUA: worker quay vung truyen right/bottom vao ScreenRect(left, top, width, height) -> quay vung lon hon vung chon khi vung khong o goc tren-trai (tu M1).
+- Kiem GUI that (Claude): quay vung 500x400 -> video 500x400 khop noi dung (sai khac 3.5); Sao chep MP4/GIF -> clipboard CF_HDROP dung file; GIF 500x400 12.5 fps;
+  OCR trong app: 'Xin chao the gioi, phu de tieng Viet' + 'Hello OCR world 2026' dung, Sao chep dung (UI Automation doc duoc lop phu du bi an khoi anh chup).
+- Test: build 0/0; Tests 747 (9 skip), Windows 625 (1 skip), Recorder 86, ffmpeg that opt-in 20/20 (sua test burn-in khong chay lai duoc), self-test 181, render-check 325.
+- Con lai: C chup cuon, F cong cu chu thich dot 2 (but da quang, watermark, ghim, dich, QR, nut chup cuon) - Codex HOLD han muc tuan den 2026-12-05 02:26 (da hen gio 02:30).
