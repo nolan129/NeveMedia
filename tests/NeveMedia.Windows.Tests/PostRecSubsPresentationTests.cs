@@ -103,6 +103,33 @@ public class PostRecSubsPresentationTests
         public void Complete(int count = 3, string? warning = null) => Output.TrySetResult(new(true, "cues",
             [new("srt", "srt-child", "fixture.srt"), new("vtt", "vtt-child", "fixture.vtt"), new("txt", "txt-child", "fixture.txt")], count, warning));
     }
+    [Fact]
+    public Task Shell_windows_and_settings_do_not_replace_player_or_interrupt_recording() => Headless(async () =>
+    {
+        using var f = new Fixture();
+        var requests = new List<(string Key, string? Tab)>();
+        Action<string, string?> requested = (key, tab) => requests.Add((key, tab));
+        ((object)f.Shell).GetType().GetEvent("WindowRequested")!.AddEventHandler(f.Shell, requested);
+        int launches = 0;
+        f.Shell.CaptureLauncher = new Action(() => launches++);
+        Assert.True((bool)f.Shell.OpenCaptureCommand.CanExecute(null));
+        f.Shell.OpenCaptureCommand.Execute(null); Assert.Equal(1, launches);
+        object playback = f.Shell.Playback;
+        await (Task)f.Shell.StartCommand.ExecuteAsync();
+        Assert.False((bool)f.Shell.OpenCaptureCommand.CanExecute(null));
+        f.Shell.OpenCaptureCommand.Execute(null); Assert.Equal(1, launches);
+        f.Shell.OpenWindow("recent"); f.Shell.OpenWindow("editor:trim"); f.Shell.OpenWindow("subtitles");
+        f.Shell.OpenSettings("models");
+        Assert.Equal(("settings", "models"), requests[^1]);
+        Assert.Equal(5, (int)f.Shell.Settings.SelectedTabIndex);
+        Assert.Equal(1, (int)f.Shell.Editor.TabIndex);
+        Assert.True((bool)f.Shell.IsRecordingActive); Assert.Same(playback, (object)f.Shell.Playback);
+        f.Now = 3_000_000; await (Task)f.Shell.StopCommand.ExecuteAsync();
+        Assert.Equal("result", requests[^1].Key);
+        Assert.True((bool)f.Shell.OpenCaptureCommand.CanExecute(null));
+        f.Shell.OpenSettings("translation");
+        Assert.Equal(4, (int)f.Shell.Settings.SelectedTabIndex); Assert.Equal(2, (int)f.Shell.Settings.SubtitleTabIndex);
+    });
     private static dynamic Connect(Fixture f, Engine engine, bool installed = true, bool gpu = true, IAiRuntimeProbe? runtime = null)
     {
         dynamic gateway = Ui("Services.Ai.SubtitleGateway").GetMethod("For")!.Invoke(null, [(object)f.Shell])!;
@@ -155,10 +182,10 @@ public class PostRecSubsPresentationTests
         Assert.True((bool)result.CopyCommand.CanExecute(null)); Assert.True((bool)result.SaveCommand.CanExecute(null));
         await (Task)result.CopyCommand.ExecuteAsync(); await (Task)result.SaveCommand.ExecuteAsync();
         Assert.False(engine.Output.Task.IsCompleted);
-        f.Shell.Navigate("home"); f.Shell.Navigate("result"); Assert.True((bool)result.SubtitlesBusy);
+        f.Shell.OpenWindow("player"); f.Shell.OpenWindow("result"); Assert.True((bool)result.SubtitlesBusy);
         await Ready(f); string secondId = result.Artifact.Id; Assert.NotEqual(firstId, secondId);
         Assert.Equal("Chưa tạo", (string)result.SubtitleStatus);
-        f.Shell.Navigate("home"); engine.Complete(7); await Done(f, firstId);
+        f.Shell.OpenWindow("player"); engine.Complete(7); await Done(f, firstId);
         Assert.Contains("Đã tạo xong phụ đề cho bản quay (7 câu)", (string)f.Shell.Notice);
         Assert.Equal(1, (int)f.Shell.SubtitleNotices.Count);
         f.Shell.SubtitleNotices[0].OpenCommand.Execute(null);
@@ -187,7 +214,7 @@ public class PostRecSubsPresentationTests
         await Ready(f); dynamic result = f.Shell.Result; result.CreateSubtitlesCommand.Execute(null); await Done(f);
         Assert.Equal(0, engine.Calls); Assert.True((bool)result.SubtitlesNeedSetup); Assert.Contains("Còn thiếu", (string)result.SubtitleStatus);
         Assert.Contains("thất bại", (string)f.Shell.Notice); result.SubtitleModelsCommand.Execute(null);
-        Assert.True((bool)gateway.ModelsRequested); Assert.Same((object)f.Shell.Settings, (object)f.Shell.CurrentPage);
+        Assert.True((bool)gateway.ModelsRequested); Assert.Equal("settings", (string)f.Shell.LastOpenedWindow); Assert.Equal("models", (string)f.Shell.SettingsTab);
         Connect(f, engine); engine.Complete(); result.CreateSubtitlesCommand.Execute(null); await Done(f);
         Assert.True((bool)result.HasSubtitles); Assert.False((bool)result.SubtitlesNeedSetup);
     });
@@ -301,7 +328,7 @@ public class PostRecSubsPresentationTests
         Connect(f, engine, runtime: probe); await Ready(f);
         f.Shell.Result.CreateSubtitlesCommand.Execute(null); await probe.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True((bool)f.Shell.Result.SubtitleIndeterminate);
-        f.Shell.Navigate("home"); f.Shell.Result.CancelSubtitlesCommand.Execute(null); await Done(f);
+        f.Shell.OpenWindow("player"); f.Shell.Result.CancelSubtitlesCommand.Execute(null); await Done(f);
         Assert.Equal(0, engine.Calls); Assert.Equal("Đã hủy tạo phụ đề", (string)f.Shell.Result.SubtitleStatus);
         Assert.True((bool)f.Shell.Result.CopyCommand.CanExecute(null)); Assert.True((bool)f.Shell.Result.SaveCommand.CanExecute(null));
     });

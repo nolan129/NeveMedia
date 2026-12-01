@@ -34,6 +34,7 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
         MarkOutCommand = new RelayCommand(_ => { selectionOut = Snapshot.PositionUs; SelectionChanged(); }, _ => HasMedia);
         EditCommand = new(() => OpenEditor(false), Fail, () => HasMedia && editorShell is not null);
         CutSelectionCommand = new(() => OpenEditor(true), Fail, () => HasSelection && editorShell is not null);
+        InitializeMenuCommands();
         if (suppliedPlayer is not null) { player = suppliedPlayer; player.Changed += PlayerChanged; Update(player.Snapshot); }
     }
     public void ConnectEditor(MainViewModel shell) { editorShell = shell; ConnectSubtitles(shell); }
@@ -68,6 +69,7 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
     private IPlayerService Required => player ?? throw new InvalidOperationException(UiText.Get("PlayerUnavailable"));
     public PlayerSnapshot Snapshot => snapshot;
     public bool HasMedia => player is not null && Snapshot.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended;
+    public bool HasFile => filePath.Length > 0;
     public string Title => string.IsNullOrEmpty(filePath) ? UiText.Get("PlayerEmpty") : UiText.Format("PlayerNowPlaying", Path.GetFileName(filePath));
     public string Status { get => status; private set => Set(ref status, value); }
     public string Time => $"{FormatTime(Snapshot.PositionUs)} / {FormatTime(Snapshot.DurationUs)}";
@@ -96,7 +98,7 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
         CancelPlayerSubtitleJob();
         pendingGeneratedSubtitle = null;
         selectionIn = selectionOut = null; SelectionChanged();
-        filePath = Path.GetFullPath(path); autoplay = play; Changed(nameof(Title)); Status = "";
+        filePath = Path.GetFullPath(path); autoplay = play; Changed(nameof(Title)); Changed(nameof(HasFile)); Status = "";
         if (player is not null) await player.Open(filePath, autoplay);
     }
     public async Task Attach(nint window)
@@ -138,6 +140,7 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
     private void Update(PlayerSnapshot value)
     {
         snapshot = value;
+        RefreshMenuChoices();
         if (pendingCueSeek is not null) _ = FlushCueSeek();
         if (value.State is PlayerState.Playing or PlayerState.Paused or PlayerState.Ended && pendingGeneratedSubtitle is not null)
             _ = FlushGeneratedSubtitle();

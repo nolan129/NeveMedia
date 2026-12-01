@@ -67,9 +67,6 @@ public sealed class LibraryRenderTests
                     shell = (IDisposable)New("ViewModels.MainViewModel", recording, sharing,
                         New("Services.FakeCaptureSourceProvider"), interaction, New("Services.RecordingOverlays"), null);
                     object recent = New("ViewModels.RecentViewModel", shell, f.Store, sharing, interaction, null);
-                    var pages = (IDictionary)shell.GetType().GetField("pages", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(shell)!;
-                    pages["recent"] = recent;
-                    shell.GetType().GetMethod("Navigate")!.Invoke(shell, ["recent"]);
                     await (Task)recent.GetType().GetMethod("RefreshFiles")!.Invoke(recent, null)!;
                     recent.GetType().GetProperty("SearchText")!.SetValue(recent, "not found");
                     recent.GetType().GetProperty("SearchText")!.SetValue(recent, "");
@@ -78,7 +75,8 @@ public sealed class LibraryRenderTests
                     PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
                     PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
                     var window = (Window)New("MainWindow"); window.DataContext = shell;
-                    var root = (FrameworkElement)window.Content;
+                    var root = new ContentControl { Content = recent };
+                    window.Content = root;
                     foreach (var size in new[] { new Size(1000, 760), new Size(820, 620) })
                     {
                         root.Measure(size); root.Arrange(new Rect(size)); root.UpdateLayout();

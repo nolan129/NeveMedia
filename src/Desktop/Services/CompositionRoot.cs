@@ -194,11 +194,6 @@ internal sealed class CompositionRoot : IDisposable
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
             host = new(window, model, interaction, StopLiveForWindow);
-            window.IsVisibleChanged += (_, _) =>
-            {
-                if (disposed || model.CurrentPage != model.Result) return;
-                if (window.IsVisible) model.Result.Enter(); else model.Result.Leave();
-            };
             window.Show();
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();

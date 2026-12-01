@@ -7,6 +7,18 @@ namespace NeveMedia.Desktop.ViewModels;
 
 public sealed class SettingsViewModel : PageViewModel
 {
+    private int selectedTabIndex, subtitleTabIndex;
+    public int SelectedTabIndex { get => selectedTabIndex; set => Set(ref selectedTabIndex, value); }
+    public int SubtitleTabIndex { get => subtitleTabIndex; set => Set(ref subtitleTabIndex, value); }
+    public void SelectTab(string? tab)
+    {
+        SelectedTabIndex = tab switch
+        {
+            "record" => 1, "capture" => 2, "player" => 3, "subtitles" or "live" or "translation" => 4,
+            "models" => 5, "storage" => 6, "hotkeys" => 7, "about" => 8, _ => 0
+        };
+        SubtitleTabIndex = tab switch { "live" => 1, "translation" => 2, _ => 0 };
+    }
     private readonly MainRecordingPreferences? preferences;
     private readonly SemaphoreSlim changes = new(1, 1);
     private static readonly int[] RetentionHours = [24, 48, 168];

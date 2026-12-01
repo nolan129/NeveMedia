@@ -19,6 +19,7 @@ public partial class PlayerSurface : UserControl
     public static readonly DependencyProperty SourcePathProperty = DependencyProperty.Register(nameof(SourcePath), typeof(string), typeof(PlayerSurface), new PropertyMetadata(null, SourceChanged));
     public string? SourcePath { get => (string?)GetValue(SourcePathProperty); set => SetValue(SourcePathProperty, value); }
     public bool PreviewMode { get; set; }
+    public bool UseOwnerFullscreen { get; set; }
     public PlayerSurface()
     {
         InitializeComponent();
@@ -27,6 +28,13 @@ public partial class PlayerSurface : UserControl
         Video.Loaded += async (_, _) => { if (model is not null && (!PreviewMode || SourcePath is not null)) await model.Attach(Video.Child); };
         Video.BeforeDestroy += () => model?.Dispose();
         Video.EscapePressed += ExitFullscreen;
+        Video.KeyPressed += (key, modifiers) => UseOwnerFullscreen && owner is not null && Services.ShellInputBindings.Execute(owner, key, modifiers);
+        Video.DoubleClicked += () => { if (model?.FullscreenCommand.CanExecute(null) == true) model.FullscreenCommand.Execute(null); };
+        PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ClickCount == 2 && e.GetPosition(Surface).Y < Transport.TranslatePoint(new Point(), Surface).Y && model?.FullscreenCommand.CanExecute(null) == true)
+            { model.FullscreenCommand.Execute(null); e.Handled = true; }
+        };
         Video.SelectionMarkPressed += markIn =>
         {
             if (PreviewMode || model is null) return;
@@ -99,7 +107,7 @@ public partial class PlayerSurface : UserControl
     private void SeekKeyReleased(object sender, KeyEventArgs e) { if (e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown && sender is Slider slider) EndSeek(slider); }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(PlayerPlaybackViewModel.Snapshot) || model is null) return;
+        if (UseOwnerFullscreen || e.PropertyName != nameof(PlayerPlaybackViewModel.Snapshot) || model is null) return;
         if (model.Snapshot.Fullscreen && fullscreen is null) EnterFullscreen();
         else if (!model.Snapshot.Fullscreen && fullscreen is not null) CloseFullscreen();
     }

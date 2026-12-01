@@ -1,55 +1,69 @@
-<ui:FluentWindow x:Class="NeveMedia.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:vm="clr-namespace:NeveMedia.Desktop.ViewModels" Title="{DynamicResource AppName}" Icon="{StaticResource AppLogo}" Width="1000" Height="760" MinWidth="820" MinHeight="620" WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="None" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}" FontFamily="{StaticResource AppFont}" FontSize="{StaticResource BodySize}">
-
+<ui:FluentWindow x:Class="NeveMedia.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:views="clr-namespace:NeveMedia.Desktop.Views" Title="{DynamicResource AppName}" Icon="{StaticResource AppLogo}" Width="1000" Height="760" MinWidth="820" MinHeight="620" WindowStartupLocation="CenterScreen" ExtendsContentIntoTitleBar="True" WindowBackdropType="None" Background="{StaticResource WindowBrush}" Foreground="{StaticResource ForegroundBrush}" FontFamily="{StaticResource AppFont}" FontSize="{StaticResource BodySize}">
     <Grid Background="{StaticResource WindowBrush}">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="42" /><RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" MinHeight="34" />
-        </Grid.RowDefinitions>
-        <ui:TitleBar Title="{DynamicResource AppName}"><ui:TitleBar.Icon><ui:ImageIcon Source="{StaticResource AppLogo}" Width="24" Height="24" /></ui:TitleBar.Icon></ui:TitleBar><Border Grid.Row="1" Background="{StaticResource SelectedBrush}" Padding="16,7"><StackPanel><TextBlock Text="{DynamicResource FakeNotice}" TextWrapping="Wrap" FontSize="11" /><TextBlock Text="{Binding PlatformNotice}" Visibility="{Binding HasPlatformNotice, Converter={StaticResource BoolToVisibility}}" TextWrapping="Wrap" FontSize="11" /></StackPanel></Border>
-        <ui:NavigationView x:Name="Sidebar" Grid.Row="2" PaneDisplayMode="Left" OpenPaneLength="184" IsPaneOpen="True" IsPaneToggleVisible="False" IsBackButtonVisible="Collapsed" IsTopSeparatorVisible="False" Padding="0" Margin="0" PaneTitle="" Background="{StaticResource SidebarBrush}">
-            <ui:NavigationView.MenuItems>
-                <ui:NavigationViewItem Content="{DynamicResource Home}" Command="{Binding NavigateCommand}" CommandParameter="home" IsActive="{Binding Navigation[0].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Home24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{DynamicResource Record}" Command="{Binding NavigateCommand}" CommandParameter="record" IsActive="{Binding Navigation[1].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Record24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{DynamicResource Player}" Command="{Binding NavigateCommand}" CommandParameter="player" IsActive="{Binding Navigation[2].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Play24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{DynamicResource Subtitles}" Command="{Binding NavigateCommand}" CommandParameter="subtitles" IsActive="{Binding Navigation[3].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="TextFont24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItemSeparator />
-                <ui:NavigationViewItem Content="{DynamicResource Recent}" Command="{Binding NavigateCommand}" CommandParameter="recent" IsActive="{Binding Navigation[4].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="History24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-                <ui:NavigationViewItem Content="{DynamicResource Settings}" Command="{Binding NavigateCommand}" CommandParameter="settings" IsActive="{Binding Navigation[5].IsSelected, Mode=OneWay}" Margin="0,3">
-                    <ui:NavigationViewItem.Icon>
-                        <ui:SymbolIcon Symbol="Settings24" />
-                    </ui:NavigationViewItem.Icon>
-                </ui:NavigationViewItem>
-            </ui:NavigationView.MenuItems>
-            <ui:NavigationView.ContentOverlay>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24,20,20,20" Background="{StaticResource WindowBrush}">
-                    <ContentControl Content="{Binding CurrentPage}" HorizontalContentAlignment="Stretch" />
-                </ScrollViewer>
-            </ui:NavigationView.ContentOverlay>
-        </ui:NavigationView>
+        <Grid.RowDefinitions><RowDefinition Height="42"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto" MinHeight="34"/></Grid.RowDefinitions>
+        <ui:TitleBar x:Name="PlayerTitleBar" Title="{DynamicResource AppName}"><ui:TitleBar.Icon><ui:ImageIcon Source="{StaticResource AppLogo}" Width="24" Height="24"/></ui:TitleBar.Icon></ui:TitleBar>
+<Menu x:Name="PlayerMenu" Grid.Row="1" Background="{StaticResource SidebarBrush}" Foreground="{StaticResource ForegroundBrush}" Padding="8,2">
+    <Menu.Resources>
+        <Style x:Key="PlayerChoiceStyle" TargetType="MenuItem">
+            <Setter Property="Header" Value="{Binding Label}"/><Setter Property="Command" Value="{Binding Command}"/>
+            <Setter Property="IsCheckable" Value="True"/><Setter Property="IsChecked" Value="{Binding IsChecked, Mode=OneWay}"/>
+        </Style>
+    </Menu.Resources>
+    <MenuItem Header="_Tệp">
+        <MenuItem Header="Mở file…" InputGestureText="Ctrl+O" Command="{Binding Playback.OpenCommand}"/>
+        <MenuItem x:Name="RecentMenu" Header="Mở gần đây" SubmenuOpened="RecentOpened"><MenuItem Header="Đang tải thư viện…" IsEnabled="False"/></MenuItem>
+        <MenuItem Header="Đóng file" InputGestureText="Ctrl+W" Command="{Binding Playback.CloseFileCommand}"/>
+        <Separator/>
+        <MenuItem Header="Chụp / quay màn hình" InputGestureText="{Binding CaptureHotkeyText}" Command="{Binding OpenCaptureCommand}"/>
+        <Separator/><MenuItem Header="Thoát" Command="{Binding ExitCommand}"/>
+    </MenuItem>
+    <MenuItem Header="_Phát lại">
+        <MenuItem Header="Phát / Tạm dừng" InputGestureText="Space" Command="{Binding Playback.PlayPauseCommand}"/>
+        <MenuItem Header="Dừng" Command="{Binding Playback.StopCommand}"/>
+        <MenuItem Header="Tua lui 5 giây" InputGestureText="←" Command="{Binding Playback.SeekBackwardCommand}"/>
+        <MenuItem Header="Tua tới 5 giây" InputGestureText="→" Command="{Binding Playback.SeekForwardCommand}"/>
+        <MenuItem Header="Khung hình trước" InputGestureText="," Command="{Binding Playback.PreviousFrameCommand}"/>
+        <MenuItem Header="Khung hình sau" InputGestureText="." Command="{Binding Playback.NextFrameCommand}"/>
+        <MenuItem Header="Tốc độ" ItemsSource="{Binding Playback.SpeedChoices}" ItemContainerStyle="{StaticResource PlayerChoiceStyle}" IsEnabled="{Binding Playback.HasMedia}"/>
+        <MenuItem Header="Lặp lại" IsCheckable="True" IsChecked="{Binding Playback.Snapshot.Loop, Mode=OneWay}" Command="{Binding Playback.ToggleLoopCommand}"/>
+        <Separator/><MenuItem Header="Chụp khung hình…" Command="{Binding Playback.CaptureCommand}"/>
+    </MenuItem>
+    <MenuItem Header="_Âm thanh">
+        <MenuItem Header="Tăng âm lượng" InputGestureText="↑" Command="{Binding Playback.VolumeUpCommand}"/>
+        <MenuItem Header="Giảm âm lượng" InputGestureText="↓" Command="{Binding Playback.VolumeDownCommand}"/>
+        <MenuItem Header="Tắt tiếng" InputGestureText="M" IsCheckable="True" IsChecked="{Binding Playback.Mute, Mode=OneWay}" Command="{Binding Playback.ToggleMuteCommand}"/>
+        <MenuItem Header="Track âm thanh" ItemsSource="{Binding Playback.AudioChoices}" ItemContainerStyle="{StaticResource PlayerChoiceStyle}" IsEnabled="{Binding Playback.HasMedia}"/>
+    </MenuItem>
+    <MenuItem Header="_Video">
+        <MenuItem Header="Toàn màn hình" InputGestureText="F / Enter" IsCheckable="True" IsChecked="{Binding Playback.Snapshot.Fullscreen, Mode=OneWay}" Command="{Binding Playback.FullscreenCommand}"/>
+        <MenuItem Header="Luôn ở trên cùng" IsCheckable="True" IsChecked="{Binding Topmost, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"/>
+        <MenuItem Header="Tỉ lệ khung hình" ItemsSource="{Binding Playback.AspectChoices}" ItemContainerStyle="{StaticResource PlayerChoiceStyle}" IsEnabled="{Binding Playback.HasMedia}"/>
+    </MenuItem>
+    <MenuItem Header="Phụ _đề">
+        <MenuItem Header="Track phụ đề" ItemsSource="{Binding Playback.SubtitleChoices}" ItemContainerStyle="{StaticResource PlayerChoiceStyle}" IsEnabled="{Binding Playback.HasMedia}"/>
+        <MenuItem Header="Tải phụ đề từ file…" Command="{Binding Playback.LoadSubtitleCommand}"/>
+        <Separator/><MenuItem Header="Tạo phụ đề AI cho video này…" Command="{Binding CurrentSubtitlesCommand}"/>
+        <MenuItem Header="Chỉnh sửa phụ đề…" Command="{Binding Playback.EditSubtitlesCommand}"/>
+        <MenuItem Header="Xuất video có phụ đề…" Command="{Binding Playback.ExportSubtitledVideoCommand}"/>
+        <Separator/><MenuItem x:Name="LiveMenu" Header="Phụ đề trực tiếp" InputGestureText="Ctrl+Alt+L" IsCheckable="True" IsChecked="{Binding LiveSubtitles.IsRunning, Mode=OneWay, FallbackValue=False, TargetNullValue=False}" Command="{Binding ToggleLiveCommand}"/>
+        <MenuItem Header="Tạo phụ đề cho file khác…" Command="{Binding OpenWindowCommand}" CommandParameter="subtitles"/>
+    </MenuItem>
+    <MenuItem Header="_Công cụ">
+        <MenuItem Header="Nén / Cắt / Chuyển đổi…" Command="{Binding OpenEditorCommand}"/>
+        <MenuItem Header="File gần đây…" Command="{Binding OpenWindowCommand}" CommandParameter="recent"/>
+        <MenuItem Header="Model &amp; Tài nguyên AI…" Command="{Binding OpenSettingsCommand}" CommandParameter="models"/>
+    </MenuItem>
+    <MenuItem Header="Cài _đặt…" InputGestureText="Ctrl+," Command="{Binding OpenSettingsCommand}"/>
+    <MenuItem Header="Trợ _giúp">
+        <MenuItem Header="Phím tắt" Command="{Binding OpenSettingsCommand}" CommandParameter="hotkeys"/>
+        <MenuItem Header="Giới thiệu" Command="{Binding OpenSettingsCommand}" CommandParameter="about"/>
+    </MenuItem>
+</Menu>
+        <views:PlayerSurface x:Name="MainPlayer" Grid.Row="2" Margin="8" DataContext="{Binding Playback}" UseOwnerFullscreen="True"/>
         <Border Grid.Row="3" BorderThickness="0,1,0,0" BorderBrush="{StaticResource LineBrush}" Padding="18,7">
             <StackPanel>
                 <TextBlock Text="{Binding Notice}" Style="{StaticResource Muted}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Notice}" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding PlatformNotice}" Visibility="{Binding HasPlatformNotice, Converter={StaticResource BoolToVisibility}}" Style="{StaticResource Muted}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                 <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ItemsControl ItemsSource="{Binding SubtitleNotices}">
                         <ItemsControl.ItemTemplate><DataTemplate><DockPanel Margin="0,5,0,0">

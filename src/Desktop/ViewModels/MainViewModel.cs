@@ -5,24 +5,14 @@ using NeveMedia.Desktop.Services.Ai;
 
 namespace NeveMedia.Desktop.ViewModels;
 
-public sealed class NavigationItem(string key, string labelKey) : ObservableObject
-{
-    public string Key { get; } = key;
-    public string Label => UiText.Get(labelKey);
-    private bool selected;
-    public bool IsSelected { get => selected; set => Set(ref selected, value); }
-}
-
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly IRecordingController recording;
     private readonly IUserInteraction interaction;
     private readonly IRecordingOverlays overlays;
     private readonly MainIntegration? integration;
     private readonly RecordingCompletionGate completions = new();
-    private readonly Dictionary<string, PageViewModel> pages;
     private CancellationTokenSource? preparation;
-    private PageViewModel currentPage;
     private string notice, platformNotice = "";
     private bool preparing, completing;
     public MainViewModel(IRecordingController recording, ISharingController sharing, ICaptureSourceProvider sources,
@@ -31,16 +21,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         this.recording = recording; this.interaction = interaction; this.overlays = overlays;
         this.integration = integration;
         notice = UiText.Get(IsSimulated ? "FakeNotice" : "ReadyToRecord");
-        Navigation = [new("home", "Home"), new("record", "Record"), new("player", "Player"),
-            new("subtitles", "Subtitles"), new("recent", "Recent"), new("settings", "Settings")];
         Settings = new(this, integration?.Preferences, integration?.ChooseFolder, integration?.CleanupNow);
         Record = new(this, sources); Result = new(this, sharing, interaction, integration?.AcquirePreviewLease);
-        pages = new() { ["home"] = new HomeViewModel(this), ["record"] = Record, ["result"] = Result,
-            ["player"] = new PlayerViewModel(this), ["subtitles"] = new SubtitlesViewModel(this),
-            ["editor"] = new EditorViewModel(this), ["recent"] = new RecentViewModel(this, integration?.Store, sharing, interaction, integration?.CleanupNow), ["settings"] = Settings };
-        currentPage = pages["home"]; Navigation[0].IsSelected = true;
-        NavigateCommand = new RelayCommand(p => Navigate(p as string ?? "home"));
-        DemoCommand = new RelayCommand(_ => Report("StaticActionNotice"));
+        Recent = new(this, integration?.Store, sharing, interaction, integration?.CleanupNow);
+        Editor = new(this); Subtitles = new(this);
+        OpenWindowCommand = new RelayCommand(p => OpenWindow(p as string ?? "player"));
+        InitializeShellCommands();
         StartCommand = new(Start, ReportError, () => !IsBusy && Record.SelectedSource is not null);
         StopCommand = new(Stop, ReportError, () => IsRecordingActive);
         ChooseRegionCommand = new(ChooseRegion, ReportError, () => !IsBusy && Record.SelectedSource is not null && Record.IsRegionTab);
@@ -58,8 +44,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public System.Collections.ObjectModel.ObservableCollection<RecordedSubtitleNotice> SubtitleNotices { get; } = [];
     public bool IsSimulated => recording is FakeRecordingController;
     public bool AudioMeterAvailable => recording.AudioMeterAvailable;
-    public IReadOnlyList<NavigationItem> Navigation { get; }
-    public PageViewModel CurrentPage { get => currentPage; private set => Set(ref currentPage, value); }
     public string Notice { get => notice; private set => Set(ref notice, value); }
     public string PlatformNotice { get => platformNotice; private set => Set(ref platformNotice, value); }
     public bool HasPlatformNotice => PlatformNotice.Length > 0;
@@ -79,8 +63,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string PauseLabel => UiText.Get(State == RecordingState.Paused ? "Resume" : "Pause");
     public string ActivityLabel => UiText.Get(starting ? "Starting" : preparing ? "Preparing" : State switch
     { RecordingState.Recording => "Recording", RecordingState.Paused => "Paused", RecordingState.Finalizing => "Finalizing", _ => "ReadyToRecord" });
-    public ICommand NavigateCommand { get; }
-    public ICommand DemoCommand { get; }
+    public ICommand OpenWindowCommand { get; }
     public AsyncCommand StartCommand { get; }
     public AsyncCommand StopCommand { get; }
     public AsyncCommand ChooseRegionCommand { get; }
@@ -109,7 +92,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (SubtitleNotices.Count == 20) SubtitleNotices.RemoveAt(0);
         SubtitleNotices.Add(new(message, new RelayCommand(_ =>
         {
-            Result.Load(job.Artifact); Navigate("result"); interaction.ShowMain();
+            Result.Load(job.Artifact); interaction.ShowMain(); OpenWindow("result");
         })));
     }
     private void RecordingChanged(object? sender, RecordingSnapshot value) => NotifyRecording();
@@ -151,7 +134,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             try { await warm; } catch { /* Start reports the real error */ }
             token.ThrowIfCancellationRequested();
             if (!Record.SourceStillAvailable()) { await recording.CancelPrepare(); Report("SourceMissing"); return; }
-            Navigate("record");
             starting = true; Changed(nameof(IsStarting)); Changed(nameof(ActivityLabel));
             await recording.Start(request, token);
             Report(IsSimulated ? "RecordingFakeNotice" : "RecordingNotice");
@@ -192,7 +174,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         try
         {
             RecordedSubtitles.Register(artifact, ActiveRequest is { } request && (request.SystemAudio || request.Microphone || request.ApplicationAudio));
-            Result.Load(artifact); Navigate("result"); interaction.ShowMain();
+            Result.Load(artifact); interaction.ShowMain(); OpenWindow("result");
             RecordedSubtitles.StartAutomatically(artifact.Id, Record.AutoSubtitlesEnabled);
             Report(artifact.IsSimulated ? "ResultFakeNotice" : "ResultReadyNotice");
             if (!artifact.IsSimulated && integration is not null)
@@ -210,7 +192,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     internal void SharingActivityChanged() => NotifyRecording();
     public void OpenMedia(string path)
     {
-        if (integration is null) { Navigate("player"); return; }
+        if (integration is null) { OpenWindow("player"); return; }
         integration.OpenFile(SingleInstance.ValidateFilePath(path));
     }
     private async Task Cancel()
@@ -220,25 +202,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         else await recording.Cancel();
         Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice");
     }
-    public void Navigate(string key)
-    {
-        if (key is "editor:trim" or "editor:compress")
-        { ((EditorViewModel)pages["editor"]).TabIndex = key == "editor:trim" ? 1 : 0; key = "editor"; }
-        if (key == "result" && Result.Artifact is null) key = "record";
-        if (!pages.TryGetValue(key, out var page)) return;
-        if (CurrentPage == Result && page != Result) Result.Leave();
-        CurrentPage = page;
-        if (page == Result) Result.Enter();
-        if (page is RecentViewModel recent) _ = recent.RefreshFiles();
-        string section = key switch { "result" => "record", "editor" => "player", _ => key };
-        foreach (var item in Navigation) item.IsSelected = item.Key == section;
-    }
-    public void Dispose() { preparation?.Cancel(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); }
+    public void Dispose() { preparation?.Cancel(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); Playback.Dispose(); }
 }
 
 public abstract class PageViewModel(MainViewModel shell) : ObservableObject { public MainViewModel Shell { get; } = shell; }
-public sealed class HomeViewModel(MainViewModel shell) : PageViewModel(shell);
-public sealed class PlayerViewModel(MainViewModel shell) : PageViewModel(shell);
 public sealed class EditorViewModel(MainViewModel shell) : PageViewModel(shell)
 { private int tabIndex; public int TabIndex { get => tabIndex; set => Set(ref tabIndex, value); } }
 public sealed class SubtitlesViewModel(MainViewModel shell) : PageViewModel(shell)

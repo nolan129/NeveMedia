@@ -118,6 +118,23 @@ public sealed class MpvPlayer : IPlayerService
         });
     }
     private void RequireLoaded() { if (!loaded) throw new InvalidOperationException("No decoded media is open."); }
+    public Task Close() => Enqueue(() =>
+    {
+        loaded = false; Command("stop"); Volatile.Write(ref tracks, Array.Empty<PlayerTrack>());
+        Publish(Snapshot with { State = PlayerState.Empty, Path = null, PositionUs = 0, DurationUs = 0,
+            Fullscreen = false, AudioId = "no", SubtitleId = "no", Generation = Snapshot.Generation + 1, Error = null });
+    });
+    public Task SetLoop(bool loop) => Enqueue(() => { Set("loop-file", loop ? "inf" : "no"); Publish(Snapshot with { Loop = loop }); });
+    public Task StepFrame(bool forward) => Enqueue(() =>
+    {
+        RequireLoaded(); Set("pause", "yes"); Command(forward ? "frame-step" : "frame-back-step");
+        Publish(Snapshot with { State = PlayerState.Paused, Generation = Snapshot.Generation + 1 });
+    });
+    public Task SetAspectRatio(string ratio) => Enqueue(() =>
+    {
+        if (ratio is not ("-1" or "16:9" or "4:3" or "21:9")) throw new ArgumentOutOfRangeException(nameof(ratio));
+        Set("video-aspect-override", ratio); Publish(Snapshot with { AspectRatio = ratio });
+    });
     public Task Play() => Enqueue(() => { RequireLoaded(); if (Snapshot.State == PlayerState.Ended) Command("seek", "0", "absolute+exact"); Set("pause", "no"); });
     public Task Pause() => Enqueue(() => { RequireLoaded(); Set("pause", "yes"); });
     public Task Stop() => Enqueue(() => { RequireLoaded(); Set("pause", "yes"); Command("seek", "0", "absolute+exact"); Publish(Snapshot with { Generation = Snapshot.Generation + 1 }); });

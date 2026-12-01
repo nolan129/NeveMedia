@@ -20,7 +20,7 @@ public sealed class CueEditorPlayerLink
     public async Task<bool> SeekAsync(string path, long positionUs) => current?.TryGetTarget(out var target) == true && await target.SeekCueAsync(path, positionUs);
     public async Task OpenAsync(MainViewModel shell, string path, long positionUs)
     {
-        if (await SeekAsync(path, positionUs)) { shell.Navigate("player"); return; }
+        if (await SeekAsync(path, positionUs)) { shell.OpenWindow("player"); return; }
         pending = (path, positionUs); PlayerActivation.Open(shell, path);
     }
     internal long? Take(string path)

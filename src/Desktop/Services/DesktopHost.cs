@@ -24,12 +24,15 @@ internal sealed class DesktopHost : IDisposable
         this.stopLive = stopLive ?? (_ => Task.CompletedTask);
         Forms.ContextMenuStrip menu = new();
         menu.Items.Add(UiText.Get("OpenApp"), null, (_, _) => window.Dispatcher.Invoke(interaction.ShowMain));
+        var captureItem = menu.Items.Add("Chụp / quay màn hình", null, (_, _) => window.Dispatcher.Invoke(() => model.OpenCaptureCommand.Execute(null)));
+        menu.Opening += (_, _) => captureItem.Enabled = model.OpenCaptureCommand.CanExecute(null);
         menu.Items.Add(UiText.Get("ExitCompletely"), null, (_, _) => window.Dispatcher.Invoke(Exit));
         tray = new() { Icon = System.Drawing.SystemIcons.Application, Text = UiText.Get("AppName"), Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => window.Dispatcher.Invoke(interaction.ShowMain);
         window.SourceInitialized += Initialized; window.Closing += Closing;
         model.PropertyChanged += ModelChanged;
         model.Settings.PropertyChanged += BorderSettingChanged;
+        model.ExitRequested += Exit;
     }
     private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
     private async void Closing(object? sender, CancelEventArgs e)
@@ -41,7 +44,9 @@ internal sealed class DesktopHost : IDisposable
         try
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
-            if (model.IsBusy)
+            var ai = Ai.SubtitleGateway.For(model);
+            if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
+                ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true)
             {
                 window.Hide(); model.Report("TrayHidden");
                 tray.ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
@@ -89,7 +94,7 @@ internal sealed class DesktopHost : IDisposable
         try
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
-            if (model.IsBusy)
+            if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model))
             {
                 if (!interaction.Confirm("ConfirmExit")) return;
                 if (model.IsRecordingActive) await model.StopCommand.ExecuteAsync();
@@ -98,7 +103,7 @@ internal sealed class DesktopHost : IDisposable
                     model.CancelPreparation();
                     for (int i = 0; model.IsPreparing && i < 100; i++) await Task.Delay(20);
                 }
-                if (model.IsBusy) return;
+                if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model)) return;
             }
             await stopLive(true); await model.Settings.FlushAsync();
             exiting = true; System.Windows.Application.Current.Shutdown();
@@ -111,6 +116,7 @@ internal sealed class DesktopHost : IDisposable
         exiting = true;
         model.PropertyChanged -= ModelChanged; window.Closing -= Closing; window.SourceInitialized -= Initialized;
         model.Settings.PropertyChanged -= BorderSettingChanged;
+        model.ExitRequested -= Exit;
         model.Settings.FlushOverlayWrites();
         hotkeys?.Dispose(); border.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }

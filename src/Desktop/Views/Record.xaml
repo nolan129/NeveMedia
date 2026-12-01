@@ -24,7 +24,6 @@
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Microphone}" IsEnabled="{Binding UseAudioSwitches}" AutomationProperties.Name="{DynamicResource Microphone}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Microphone}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Cursor}" AutomationProperties.Name="{DynamicResource Cursor}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource Cursor}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5" ToolTip="Hiệu ứng được ghi vào video khi bật con trỏ."><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ClickEffect}" IsEnabled="{Binding CanUseClickEffect}" AutomationProperties.Name="Hiệu ứng click chuột" OnContent="" OffContent="" /><TextBlock Text="Hiệu ứng click chuột" VerticalAlignment="Center" /></DockPanel>
-                        <DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Settings.ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding Shell.Settings.CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" /></DockPanel>
                         <DockPanel Margin="0,5,0,5" ToolTip="{Binding AutoSubtitlesHint}" ToolTipService.ShowOnDisabled="True"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding AutoSubtitlesEnabled, Mode=TwoWay}" IsEnabled="{Binding CanAutoSubtitles}" AutomationProperties.Name="Tự tạo phụ đề sau khi quay" OnContent="" OffContent="" /><TextBlock Text="Tự tạo phụ đề sau khi quay" VerticalAlignment="Center" /></DockPanel>
                         <TextBlock Text="{Binding AutoSubtitlesHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                     </StackPanel>
@@ -66,11 +65,14 @@
                     </StackPanel></Border>
                 </Expander>
             </StackPanel>
-            <TextBlock Text="{Binding Shell.ActivityLabel}" Style="{StaticResource Muted}" HorizontalAlignment="Center" Margin="0,2,0,8" AutomationProperties.LiveSetting="Polite" />
-            <WrapPanel HorizontalAlignment="Center">
-                <ui:Button Content="{DynamicResource StartRecording}" Command="{Binding Shell.StartCommand}" Appearance="Primary" MinWidth="240" Margin="0,0,8,0"><ui:Button.Icon><ui:SymbolIcon Symbol="Record24" /></ui:Button.Icon></ui:Button>
-                <ui:Button Content="{DynamicResource Cancel}" Command="{Binding Shell.CancelCommand}" />
-            </WrapPanel>
+<DockPanel Margin="0,5,0,5"><ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding Shell.Settings.ShowRecordingBorder, Mode=TwoWay}" IsEnabled="{Binding Shell.Settings.CanEditBorder}" AutomationProperties.Name="{DynamicResource ShowRecordingBorder}" OnContent="" OffContent="" /><TextBlock Text="{DynamicResource ShowRecordingBorder}" VerticalAlignment="Center" /></DockPanel>
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0"><StackPanel>
+                <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}"/>
+                <ComboBox ItemsSource="{Binding Shell.Settings.AfterActions}" SelectedIndex="{Binding Shell.Settings.ActionIndex}" IsEnabled="{Binding Shell.Settings.CanEdit}" Margin="0,0,0,12"/>
+                <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}"/>
+                <DockPanel><Button DockPanel.Dock="Right" Content="…" Command="{Binding Shell.Settings.ChooseFolderCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True"/></DockPanel>
+                <TextBlock Text="Ctrl+Alt+R: bắt đầu / dừng theo nguồn đã lưu · Ctrl+Alt+P: tạm dừng / tiếp tục" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+            </StackPanel></Border>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>
