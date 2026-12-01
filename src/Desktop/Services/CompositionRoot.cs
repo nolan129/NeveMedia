@@ -119,8 +119,9 @@ internal sealed class CompositionRoot : IDisposable
             { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
             CaptureGateway.Attach(model, capture);
             capture.RegisterModeHandler(new RecordingModeHandler(model));
-            await capture.InitializeAsync();
             var captureService = capture;
+            capture.RegisterModeHandler(new OcrModeHandler(new NeveMedia.Infrastructure.Ocr.OcrService(), () => captureService.Preferences));
+            await capture.InitializeAsync();
             model.CaptureHotkeyText = captureService.HotkeyText;
             captureService.HotkeyTextChanged += (_, _) => model.CaptureHotkeyText = captureService.HotkeyText;
             model.CaptureLauncher = captureService.Open;
