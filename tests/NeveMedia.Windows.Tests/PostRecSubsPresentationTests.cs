@@ -125,7 +125,7 @@ public class PostRecSubsPresentationTests
         Assert.Equal(1, (int)f.Shell.Editor.TabIndex);
         Assert.True((bool)f.Shell.IsRecordingActive); Assert.Same(playback, (object)f.Shell.Playback);
         f.Now = 3_000_000; await (Task)f.Shell.StopCommand.ExecuteAsync();
-        Assert.Equal("result", requests[^1].Key);
+        Assert.Equal("recording-edit", requests[^1].Key);
         Assert.True((bool)f.Shell.OpenCaptureCommand.CanExecute(null));
         f.Shell.OpenSettings("translation");
         Assert.Equal(4, (int)f.Shell.Settings.SelectedTabIndex); Assert.Equal(2, (int)f.Shell.Settings.SubtitleTabIndex);

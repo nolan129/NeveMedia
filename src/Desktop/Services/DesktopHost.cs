@@ -15,6 +15,7 @@ internal sealed class DesktopHost : IDisposable
     private readonly Forms.NotifyIcon tray;
     private GlobalHotkeys? hotkeys;
     private FloatingRecorderWindow? floating;
+    private Capture.RegionRecordingWindows? regionControls;
     private readonly RecordingBorderController border = new();
     private bool exiting, exitRequested;
     private readonly Func<bool, Task> stopLive;
@@ -45,7 +46,7 @@ internal sealed class DesktopHost : IDisposable
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
             var ai = Ai.SubtitleGateway.For(model);
-            if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
+            if (model.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
                 ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true)
             {
                 window.Hide(); model.Report("TrayHidden");
@@ -67,7 +68,9 @@ internal sealed class DesktopHost : IDisposable
         UpdateBorder();
         tray.Text = UiText.Get(model.IsRecordingActive ? "TrayRecording" : "AppName");
         bool showBar = model.IsRecordingActive || model.IsStarting;
-        if (showBar && floating is null) ShowFloating();
+        if (showBar && model.IsCaptureRecording && regionControls is null) regionControls = new(model);
+        if (!showBar && regionControls is not null) { regionControls.Dispose(); regionControls = null; }
+        if (showBar && !model.IsCaptureRecording && floating is null) ShowFloating();
         else if (!showBar && model.State != RecordingState.Finalizing && floating is not null)
         { floating.Close(); floating = null; }
     }
@@ -77,7 +80,7 @@ internal sealed class DesktopHost : IDisposable
     }
     private void UpdateBorder()
     {
-        bool visible = model.Settings.ShowRecordingBorder && (model.IsRecordingActive || model.IsStarting);
+        bool visible = (model.IsCaptureRecording || model.Settings.ShowRecordingBorder) && (model.IsRecordingActive || model.IsStarting);
         if (visible && model.ActiveRequest is { } active) { border.Show(active); border.SetPaused(model.State == RecordingState.Paused); }
         else border.Hide();
     }
@@ -94,9 +97,10 @@ internal sealed class DesktopHost : IDisposable
         try
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
-            if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model))
+            if (model.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model))
             {
                 if (!interaction.Confirm("ConfirmExit")) return;
+                await Capture.RecordingEditorSessions.CancelAndWait(model);
                 if (model.IsRecordingActive) await model.StopCommand.ExecuteAsync();
                 else if (model.IsPreparing)
                 {
@@ -118,7 +122,7 @@ internal sealed class DesktopHost : IDisposable
         model.Settings.PropertyChanged -= BorderSettingChanged;
         model.ExitRequested -= Exit;
         model.Settings.FlushOverlayWrites();
-        hotkeys?.Dispose(); border.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
+        hotkeys?.Dispose(); border.Dispose(); regionControls?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }
 }
 

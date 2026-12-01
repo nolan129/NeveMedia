@@ -21,6 +21,8 @@
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Desktop\Services\Recording\*.cs" Link="Desktop\Recording\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Desktop\Contracts.cs" />
+    <Compile Include="..\..\src\Desktop\Services\RecordingMath.cs" Link="Desktop\RecordingMath.cs" />
+    <Compile Include="..\..\src\Desktop\Services\Capture\CaptureRecordOptions.cs" Link="Desktop\CaptureRecordOptions.cs" />
     <Compile Include="..\..\src\Desktop\Services\Overlays\RegionGeometry.cs" Link="Desktop\RegionGeometry.cs" />
     <Compile Include="..\..\src\Desktop\Services\Overlays\RecordingBorderWindow.cs" Link="Desktop\RecordingBorderWindow.cs" />
     <Compile Include="..\..\src\Desktop\Services\Sharing\*.cs" Link="Desktop\Sharing\%(Filename)%(Extension)" />

@@ -26,9 +26,10 @@ public sealed class ClipboardShareService(IClipboardApi api) : IFileClipboard
     {
         if (packet.FilePaths.Count != 1 || !Guid.TryParse(packet.Marker, out _) ||
             !Path.IsPathFullyQualified(packet.FilePaths[0]) ||
-            !string.Equals(Path.GetExtension(packet.FilePaths[0]), ".mp4", StringComparison.OrdinalIgnoreCase) ||
+            !(string.Equals(Path.GetExtension(packet.FilePaths[0]), ".mp4", StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(Path.GetExtension(packet.FilePaths[0]), ".gif", StringComparison.OrdinalIgnoreCase)) ||
             !File.Exists(packet.FilePaths[0]))
-            throw new ArgumentException("Exactly one existing, absolute MP4 and a GUID marker are required.", nameof(packet));
+            throw new ArgumentException("Exactly one existing, absolute MP4/GIF and a GUID marker are required.", nameof(packet));
         var stopwatch = Stopwatch.StartNew();
         for (var attempt = 1; attempt <= 5; attempt++)
         {

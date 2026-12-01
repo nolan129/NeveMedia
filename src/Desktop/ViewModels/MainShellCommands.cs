@@ -62,7 +62,8 @@ public sealed partial class MainViewModel
         { Editor.TabIndex = key == "editor:trim" ? 1 : 0; key = "editor"; }
         if (key == "result" && Result.Artifact is null) return;
         if (key == "subtitles") Subtitles.TabIndex = 0;
-        if (key is not ("recent" or "editor" or "subtitles" or "player-subtitles" or "result")) return;
+        if (key == "recording-edit" && RecordingEdit?.Artifact is null) return;
+        if (key is not ("recent" or "editor" or "subtitles" or "player-subtitles" or "result" or "recording-edit")) return;
         LastOpenedWindow = key;
         WindowRequested?.Invoke(key, null);
     }

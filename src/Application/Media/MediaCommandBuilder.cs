@@ -5,6 +5,19 @@ namespace NeveMedia.Application.Media;
 /// <summary>Returns argument tokens, never shell text. Output muxers are explicit for .partial files.</summary>
 public static class MediaCommandBuilder
 {
+    public static IReadOnlyList<string> RecordingGif(string input, string output, MediaProbeInfo info, long startUs, long endUs)
+    {
+        long duration = MediaEncodingPolicy.Duration(info, startUs, endUs);
+        var args = Common();
+        // Accurate input seeking decodes/discards up to the requested frame when transcoding.
+        // Bound the input too: palettegen must see EOF at the trim end, rather than buffering the remaining recording.
+        args.AddRange(["-ss", MediaEncodingPolicy.Seconds(startUs), "-t", MediaEncodingPolicy.Seconds(duration), "-i", input,
+            // Per-frame palettes keep the filter's buffering bounded even for an hour-long recording.
+            "-filter_complex", "[0:V:0]fps=25/2,scale=w='min(960,iw)':h=-1:flags=lanczos,setsar=1,split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=sierra2_4a[v]",
+            "-map", "[v]", "-an", "-sn", "-dn", "-loop", "0", "-f", "gif", output]);
+        return args;
+    }
+
     public static IReadOnlyList<string> SoftSubtitle(string input, string output, string srt,
         ContainerChoice container, string language = "vie")
     {

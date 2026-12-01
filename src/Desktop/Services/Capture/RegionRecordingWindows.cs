@@ -1,0 +1,87 @@
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using NeveMedia.Desktop.ViewModels;
+
+namespace NeveMedia.Desktop.Services.Capture;
+
+/// <summary>Live overlays have no frozen desktop image. They never receive input outside the toolbar.</summary>
+internal sealed class RegionRecordingWindows : IDisposable
+{
+    private readonly Window scrim, controls;
+    private readonly MainViewModel shell;
+    private readonly PixelRect screen;
+    private PixelRect placement;
+    private NativeMethods.Point? drag;
+    private bool disposed;
+    public RegionRecordingWindows(MainViewModel shell)
+    {
+        this.shell = shell;
+        var request = shell.ActiveRequest ?? throw new InvalidOperationException("Chưa có vùng quay.");
+        screen = request.Source.Bounds;
+        var region = request.Region!.Value;
+        double scale = request.Source.Dpi / 96d;
+        scrim = Create("Ngoài vùng quay", screen, true);
+        var outer = new RectangleGeometry(new(0, 0, screen.Width / scale, screen.Height / scale));
+        var inner = new RectangleGeometry(new((region.X - screen.X) / scale, (region.Y - screen.Y) / scale, region.Width / scale, region.Height / scale));
+        scrim.Content = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), Data = new CombinedGeometry(GeometryCombineMode.Exclude, outer, inner), IsHitTestVisible = false };
+        placement = CaptureRecordingLayout.Controls(screen, region, (int)Math.Ceiling(440 * scale), (int)Math.Ceiling(56 * scale), (int)Math.Ceiling(8 * scale));
+        controls = Create("Điều khiển quay vùng", placement, false);
+        var body = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
+        var grip = new TextBlock { Text = "⋮⋮", FontSize = 23, Cursor = Cursors.SizeAll, Padding = new(8), ToolTip = "Kéo để di chuyển" };
+        grip.MouseLeftButtonDown += (_, e) => { if (NativeMethods.GetCursorPos(out var p)) { drag = p; grip.CaptureMouse(); } e.Handled = true; };
+        grip.MouseMove += (_, e) =>
+        {
+            if (drag is not { } old || e.LeftButton != MouseButtonState.Pressed || !NativeMethods.GetCursorPos(out var p)) return;
+            placement = placement with { X = Math.Clamp(placement.X + p.X - old.X, screen.X, screen.Right - placement.Width),
+                Y = Math.Clamp(placement.Y + p.Y - old.Y, screen.Y, screen.Bottom - placement.Height) };
+            drag = p; Place(controls, placement);
+        };
+        grip.MouseLeftButtonUp += (_, _) => { drag = null; grip.ReleaseMouseCapture(); };
+        body.Children.Add(grip);
+        var pause = new Wpf.Ui.Controls.Button { Command = shell.PauseCommand, Padding = new(12, 6, 12, 6) };
+        pause.SetBinding(ContentControl.ContentProperty, new Binding(nameof(shell.PauseLabel)) { Source = shell }); body.Children.Add(pause);
+        var time = new TextBlock { FontFamily = new("Consolas"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 12, 0) };
+        time.SetBinding(TextBlock.TextProperty, new Binding(nameof(shell.CaptureDuration)) { Source = shell }); body.Children.Add(time);
+        body.Children.Add(new Wpf.Ui.Controls.Button { Content = "Dừng", Command = shell.StopCommand, Background = Brushes.Firebrick, Foreground = Brushes.White, Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0) });
+        var border = new Border { Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)), CornerRadius = new(8), Child = body };
+        TextBlock.SetForeground(border, Brushes.White); controls.Content = border;
+        try { scrim.Show(); controls.Show(); }
+        catch { Dispose(); throw; }
+    }
+    private Window Create(string title, PixelRect rectangle, bool clickThrough)
+    {
+        var window = new Window { Title = title, Width = rectangle.Width, Height = rectangle.Height, WindowStyle = WindowStyle.None,
+            ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false,
+            ShowActivated = false, Topmost = true, Opacity = 0 };
+        window.SourceInitialized += (_, _) =>
+        {
+            nint h = new WindowInteropHelper(window).Handle;
+            long style = NativeMethods.GetWindowLongPtr(h, -20).ToInt64();
+            NativeMethods.SetWindowLongPtr(h, -20, new(style | 0x08000000L | 0x80L | (clickThrough ? 0x20L : 0)));
+            if (!NativeMethods.SetWindowDisplayAffinity(h, 0x11) || !NativeMethods.GetWindowDisplayAffinity(h, out uint a) || a != 0x11)
+                shell.AddPlatformNotice("Không ẩn được lớp điều khiển khỏi video; lớp này đã được ẩn. Dùng Ctrl+Alt+R để dừng.");
+            else window.Opacity = 1;
+            HwndSource.FromHwnd(h)!.AddHook((nint hwnd, int message, nint w, nint l, ref bool handled) =>
+            { if (message == 0x21) { handled = true; return 3; } return 0; });
+            Place(window, rectangle);
+        };
+        window.Loaded += (_, _) => Place(window, ReferenceEquals(window, controls) ? placement : rectangle);
+        window.DpiChanged += (_, _) => window.Dispatcher.BeginInvoke(() => { if (!disposed) Place(window, ReferenceEquals(window, controls) ? placement : rectangle); });
+        return window;
+    }
+    private static void Place(Window window, PixelRect rect)
+    {
+        using var dpi = new CaptureNative.PhysicalDpiScope();
+        var h = new WindowInteropHelper(window).Handle;
+        double scale = Math.Max(96, NativeMethods.GetDpiForWindow(h)) / 96d;
+        window.Width = rect.Width / scale; window.Height = rect.Height / scale;
+        if (!NativeMethods.SetWindowPos(h, new(-1), rect.X, rect.Y, rect.Width, rect.Height, 0x0010)) throw new Win32Exception();
+    }
+    public void Dispose() { if (disposed) return; disposed = true; controls.Close(); scrim.Close(); }
+}

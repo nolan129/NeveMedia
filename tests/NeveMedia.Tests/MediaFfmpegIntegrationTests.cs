@@ -96,6 +96,7 @@ public class FfmpegIntegrationTests
         Assert.InRange(info.DurationUs, 11_000_000, 13_000_000);
         Assert.Equal(sourceBytes, new FileInfo(f.Source.Path).Length);
         string dir = Path.Combine(Path.GetTempPath(), "claude", "ff-exp"); Directory.CreateDirectory(dir);
+        foreach (var name in new[] { "burn-before.png", "burn-after-vi.png", "burn-after-zh.png" }) File.Delete(Path.Combine(dir, name)); // reruns: Snapshot never overwrites
         await f.Service.SnapshotAsync(f.Source.Id, 2_000_000, Path.Combine(dir, "burn-before.png"));
         string outId = result.OutputArtifactId!;
         await f.Service.SnapshotAsync(outId, 2_000_000, Path.Combine(dir, "burn-after-vi.png"));
@@ -114,7 +115,7 @@ public class FfmpegIntegrationTests
         Assert.Equal("png", (await f.ReadInfoAsync(destination)).VideoCodec); await f.DecodeAsync(destination);
     }
 
-    private sealed class RealMediaFixture : IDisposable
+    internal sealed class RealMediaFixture : IDisposable
     {
         public StorageFixture Storage { get; } = new();
         public MediaArtifact Source { get; private set; } = null!;

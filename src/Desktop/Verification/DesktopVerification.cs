@@ -52,6 +52,7 @@ internal static class DesktopVerification
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
         await CaptureVerification.Run(output, render, Check);
+        await RecordingCaptureVerification.Run(output, render, Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);
         await PlayerNativeVerification.Run(output, Check);
@@ -84,7 +85,7 @@ internal static class DesktopVerification
         await model.PauseCommand.ExecuteAsync(); clock = 32_000_000; recorder.Pulse();
         Check(recorder.Snapshot.DurationMicroseconds == 5_000_000 && model.PauseIcon == "Pause24", "resume keeps media timeline continuous");
         await model.StopCommand.ExecuteAsync();
-        Check(model.LastOpenedWindow == "result" && model.Result.Artifact?.DurationMicroseconds == 5_000_000, "stop opens result with integer duration");
+        Check(model.LastOpenedWindow == "recording-edit" && model.Result.Artifact?.DurationMicroseconds == 5_000_000, "stop opens recording editor and retains Result with integer duration");
         var first = model.Result.Artifact!;
         Check(first.IsSimulated && first.Path.StartsWith("fake://", StringComparison.Ordinal), "fake artifact cannot be mistaken for real file");
         Check(first.Bytes == 665_000 && Guid.TryParse(first.Id, out _), "result has byte count and GUID");
@@ -254,7 +255,7 @@ internal static class DesktopVerification
             check(model.State == RecordingState.Paused, "WM_HOTKEY pause toggles state");
             NativeMethods.SendMessage(firstHandle, 0x0312, 1, 0);
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            check(model.State == RecordingState.Ready && model.LastOpenedWindow == "result", "WM_HOTKEY record stops into result");
+            check(model.State == RecordingState.Ready && model.LastOpenedWindow == "recording-edit", "WM_HOTKEY record stops into recording editor");
         }
         finally { other.Close(); }
     }

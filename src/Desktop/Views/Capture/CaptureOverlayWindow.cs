@@ -24,6 +24,7 @@ internal sealed class CaptureOverlayWindow : Window
     private readonly AnnotationDocument document = new();
     private readonly bool initialMonitor;
     private FrameworkElement? modePanel;
+    private bool centeredModePanel;
     private PixelRect? region, cropRegion;
     private PixelRect detected, dragOrigin;
     private CapturePoint pointer, dragStart;
@@ -164,6 +165,7 @@ internal sealed class CaptureOverlayWindow : Window
         RemoveModePanel(); tools.Visibility = Visibility.Collapsed;
         if (region is not { } r || pressed) return;
         var presentation = session.Present(this, r);
+        centeredModePanel = presentation.Centered;
         if (presentation.Annotations) tools.Visibility = Visibility.Visible;
         else if (presentation.Panel is { } panel) { modePanel = panel; root.Children.Add(panel); }
         PlacePanels(); tools.SetCanUndo(document.CanUndo);
@@ -185,6 +187,8 @@ internal sealed class CaptureOverlayWindow : Window
         if (panel is null) return;
         panel.MaxWidth = maxWidth; panel.Measure(new(maxWidth, maxHeight));
         var placement = CaptureGeometry.PlaceToolbar(Screen, r, Px(panel.DesiredSize.Width, scaleX), Px(panel.DesiredSize.Height, scaleY), Px(8, scaleY));
+        if (panel == modePanel && centeredModePanel)
+            placement = CaptureGeometry.Fit(Screen, new(r.X + (r.Width - placement.Width) / 2, r.Y + (r.Height - placement.Height) / 2, placement.Width, placement.Height));
         Position(panel, placement);
     }
     private void Position(FrameworkElement element, PixelRect r)
