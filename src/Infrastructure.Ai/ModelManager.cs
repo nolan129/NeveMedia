@@ -129,6 +129,57 @@ public sealed class ModelManager : IModelManager, IModelLocation
         void Report(ModelInstallState state, double fraction) => progress?.Report(new(m.Descriptor, state, state == ModelInstallState.Installed ? target : null, fraction, null));
     }
 
+    public Task<ModelIntegrity> VerifyAsync(string modelId, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        => Task.Run(() => VerifyCoreAsync(modelId, progress, cancellationToken), cancellationToken);
+
+    private async Task<ModelIntegrity> VerifyCoreAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
+    {
+        var model = Find(modelId);
+        if (!await gate.WaitAsync(0, ct)) return new(false, [], "Đang thao tác model khác; hãy chờ hoàn tất.");
+        try
+        {
+            // Admission is independent of the worker session: never wait for or start Python.
+            using var reservation = worker.Activities.TryEnterVerification();
+            if (reservation is null || worker.IsModelInUse(modelId))
+                return new(false, [], "Model đang được worker sử dụng hoặc AI đang bận; hãy dừng AI rồi kiểm tra lại.");
+            var failed = new List<string>();
+            long processed = 0, total = model.Files.Sum(f => f.Bytes);
+            byte[] buffer = new byte[1024 * 1024];
+            progress?.Report(0);
+            foreach (var file in model.Files)
+            {
+                ct.ThrowIfCancellationRequested();
+                long readBytes = 0;
+                try
+                {
+                    string path = Path.Combine(Target(model), file.Name);
+                    EnsureNoLinks(path);
+                    await using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read,
+                        buffer.Length, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                    using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+                    int count;
+                    while ((count = await input.ReadAsync(buffer, ct)) != 0)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (worker.IsModelInUse(modelId))
+                            return new(false, [], "Model đang được worker sử dụng; hãy dừng AI rồi kiểm tra lại.");
+                        hash.AppendData(buffer, 0, count); readBytes += count;
+                        progress?.Report(Math.Min(1, (processed + Math.Min(readBytes, file.Bytes)) / (double)total));
+                    }
+                    if (readBytes != file.Bytes || !Convert.ToHexString(hash.GetHashAndReset()).Equals(file.Sha256, StringComparison.OrdinalIgnoreCase))
+                        failed.Add(file.Name);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { failed.Add(file.Name); }
+                processed += file.Bytes;
+                progress?.Report(processed / (double)total);
+            }
+            ct.ThrowIfCancellationRequested();
+            return new(failed.Count == 0, failed, failed.Count == 0 ? null :
+                $"Hỏng: file {string.Join(", ", failed)} — nên Xóa rồi Tải lại.");
+        }
+        finally { gate.Release(); }
+    }
+
     public async Task RemoveAsync(string modelId, CancellationToken cancellationToken = default)
     {
         var m = Find(modelId);

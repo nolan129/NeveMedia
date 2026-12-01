@@ -42,7 +42,15 @@ def gpu_info():
         return None, None, None
 
 
+# Core distributions from requirements.txt; platform-specific NVIDIA DLL wheels
+# are checked through CUDA availability instead (CPU remains supported).
+REQUIRED_PACKAGES = ("faster-whisper", "ctranslate2", "av", "huggingface_hub",
+                     "transformers", "tokenizers", "numpy", "sentencepiece", "jinja2")
+
+
 def probe_runtime():
+    packages = {name: version(name) for name in REQUIRED_PACKAGES}
+    missing = [name for name, value in packages.items() if value is None]
     configure_cuda()
     available = False
     try:
@@ -53,4 +61,6 @@ def probe_runtime():
     name, total, _ = gpu_info()
     return dict(pythonVersion=sys.version.split()[0], ctranslate2=version("ctranslate2"),
                 fasterWhisper=version("faster-whisper"), cudaAvailable=available,
-                gpuName=name, gpuMemoryMiB=total)
+                gpuName=name, gpuMemoryMiB=total,
+                packages={key: value for key, value in packages.items() if value is not None},
+                missingPackages=missing)

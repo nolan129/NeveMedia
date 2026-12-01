@@ -61,3 +61,8 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Kiem tren ban quay that cua anh (22 s, tieng Trung, 1 pause): job offline ra 5 cau, RTF 0,2 (NLLB) / ~37 s ca nap (Qwen). Qwen dich tu nhien hon NLLB.
 - LOI TIM RA khi chay that: runtime AI cua may (Runtimes\ai) thieu jinja2 (cai truoc khi them vao requirements) -> Qwen that bai tung cue voi RuntimeError chung. Da cai jinja2==3.1.6 vao runtime; worker nay bao som 'RuntimeMissing' (thieu jinja2/transformers, chay Install-AiRuntime.ps1) truoc khi nhan dang. render-check bat loi XAML Result (ProgressBar TwoWay vao thuoc tinh chi doc) -> da sua Mode=OneWay.
 - Test: Tests 724 (8 skip), Recorder 86, Windows 506, Python 244, Desktop self-test/render-check OK. AiIntegrationTests (opt-in) hong do cache model Qwen khong khop manifest (ha tang test, chua sua).
+
+## Do tin cay AI + gop cue ngan (2026-12-02)
+- Xong + commit: runtime health (ProbeRuntime tra packages/missingPackages, AiRuntimeStatus.MissingPackages, trang thai runtime o Model & Tai nguyen, thong bao thieu goi khi Start), nut 'Kiem tra toan ven' model (SHA-256 day du nen, huy duoc, khong cho worker), sua AiIntegrationTests (bo Qwen khoi doi chieu cache), gop cue ngan truoc dich cho phu de offline (cuemerge.py, mac dinh bat, mergeShortCues=false de tat, live khong doi).
+- Loi chat luong tim ra khi chay that (clip zh): cue ngan '请注意,' bi dan vao cau TRUOC (mat nghia khi dich). Da sua quy tac: cue ngan sau cau da ket thuc (。！？.!?) hoac ket thuc bang dau ngat (,，、:) di theo cue SAU. Sau sua: 'Xin luu y rang, viec viet lai phai giu dung ten va con so...'.
+- Test: Tests 739 (8 skip), Recorder 86, Windows 514, Python 281, Desktop self-test/render-check OK; AiIntegrationTests opt-in 4/4 pass tren worker + model that.

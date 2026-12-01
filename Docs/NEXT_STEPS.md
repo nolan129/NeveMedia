@@ -81,3 +81,8 @@
 1. Anh thu quay that + bam 'Tao phu de' tren man ket qua (engine file: Qwen can model da cai trong Cai dat > Model; neu chua cai dung NLLB).
 2. Runtime AI: them kiem tra phien ban requirements/goi thieu o muc app (hien chi Qwen kiem jinja2/transformers khi nap); sua AiIntegrationTests (cache model theo manifest co Qwen).
 3. Live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, xuat soft theo doan, glossary/LLM (M4).
+
+## Con lai (2026-12-02)
+1. Live theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + nhieu model thay the (M4), nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
+2. Anh kiem GUI that: khoi 'Phu de' sau quay, tab Truc tiep/overlay, editor cue, hop thoai xuat, nut 'Kiem tra toan ven', trang thai runtime.
+3. Portable: cap nhat Build-Portable (NAudio, jinja2, warmup) va chay lai ACCEPTANCE khi anh muon dong goi.

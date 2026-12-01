@@ -106,6 +106,8 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
         {
             var capability = await runtime.ProbeAsync(r.Startup.Token);
             if (!capability.PythonFound) throw new AiWorkerException("RuntimeMissing", "Chưa cài runtime AI. Mở Cài đặt > Model & Tài nguyên.");
+            if (AiRuntimeHealth.StartError(capability, request.TranslationEngine, request.TargetLanguage is not null) is { } healthError)
+                throw new AiWorkerException("RuntimeMissing", healthError);
             Status(r, "starting", "Đang kiểm tra model…");
             var installed = (await models.ListAsync(r.Startup.Token)).Where(m => m.State == ModelInstallState.Installed && !string.IsNullOrWhiteSpace(m.Path))
                 .ToDictionary(m => m.Descriptor.Id, StringComparer.Ordinal);

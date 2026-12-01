@@ -38,15 +38,19 @@ public sealed class AiRuntimeProbe(IAiWorkerClient worker, AiRuntimeLocator? loc
             {
                 var reply = await session.CommandAsync("ProbeRuntime", new { }, cancellationToken: ct);
                 var info = reply.Read<RuntimeInfo>();
-                string? error = string.IsNullOrWhiteSpace(info.Ctranslate2) || string.IsNullOrWhiteSpace(info.FasterWhisper)
+                var missing = info.MissingPackages ?? [];
+                string? error = missing.Count > 0 ? AiRuntimeHealth.MissingMessage(missing)
+                    : string.IsNullOrWhiteSpace(info.Ctranslate2) || string.IsNullOrWhiteSpace(info.FasterWhisper)
                     ? "Runtime thiếu ctranslate2/faster-whisper. Mở Cài đặt > Model & Tài nguyên để cài runtime."
                     : info.CudaAvailable ? null : "Không có CUDA khả dụng; AI dùng CPU. Kiểm tra driver/CUDA trong Cài đặt > Model & Tài nguyên.";
-                return new AiRuntimeStatus(true, location.PythonPath, info.CudaAvailable, info.GpuName, error);
+                return new AiRuntimeStatus(true, location.PythonPath, info.CudaAvailable, info.GpuName, error)
+                { MissingPackages = missing, PythonVersion = info.PythonVersion };
             }, cancellationToken);
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception e) when (e is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         { return new(true, location.PythonPath, false, null, "Không khởi chạy được AI runtime (" + (e is AiWorkerException w ? w.Code : e.GetType().Name) + "). Mở Cài đặt > Model & Tài nguyên."); }
     }
-    private sealed record RuntimeInfo(bool CudaAvailable, string? GpuName, string? Ctranslate2, string? FasterWhisper);
+    private sealed record RuntimeInfo(bool CudaAvailable, string? GpuName, string? Ctranslate2, string? FasterWhisper,
+        string? PythonVersion, IReadOnlyList<string>? MissingPackages);
 }

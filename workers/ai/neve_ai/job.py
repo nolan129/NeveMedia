@@ -6,6 +6,7 @@ from typing import Iterable, Protocol
 import uuid
 
 from .asr import AudioChunk, CueRules, Segment, decode_chunks
+from .cuemerge import ShortCueMerger
 from .errors import Cancelled, WorkerError, check_cancel, failure
 from .mt import validate_translation
 
@@ -39,6 +40,8 @@ def validate_request(request):
         raise WorkerError("InvalidRequest", "Ngôn ngữ đích không hợp lệ.")
     if request.get("vad") is not True or type(request.get("beamSize", 1)) is not int or request.get("beamSize", 1) != 1:
         raise WorkerError("InvalidRequest", "Giao thức v1 yêu cầu VAD và beamSize=1.")
+    if "mergeShortCues" in request and type(request["mergeShortCues"]) is not bool:
+        raise WorkerError("InvalidRequest", "mergeShortCues phải là boolean.")
 
 
 def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit, cancel,
@@ -53,6 +56,7 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
     deferred = (model_store is not None and model_store.deferred_translator is not None
                 and bool(request.get("targetLanguage")))
     pending = []
+    merger = ShortCueMerger(enabled=request.get("mergeShortCues", True))
 
     def progress(stage, position=None):
         nonlocal last_progress, processed
@@ -66,6 +70,43 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                                  processedUs=processed, cueCount=cue_count,
                                  realtimeFactor=(now - started) / (processed / 1_000_000) if processed else 0.0,
                                  stage=stage))
+
+    def publish(cue, *, cancelled=False):
+        nonlocal cue_count
+        if cancelled or cancel.is_set():
+            if request.get("targetLanguage"):
+                cue["status"] = "translationPending"
+            emit("CueFinal", dict(jobId=job_id, cue=cue))
+            cue_count += 1
+            if not cancelled:
+                raise Cancelled()
+            return
+        if deferred:
+            cue["status"] = "translationPending"
+            pending.append(cue)
+        elif request.get("targetLanguage"):
+            try:
+                if translator is None:
+                    raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
+                progress("translate")
+                translated = translator.translate(cue["sourceText"], cue["sourceLanguage"],
+                                                  request["targetLanguage"], list(context), cancel)
+                cue["translatedText"] = validate_translation(cue["sourceText"], translated)
+            except Cancelled:
+                # Preserve the final ASR cue even if cancellation interrupts MT.
+                cue["status"] = "translationPending"
+                emit("CueFinal", dict(jobId=job_id, cue=cue))
+                cue_count += 1
+                raise
+            except Exception as exc:
+                code, message = failure(exc)
+                if code == "OutOfMemory":
+                    raise
+                cue["status"] = "translationPending"
+                emit("Warning", dict(code=code, message=message))
+        emit("CueFinal", dict(jobId=job_id, cue=cue))
+        cue_count += 1
+        context.append(cue)
 
     try:
         validate_request(request)
@@ -87,35 +128,13 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                     check_cancel(cancel)
                     cue = dict(id=str(uuid.uuid4()), **normalized, translatedText=None,
                                sourceLanguage=detected, revision=1, status="final")
-                    if deferred:
-                        cue["status"] = "translationPending"
-                        pending.append(cue)
-                    elif request.get("targetLanguage"):
-                        try:
-                            if translator is None:
-                                raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
-                            progress("translate")
-                            translated = translator.translate(cue["sourceText"], detected,
-                                                              request["targetLanguage"], list(context), cancel)
-                            cue["translatedText"] = validate_translation(cue["sourceText"], translated)
-                        except Cancelled:
-                            # Preserve the final ASR cue even if cancellation interrupts MT.
-                            cue["status"] = "translationPending"
-                            emit("CueFinal", dict(jobId=job_id, cue=cue))
-                            cue_count += 1
-                            raise
-                        except Exception as exc:
-                            code, message = failure(exc)
-                            if code == "OutOfMemory":
-                                raise
-                            cue["status"] = "translationPending"
-                            emit("Warning", dict(code=code, message=message))
-                    emit("CueFinal", dict(jobId=job_id, cue=cue))
-                    cue_count += 1
-                    context.append(cue)
+                    for decided in merger.push(cue):
+                        publish(decided)
             detected = asr.detected_language or detected
             # Silence must also advance progress.
             progress("asr", chunk.end_us)
+        for cue in merger.flush():
+            publish(cue)
         check_cancel(cancel)
         if deferred:
             model_store.release_asr()
@@ -153,6 +172,8 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
         emit("JobDone", dict(jobId=job_id, cueCount=cue_count, detectedLanguage=detected,
                              seconds=seconds, realtimeFactor=seconds / (processed / 1_000_000) if processed else 0.0))
     except Cancelled:
+        for cue in merger.flush():
+            publish(cue, cancelled=True)
         emit("JobCancelled", dict(jobId=job_id))
     except Exception as exc:
         code, message = failure(exc)

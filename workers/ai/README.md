@@ -108,6 +108,14 @@ tokenizer.json tối giản chỉ xác nhận hợp đồng API và cách ghép/
 
 ## ASR, thời gian và dịch
 
+- `TranscribeFile` mặc định gộp cue ngắn **trước khi dịch và phát CueFinal** (NLLB inline và Qwen hai pha).
+  Cue ngắn: dưới 1 giây hoặc dưới 3 ký tự nội dung zh/ja/ko/th, dưới 2 từ với ngôn ngữ khác.
+  Giữ tối đa một cue chờ; ưu tiên gộp vào cue trước, rồi cue sau, cùng ngôn ngữ,
+  gap ≤0,6 giây và tổng thời lượng ≤8 giây (cue riêng vẫn theo giới hạn 12 giây của CueRules).
+  Giữ id/start của cue đầu, end của cue cuối; nối zh/ja/ko/th không thêm khoảng trắng,
+  ngôn ngữ khác bằng một khoảng trắng, bỏ dấu câu lặp tại chỗ nối.
+  Xả cue chờ khi hết audio hoặc hủy; có yêu cầu dịch thì cue xả khi hủy giữ `translationPending`.
+  Khóa boolean tùy chọn `mergeShortCues=false` giữ cách phát/dịch từng cue cũ. Live không dùng bộ gộp này.
 - PyAV mở file **chỉ đọc**, audioStreamIndex là index stream tuyệt đối; mặc định audio đầu tiên.
   Chỉ nhận path là file local tồn tại. PTS được trừ container start_time (fallback stream start_time
   nếu container không có), giữ độ trễ audio tương đối với video; không gán timestamp từ thời gian seek yêu cầu.

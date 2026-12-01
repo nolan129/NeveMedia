@@ -70,6 +70,8 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
             edits = await ReadPreviousEditsAsync(source.Id, work.Token);
             var capability = await runtime.ProbeAsync(work.Token);
             if (!capability.PythonFound) throw new AiWorkerException("RuntimeMissing", capability.Error ?? "Chưa cài Python AI.");
+            if (AiRuntimeHealth.StartError(capability, request.TranslationEngine, request.TargetLanguage is not null) is { } healthError)
+                throw new AiWorkerException("RuntimeMissing", healthError);
             var installed = (await models.ListAsync(work.Token)).Where(m => m.State == ModelInstallState.Installed && m.Path is not null)
                 .ToDictionary(m => m.Descriptor.Id, StringComparer.Ordinal);
             ModelStatus? translator = null;

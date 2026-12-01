@@ -28,7 +28,9 @@ public class AiIntegrationTests
         { Kind = ArtifactKind.Audio, IntegrityStatus = IntegrityStatus.Verified, Bytes = new FileInfo(clip).Length };
         await storage.Save(source);
         var catalog = ModelManifest.LoadDefault(); var installed = new AiModels(); installed.Items.Clear();
-        foreach (var model in catalog.Models)
+        string profile = Environment.GetEnvironmentVariable("NM_AI_PROFILE") ?? "cpu";
+        string asrId = profile == "balanced" ? ModelManifest.Turbo : ModelManifest.Small;
+        foreach (var model in catalog.Models.Where(m => m.Descriptor.Id == asrId || m.Descriptor.Id == ModelManifest.Translator))
         {
             string path = model.Descriptor.Kind == ModelKind.Translation ? Path.Combine(repo, "poc", "PoC5-AI", "models", "nllb600m-ct2-int8")
                 : Path.Combine(repo, "poc", "PoC5-AI", "models", "models--" + model.Descriptor.Repository.Replace("/", "--"), "snapshots", model.Descriptor.Revision);
@@ -41,7 +43,8 @@ public class AiIntegrationTests
         var service = new SubtitleService(storage.Store, storage.Leases, new(storage.Store, storage.Cleanup, quota), storage.Roots, storage.Clock,
             quota, storage.Owner, new AiRuntimeProbe(worker, locator), installed, worker);
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        var result = await service.GenerateAsync(new(source.Id, language, "vi", Environment.GetEnvironmentVariable("NM_AI_PROFILE") ?? "cpu", true, true, true), cancellationToken: timeout.Token);
+        var result = await service.GenerateAsync(new(source.Id, language, "vi", profile, true, true, true,
+            TranslationEngine: TranslationEngines.Nllb), cancellationToken: timeout.Token);
         Assert.True(result.Succeeded, result.Error); var cues = await service.LoadCuesAsync(result.CuesArtifactId!); Assert.NotEmpty(cues);
         if (Environment.GetEnvironmentVariable("NM_AI_DUMP") is { Length: > 0 } dump)
             File.WriteAllLines(Path.Combine(dump, $"ai-cues-{language}-{Environment.GetEnvironmentVariable("NM_AI_PROFILE") ?? "cpu"}.txt"),

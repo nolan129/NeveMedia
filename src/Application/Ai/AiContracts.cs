@@ -37,6 +37,9 @@ public sealed record ModelStatus(ModelDescriptor Descriptor, ModelInstallState S
 
 public interface IModelManager
 {
+    /// <summary>Explicit full SHA-256 verification; never downloads, repairs or starts a worker.</summary>
+    Task<ModelIntegrity> VerifyAsync(string modelId, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+        => Task.FromResult(new ModelIntegrity(false, [], "Dịch vụ model chưa hỗ trợ kiểm tra toàn vẹn."));
     Task<IReadOnlyList<ModelStatus>> ListAsync(CancellationToken cancellationToken = default);
     /// <summary>Downloads into the models root with progress; only reports Installed after every file is verified (size/hash). No remote code is ever executed.</summary>
     Task InstallAsync(string modelId, IProgress<ModelStatus>? progress = null, CancellationToken cancellationToken = default);
@@ -51,5 +54,11 @@ public interface IModelLocation
     Task ChangeRootAsync(string absolutePath, CancellationToken cancellationToken = default);
 }
 
-public sealed record AiRuntimeStatus(bool PythonFound, string? PythonPath, bool CudaAvailable, string? GpuName, string? Error);
+public sealed record ModelIntegrity(bool Ok, IReadOnlyList<string> FailedFiles, string? Error);
+
+public sealed record AiRuntimeStatus(bool PythonFound, string? PythonPath, bool CudaAvailable, string? GpuName, string? Error)
+{
+    public IReadOnlyList<string> MissingPackages { get; init; } = [];
+    public string? PythonVersion { get; init; }
+}
 public interface IAiRuntimeProbe { Task<AiRuntimeStatus> ProbeAsync(CancellationToken cancellationToken = default); }

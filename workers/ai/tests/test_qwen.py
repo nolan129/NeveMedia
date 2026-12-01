@@ -279,7 +279,7 @@ class DeferredModelTests(unittest.TestCase):
             self.assertEqual([1, 1], [p["cue"]["revision"] for k, p in events if k == "CueFinal"])
             return engine
         self.mt_factory.side_effect = factory
-        run_job(request(), asr, self.store.translator, lambda k, p: events.append((k, p)),
+        run_job(request(mergeShortCues=False), asr, self.store.translator, lambda k, p: events.append((k, p)),
                 threading.Event(), decoder, model_store=self.store)
         self.assertEqual([1, 1, 2, 2], [p["cue"]["revision"] for k, p in events if k == "CueFinal"])
         self.assertEqual("JobDone", events[-1][0])
@@ -327,7 +327,7 @@ class TwoPhaseJobTests(unittest.TestCase):
             if emit_hook:
                 emit_hook(kind, payload, cancel)
         with patch.dict(sys.modules, {"torch": None}):
-            run_job(request(targetLanguage=target), asr, None, emit, cancel, decoder, model_store=store)
+            run_job(request(targetLanguage=target, mergeShortCues=False), asr, None, emit, cancel, decoder, model_store=store)
         return events, store, mt
 
     def test_all_pending_before_release_then_same_ids_revision_two(self):
@@ -457,7 +457,7 @@ class TwoPhaseJobTests(unittest.TestCase):
         def pipeline(*args, **kwargs):
             return run_job(*args, decoder=decoder, **kwargs)
         with patch("neve_ai.job.run_job", side_effect=pipeline):
-            dispatch("TranscribeFile", request(), store, lambda k, p: events.append((k, p)), threading.Event())
+            dispatch("TranscribeFile", request(mergeShortCues=False), store, lambda k, p: events.append((k, p)), threading.Event())
         cues = [p["cue"] for k, p in events if k == "CueFinal"]
         self.assertEqual([1, 1], [c["revision"] for c in cues])
         self.assertTrue(all(c["status"] == "final" and c["translatedText"] for c in cues))

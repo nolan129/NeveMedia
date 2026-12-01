@@ -61,7 +61,7 @@ class JobTests(unittest.TestCase):
             yield AudioChunk(None, 0, 2_000_000, 4_000_000)
             self.assertTrue(any(k == "CueFinal" for k, _ in events))
             yield AudioChunk(None, 2_000_000, 4_000_000, 4_000_000)
-        run_job(request(), FakeAsr(), None, lambda k, p: events.append((k, p)), threading.Event(), streaming)
+        run_job(request(mergeShortCues=False), FakeAsr(), None, lambda k, p: events.append((k, p)), threading.Event(), streaming)
         self.assertEqual(2, events[-1][1]["cueCount"])
 
     def test_translation_error_keeps_pending(self):
@@ -91,7 +91,7 @@ class JobTests(unittest.TestCase):
     def test_context_is_exactly_two_previous_cues(self):
         mt = FakeMt()
         segments = [Segment(i, i + 0.5, f"cue{i}") for i in range(5)]
-        self.run_fake(request(targetLanguage="vi"), FakeAsr(segments), mt)
+        self.run_fake(request(targetLanguage="vi", mergeShortCues=False), FakeAsr(segments), mt)
         self.assertEqual([0, 1, 2, 2, 2], [len(c[3]) for c in mt.calls])
         self.assertEqual(["cue2", "cue3"], [c["sourceText"] for c in mt.calls[-1][3]])
 
