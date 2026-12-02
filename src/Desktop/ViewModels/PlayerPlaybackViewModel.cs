@@ -74,12 +74,12 @@ public sealed partial class PlayerPlaybackViewModel : ObservableObject, IDisposa
     public string Status { get => status; private set => Set(ref status, value); }
     public string Time => $"{FormatTime(Snapshot.PositionUs)} / {FormatTime(Snapshot.DurationUs)}";
     public string PlayLabel => UiText.Get(Snapshot.State == PlayerState.Playing ? "PlayerPause" : "PlayerPlay");
-    public string PlayIcon => Snapshot.State == PlayerState.Playing ? "\uE769" : "\uE768";
+    public string PlayIcon => Snapshot.State == PlayerState.Playing ? "Pause24" : "Play24";
     public string PlayTooltip => UiText.Get(Snapshot.State == PlayerState.Playing ? "TransportPause" : "TransportPlay");
-    public string VolumeIcon => Mute || Volume == 0 ? "\uE74F" : Volume < 50 ? "\uE993" : "\uE995";
+    public string VolumeIcon => Mute || Volume == 0 ? "SpeakerMute24" : Volume < 50 ? "Speaker124" : "Speaker224";
     public string MuteTooltip => UiText.Get(Mute ? "TransportUnmute" : "TransportMute");
-    public string SpeedLabel => Speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "×";
-    public string FullscreenIcon => Snapshot.Fullscreen ? "\uE73F" : "\uE740";
+    public string SpeedLabel => Speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x";
+    public string FullscreenIcon => Snapshot.Fullscreen ? "FullScreenMinimize24" : "FullScreenMaximize24";
     public string FullscreenTooltip => UiText.Get(Snapshot.Fullscreen ? "TransportExitFullscreen" : "TransportFullscreen");
     public string MarkInTooltip => UiText.Format("TransportMarkIn", EditorTime.Format(SelectionIn));
     public string MarkOutTooltip => UiText.Format("TransportMarkOut", EditorTime.Format(Math.Max(0, SelectionOut)));

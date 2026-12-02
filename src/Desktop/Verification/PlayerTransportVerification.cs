@@ -24,6 +24,8 @@ internal static class PlayerTransportVerification
             PlayerPlaybackViewModel.FormatTime(75_000_000) == "1:15" &&
             PlayerPlaybackViewModel.FormatTime(3_661_000_000) == "1:01:01", "transport compact time includes hours only when needed");
         await model.Open(Path.GetFullPath("transport-test.mp4")); await Drain();
+        check(model.SpeedLabel == "1x" && model.SpeedChoices[0].Label == "0.5x" && model.SpeedChoices[2].Label == "1x" && model.SpeedChoices[5].Label == "2x",
+            "transport speed labels use the x suffix");
         string playing = model.PlayIcon;
         await model.PlayPauseCommand.ExecuteAsync(); await Drain();
         check(model.PlayIcon != playing && model.PlayTooltip == "Phát (Space)", "transport paused icon and Vietnamese tooltip");
@@ -50,13 +52,13 @@ internal static class PlayerTransportVerification
                 Save(surface, Path.Combine(output, $"transport-{width}.png"));
             }
             var mute = (Button)surface.FindName("MuteButton");
-            object loud = mute.Content;
+            string loud = IconOf(mute);
             model.Mute = true; await Drain();
-            check(!Equals(loud, mute.Content) && (string)mute.ToolTip == "Bật tiếng (M)", "transport rendered mute icon changes when Mute=true");
+            check(IconOf(mute) != loud && (string)mute.ToolTip == "Bật tiếng (M)", "transport rendered mute icon changes when Mute=true");
             model.Mute = false; model.Volume = 0; await Drain();
-            check(!Equals(loud, mute.Content), "transport zero volume uses muted icon");
+            check(IconOf(mute) != loud, "transport zero volume uses muted icon");
             model.Volume = 25; await Drain();
-            check(!Equals(loud, mute.Content), "transport low volume uses low speaker icon");
+            check(IconOf(mute) != loud, "transport low volume uses low speaker icon");
             var region = (Border)surface.FindName("VolumeRegion");
             region.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent });
             await Drain(); check(model.Volume == 30, "transport volume wheel increases by five");
@@ -75,7 +77,7 @@ internal static class PlayerTransportVerification
             else check(true, "transport volume keyboard-focus expansion SKIPPED (verification window not foreground)");
             model.Speed = 1.5; await Drain();
             var speed = (Button)surface.FindName("SpeedButton");
-            check((string)speed.Content == "1.5×", "transport rendered speed label follows Speed");
+            check((string)speed.Content == "1.5x", "transport rendered speed label follows Speed");
             speed.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); await Drain();
             var menu = speed.ContextMenu!;
             check(menu.IsOpen && menu.Items.Count == model.Speeds.Count, "transport speed button opens all rates");
@@ -83,11 +85,11 @@ internal static class PlayerTransportVerification
             check(selected.IsChecked && selected.Command is not null, "transport speed menu checks actual current rate");
             var first = (MenuItem)menu.ItemContainerGenerator.ContainerFromIndex(0);
             first.Command.Execute(null); await Drain();
-            check((string)speed.Content == "0.5×", "transport speed popup command reaches player");
+            check((string)speed.Content == "0.5x", "transport speed popup command reaches player");
             menu.IsOpen = false;
             await fake.SetFullscreen(true); await Drain();
             var fullscreen = (Button)surface.FindName("FullscreenButton");
-            check((string)fullscreen.Content == model.FullscreenIcon && (string)fullscreen.ToolTip == "Thoát toàn màn hình (Esc)", "transport fullscreen icon and exit tooltip follow state");
+            check(IconOf(fullscreen) == model.FullscreenIcon && (string)fullscreen.ToolTip == "Thoát toàn màn hình (Esc)", "transport fullscreen icon and exit tooltip follow state");
             await fake.SetFullscreen(false); await Drain();
             model.Mute = true; model.Speed = 1.5; await Drain();
             Save(surface, Path.Combine(output, "transport-muted-speed.png"));
@@ -103,6 +105,8 @@ internal static class PlayerTransportVerification
         }
         finally { window.Close(); }
     }
+
+    private static string IconOf(Button button) => ((Wpf.Ui.Controls.SymbolIcon)button.Content).Symbol.ToString();
 
     private static void VerifyRow(Grid row, Button[] buttons, Action<bool, string> check, string label)
     {

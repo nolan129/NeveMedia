@@ -56,7 +56,7 @@ public sealed partial class PlayerPlaybackViewModel
         ToggleLoopCommand = MediaCommand(p => p.SetLoop(!Snapshot.Loop));
         EditSubtitlesCommand = new(() => subtitleJob!.EditCuesCommand.ExecuteAsync(), Fail,
             () => HasMedia && subtitleJob?.CanEditCues == true && string.Equals(subtitleJob.SourcePath, filePath, StringComparison.OrdinalIgnoreCase));
-        SpeedChoices = Speeds.Select(speed => new PlayerMenuChoice(speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "×",
+        SpeedChoices = Speeds.Select(speed => new PlayerMenuChoice(speed.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "x",
             new(_ => Run(p => p.SetSpeed(speed)), _ => HasMedia), () => Snapshot.Speed == speed)).ToArray();
         AspectChoices = new[] { ("Mặc định", "-1"), ("16:9", "16:9"), ("4:3", "4:3"), ("21:9", "21:9") }
             .Select(r => new PlayerMenuChoice(r.Item1, new(_ => Run(p => p.SetAspectRatio(r.Item2)), _ => HasMedia),
