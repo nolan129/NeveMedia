@@ -52,7 +52,7 @@
                         <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}" />
                         <ComboBox ItemsSource="{Binding Shell.Settings.AfterActions}" SelectedIndex="{Binding Shell.Settings.ActionIndex}" Margin="0,0,0,10" />
                         <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}" />
-                        <DockPanel Margin="0,0,0,10"><ui:Button DockPanel.Dock="Right" Content="…" Command="{Binding Shell.Settings.ChooseFolderCommand}" AutomationProperties.Name="{DynamicResource SaveFolder}" Margin="6,0,0,0" /><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
+                        <DockPanel Margin="0,0,0,10"><ui:Button DockPanel.Dock="Right" Command="{Binding Shell.Settings.ChooseFolderCommand}" ToolTip="{DynamicResource SaveFolder}" AutomationProperties.Name="{DynamicResource SaveFolder}" Padding="8" Margin="6,0,0,0"><ui:SymbolIcon Symbol="FolderOpen24"/></ui:Button><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
                         <TextBlock Text="{DynamicResource ApplicationMode}" Style="{StaticResource Label}" />
                         <ComboBox ItemsSource="{Binding AudioModes}" SelectedIndex="{Binding AudioModeIndex}" IsEnabled="{Binding CanSelectApplicationAudio}" ToolTipService.ShowOnDisabled="True" ToolTip="{Binding ApplicationAudioHint}" AutomationProperties.Name="Chế độ thu âm ứng dụng" />
                         <StackPanel Visibility="{Binding IsApplicationAudio, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0">
@@ -70,7 +70,7 @@
                 <TextBlock Text="{DynamicResource AfterRecordingLabel}" Style="{StaticResource Label}"/>
                 <ComboBox ItemsSource="{Binding Shell.Settings.AfterActions}" SelectedIndex="{Binding Shell.Settings.ActionIndex}" IsEnabled="{Binding Shell.Settings.CanEdit}" Margin="0,0,0,12"/>
                 <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}"/>
-                <DockPanel><Button DockPanel.Dock="Right" Content="…" Command="{Binding Shell.Settings.ChooseFolderCommand}" Margin="8,0,0,0"/><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True"/></DockPanel>
+                <DockPanel><Button DockPanel.Dock="Right" Command="{Binding Shell.Settings.ChooseFolderCommand}" ToolTip="{DynamicResource SaveFolder}" AutomationProperties.Name="{DynamicResource SaveFolder}" Padding="8" Margin="8,0,0,0"><ui:SymbolIcon Symbol="FolderOpen24"/></Button><TextBox Text="{Binding Shell.Settings.SaveDirectory, Mode=OneWay}" IsReadOnly="True"/></DockPanel>
                 <TextBlock Text="Ctrl+Alt+R: bắt đầu / dừng theo nguồn đã lưu · Ctrl+Alt+P: tạm dừng / tiếp tục" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0"/>
             </StackPanel></Border>
         </StackPanel>

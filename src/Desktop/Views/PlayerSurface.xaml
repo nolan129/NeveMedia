@@ -1,4 +1,4 @@
-<UserControl x:Class="NeveMedia.Desktop.Views.PlayerSurface" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:player="clr-namespace:NeveMedia.Desktop.Services.Player" Focusable="True">
+<UserControl x:Class="NeveMedia.Desktop.Views.PlayerSurface" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:player="clr-namespace:NeveMedia.Desktop.Services.Player" Focusable="True">
     <UserControl.Resources>
         <Style x:Key="TransportButton" TargetType="Button">
             <Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/>
@@ -50,13 +50,17 @@
             <Grid x:Name="ControlRow" Margin="0,2,0,0" Height="32">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal">
-                    <Button x:Name="PlayButton" Style="{StaticResource TransportButton}" Content="{Binding PlayIcon}" Command="{Binding PlayPauseCommand}" ToolTip="{Binding PlayTooltip}" AutomationProperties.Name="{Binding PlayTooltip}"/>
+                    <Button x:Name="PlayButton" Style="{StaticResource TransportButton}" Command="{Binding PlayPauseCommand}" ToolTip="{Binding PlayTooltip}" AutomationProperties.Name="{Binding PlayTooltip}">
+                        <ui:SymbolIcon Symbol="{Binding PlayIcon}"/>
+                    </Button>
                     <Button x:Name="StopButton" Style="{StaticResource TransportButton}" Command="{Binding StopCommand}" ToolTip="{DynamicResource TransportStop}" AutomationProperties.Name="{DynamicResource TransportStop}">
-                        <Path Data="M0,0 H12 V12 H0 Z" Fill="{DynamicResource ForegroundBrush}" Width="12" Height="12"/>
+                        <ui:SymbolIcon Symbol="Stop24"/>
                     </Button>
                     <Border x:Name="VolumeRegion" Background="Transparent" PreviewMouseWheel="VolumeWheel" IsEnabled="{Binding HasMedia}">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="MuteButton" Style="{StaticResource TransportButton}" Content="{Binding VolumeIcon}" Command="{Binding ToggleMuteCommand}" ToolTip="{Binding MuteTooltip}" AutomationProperties.Name="{Binding MuteTooltip}"/>
+                            <Button x:Name="MuteButton" Style="{StaticResource TransportButton}" Command="{Binding ToggleMuteCommand}" ToolTip="{Binding MuteTooltip}" AutomationProperties.Name="{Binding MuteTooltip}">
+                                <ui:SymbolIcon Symbol="{Binding VolumeIcon}"/>
+                            </Button>
                             <!-- Width zero keeps the slider in the Tab sequence. Focus expands the whole region. -->
                             <Grid ClipToBounds="True">
                                 <Grid.Style><Style TargetType="Grid">
@@ -84,7 +88,9 @@
                         <Button x:Name="MarkOutButton" Style="{StaticResource TransportButton}" Command="{Binding MarkOutCommand}" ToolTip="{Binding MarkOutTooltip}" AutomationProperties.Name="{Binding MarkOutTooltip}">
                             <Path Data="M1,1 L8,1 8,15 1,15 M12,8 L4,8 M6,5 L3,8 6,11" Stroke="{DynamicResource ForegroundBrush}" StrokeThickness="1.5" Width="14" Height="16" Stretch="Uniform"/>
                         </Button>
-                        <Button x:Name="CutButton" Style="{StaticResource TransportButton}" Content="&#xE8C6;" Command="{Binding CutSelectionCommand}" ToolTip="{Binding CutTooltip}" AutomationProperties.Name="{Binding CutTooltip}"/>
+                        <Button x:Name="CutButton" Style="{StaticResource TransportButton}" Command="{Binding CutSelectionCommand}" ToolTip="{Binding CutTooltip}" AutomationProperties.Name="{Binding CutTooltip}">
+                            <ui:SymbolIcon Symbol="Cut24"/>
+                        </Button>
                     </StackPanel>
                     <Button x:Name="SpeedButton" Style="{StaticResource TransportButton}" Width="44" FontFamily="{StaticResource AppFont}" FontSize="12" Content="{Binding SpeedLabel}" IsEnabled="{Binding HasMedia}" Click="OpenSpeedMenu" ToolTip="{DynamicResource PlayerSpeed}" AutomationProperties.Name="{DynamicResource PlayerSpeed}">
                         <Button.ContextMenu>
@@ -99,7 +105,9 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button x:Name="FullscreenButton" Style="{StaticResource TransportButton}" Content="{Binding FullscreenIcon}" Command="{Binding FullscreenCommand}" ToolTip="{Binding FullscreenTooltip}" AutomationProperties.Name="{Binding FullscreenTooltip}"/>
+                    <Button x:Name="FullscreenButton" Style="{StaticResource TransportButton}" Command="{Binding FullscreenCommand}" ToolTip="{Binding FullscreenTooltip}" AutomationProperties.Name="{Binding FullscreenTooltip}">
+                        <ui:SymbolIcon Symbol="{Binding FullscreenIcon}"/>
+                    </Button>
                 </StackPanel>
             </Grid>
             <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,6,0,0" AutomationProperties.LiveSetting="Polite">

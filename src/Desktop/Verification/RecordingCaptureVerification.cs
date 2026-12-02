@@ -108,7 +108,9 @@ internal static class RecordingCaptureVerification
         {
             bool started = false;
             var panel = RecordingModeHandler.CreatePanel(shell.Record, () => started = true);
-            panel.Measure(new(470, 300)); panel.Arrange(new(0, 0, 470, 300)); panel.UpdateLayout(); Save(panel, Path.Combine(output, "capture-record-panel.png"));
+            panel.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+            double panelWidth = Math.Max(470, panel.DesiredSize.Width);
+            panel.Arrange(new(0, 0, panelWidth, 300)); panel.UpdateLayout(); Save(panel, Path.Combine(output, "capture-record-panel.png"));
             var start = Descendants(panel).OfType<Button>().Single(b => Equals(b.Content, "Quay"));
             start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(started && !start.IsEnabled, "CAP-50 panel renders and starts only once");

@@ -54,7 +54,9 @@
                         <TextBlock Text="{DynamicResource ResumePlayback}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
                     </DockPanel>
                     <TextBlock Text="Tốc độ phát" Style="{StaticResource Label}"/>
-                    <ComboBox ItemsSource="{Binding Shell.Playback.Speeds}" SelectedItem="{Binding Shell.Playback.Speed}" IsEnabled="{Binding Shell.Playback.HasMedia}"/>
+                    <ComboBox ItemsSource="{Binding Shell.Playback.Speeds}" SelectedItem="{Binding Shell.Playback.Speed}" IsEnabled="{Binding Shell.Playback.HasMedia}">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding StringFormat='{}{0:0.##}x'}"/></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
                     <TextBlock Text="Âm lượng" Style="{StaticResource Label}" Margin="0,16,0,6"/>
                     <Slider Minimum="0" Maximum="100" Value="{Binding Shell.Playback.Volume}" IsEnabled="{Binding Shell.Playback.HasMedia}"/>
                     <CheckBox Content="Tắt tiếng" IsChecked="{Binding Shell.Playback.Mute}" IsEnabled="{Binding Shell.Playback.HasMedia}" Margin="0,12,0,0"/>
@@ -98,7 +100,7 @@
                         <StackPanel>
                             <StackPanel Margin="0,0,0,12">
                                 <TextBlock Text="{DynamicResource SaveFolder}" Style="{StaticResource Label}" />
-                                <DockPanel><ui:Button DockPanel.Dock="Right" Content="…" Command="{Binding ChooseFolderCommand}" AutomationProperties.Name="{DynamicResource SaveFolder}" Margin="8,0,0,0" /><TextBox Text="{Binding SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
+                                <DockPanel><ui:Button DockPanel.Dock="Right" Command="{Binding ChooseFolderCommand}" ToolTip="{DynamicResource SaveFolder}" AutomationProperties.Name="{DynamicResource SaveFolder}" Padding="8" Margin="8,0,0,0"><ui:SymbolIcon Symbol="FolderOpen24"/></ui:Button><TextBox Text="{Binding SaveDirectory, Mode=OneWay}" IsReadOnly="True" /></DockPanel>
                             </StackPanel>
                             <TextBlock Text="{DynamicResource CacheQuotaGiB}" Style="{StaticResource Label}" />
                             <TextBox Text="{Binding QuotaGiB, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource CacheQuotaGiB}" Margin="0,0,0,12" />
