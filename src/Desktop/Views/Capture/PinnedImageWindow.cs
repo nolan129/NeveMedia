@@ -13,6 +13,7 @@ namespace NeveMedia.Desktop.Views.Capture;
 internal sealed class PinnedImageWindow : Window
 {
     private double zoom = 1;
+    private bool closed;
     internal PinnedImageWindow(BitmapSource bitmap, PixelRect region, CapturePreferences preferences, Action<string> notice)
     {
         Title = "NeveMedia · Ảnh ghim"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
@@ -22,19 +23,30 @@ internal sealed class PinnedImageWindow : Window
         var border = new Border { Child = image, BorderBrush = Brushes.Silver, BorderThickness = new(1), Margin = new(8),
             Effect = new DropShadowEffect { BlurRadius = 8, ShadowDepth = 2, Opacity = 0.65 } };
         Content = border;
+        CaptureDisplayWatch? displays = null;
         SourceInitialized += (_, _) => PlaceAtRegion();
-        Loaded += (_, _) => PlaceAtRegion();
+        Loaded += (_, _) =>
+        {
+            PlaceAtRegion();
+            try { displays = new(DesktopSnapshot.GetMonitors(), Refit); Refit(); }
+            catch (Exception error) { notice("Ảnh ghim: " + error.Message); }
+        };
+        Closed += (_, _) => { closed = true; displays?.Dispose(); };
         void PlaceAtRegion()
         {
-            var dpi = VisualTreeHelper.GetDpi(this); Resize();
-            using var scope = new CaptureNative.PhysicalDpiScope();
-            if (!NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, new(-1), region.X - (int)Math.Round(9 * dpi.DpiScaleX),
-                region.Y - (int)Math.Round(9 * dpi.DpiScaleY), (int)Math.Round(Width * dpi.DpiScaleX), (int)Math.Round(Height * dpi.DpiScaleY), 0x0010))
-                notice("Không đặt được vị trí ảnh ghim: " + CaptureNative.Error().Message);
+            try
+            {
+                CaptureWindowPlacement.Place(this, region); // Acquire the destination DPI before sizing the image/chrome.
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var bounds = CaptureDpiLayout.PinBounds(region, zoom, dpi.DpiScaleX, dpi.DpiScaleY);
+                Resize(); CaptureWindowPlacement.Place(this, bounds);
+            }
+            catch (Exception error) { notice("Không đặt được vị trí ảnh ghim: " + error.Message); }
         }
-        DpiChanged += (_, _) => Resize();
+        // WPF applies its suggested DPI rectangle after this event. Restore physical image size afterwards.
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (!closed) { Resize(); Refit(); } });
         MouseLeftButtonDown += (_, e) => { if (e.ClickCount == 2) Close(); else DragMove(); e.Handled = true; };
-        MouseWheel += (_, e) => { zoom = PinnedImageLogic.Zoom(zoom, e.Delta); Resize(); e.Handled = true; };
+        MouseWheel += (_, e) => { zoom = PinnedImageLogic.Zoom(zoom, e.Delta); Resize(); Refit(); e.Handled = true; };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Close(); e.Handled = true; } };
         var menu = new ContextMenu();
         Add("Sao chép", () => CaptureImageOutput.CopyImageAsync(new WindowInteropHelper(this).Handle, bitmap));
@@ -46,6 +58,21 @@ internal sealed class PinnedImageWindow : Window
             var dpi = VisualTreeHelper.GetDpi(this);
             image.Width = bitmap.PixelWidth * zoom / dpi.DpiScaleX; image.Height = bitmap.PixelHeight * zoom / dpi.DpiScaleY;
             Width = image.Width + 18; Height = image.Height + 18;
+        }
+        void Refit()
+        {
+            if (closed) return;
+            try
+            {
+                using var scope = new CaptureNative.PhysicalDpiScope();
+                var hwnd = new WindowInteropHelper(this).Handle;
+                if (!NativeMethods.GetWindowRect(hwnd, out var rect)) throw CaptureNative.Error("GetWindowRect");
+                var dpi = VisualTreeHelper.GetDpi(this);
+                var size = CaptureDpiLayout.PinBounds(new(0, 0, bitmap.PixelWidth, bitmap.PixelHeight), zoom, dpi.DpiScaleX, dpi.DpiScaleY);
+                var placed = CaptureDpiLayout.Reachable(new(rect.Left, rect.Top, size.Width, size.Height), DesktopSnapshot.GetMonitors());
+                CaptureWindowPlacement.Place(this, placed);
+            }
+            catch (Exception error) { notice("Ảnh ghim: " + error.Message); }
         }
         void Add(string label, Func<Task> action)
         {

@@ -43,12 +43,7 @@ internal sealed class ScrollChromeWindow : Window
     }
     private void Place()
     {
-        using var dpi = new CaptureNative.PhysicalDpiScope();
-        var hwnd = new WindowInteropHelper(this).Handle;
-        double scale = Math.Max(96, NativeMethods.GetDpiForWindow(hwnd)) / 96d;
-        Width = rectangle.Width / scale; Height = rectangle.Height / scale;
-        if (!NativeMethods.SetWindowPos(hwnd, new(-1), rectangle.X, rectangle.Y, rectangle.Width, rectangle.Height, 0x10))
-            throw CaptureNative.Error("SetWindowPos");
+        CaptureWindowPlacement.Place(this, rectangle);
     }
 }
 

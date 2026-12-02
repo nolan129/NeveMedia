@@ -24,6 +24,7 @@ internal sealed class ScrollCaptureSession
     private long lastSample;
     private bool disposed, finishing, stopped;
     private System.Windows.Application? app;
+    private CaptureDisplayWatch? displays;
 
     internal ScrollCaptureSession(PixelRect region, CaptureMonitor monitor, CapturePreferences preferences, Action<string> notice, Action ended)
     {
@@ -35,6 +36,10 @@ internal sealed class ScrollCaptureSession
     {
         try
         {
+            var monitors = DesktopSnapshot.GetMonitors();
+            if (!monitors.Contains(monitor) || CaptureGeometry.Fit(monitor.Bounds, region) != region)
+                throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
+            displays = new(monitors, () => Fail(new InvalidOperationException(CaptureDisplayWatch.ChangedMessage)));
             dispatcher.ShutdownStarted += Shutdown;
             app = System.Windows.Application.Current; if (app is not null) app.Exit += Exit;
             timer.Start();
@@ -43,7 +48,7 @@ internal sealed class ScrollCaptureSession
             var first = await Task.Run(() =>
             {
                 int result = CaptureNative.DwmFlush(); if (result < 0) System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(result);
-                return ScrollScreenCapture.Take(region);
+                return ScrollScreenCapture.Take(region, monitor);
             });
             if (disposed) return;
             state = ScrollStitcher.Start(first);
@@ -52,7 +57,8 @@ internal sealed class ScrollCaptureSession
                 Math.Min(monitor.Bounds.Height, (int)(monitor.Bounds.Height * 0.6 + 140 * scale)), (int)Math.Ceiling(8 * scale));
             panel = new(Math.Max(1, (placement.Height / scale) - 140));
             panel.Finish += () => _ = FinishAsync(); panel.Cancel += Cancel;
-            foreach (var bounds in ScrollPreviewLayout.Borders(region))
+            // A border can straddle a monitor seam; split its HWNDs before WPF applies per-monitor DPI.
+            foreach (var bounds in ScrollPreviewLayout.BordersOnDisplays(region, monitors))
             {
                 var border = new ScrollChromeWindow(bounds, true) { Title = "Viền chụp cuộn", Background = new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6)) };
                 border.Failed += Fail;
@@ -91,7 +97,7 @@ internal sealed class ScrollCaptureSession
             var current = state!;
             var result = await Task.Run(() =>
             {
-                var stitched = ScrollStitcher.Append(current, ScrollScreenCapture.Take(region));
+                var stitched = ScrollStitcher.Append(current, ScrollScreenCapture.Take(region, monitor));
                 return (Stitched: stitched, Preview: stitched.Appended ? ScrollScreenCapture.Bitmap(ScrollStitcher.Preview(stitched.State)) : null);
             });
             if (disposed) return;
@@ -109,6 +115,7 @@ internal sealed class ScrollCaptureSession
     private async Task FinishAsync()
     {
         if (disposed || finishing || state is null) return;
+        if (displays?.Check() != true) return;
         finishing = true; timer.Stop(); hook?.Dispose(); hook = null; panel!.SetFinishing();
         try
         {
@@ -134,7 +141,7 @@ internal sealed class ScrollCaptureSession
     private void Cleanup()
     {
         if (disposed) return; disposed = true;
-        timer.Stop(); timer.Tick -= Tick; hook?.Dispose(); hook = null;
+        timer.Stop(); timer.Tick -= Tick; displays?.Dispose(); hook?.Dispose(); hook = null;
         dispatcher.ShutdownStarted -= Shutdown; if (app is not null) app.Exit -= Exit;
         foreach (var window in windows) window.Close(); windows.Clear(); state = null; panel = null; ended();
     }

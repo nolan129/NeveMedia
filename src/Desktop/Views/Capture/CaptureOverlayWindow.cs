@@ -75,6 +75,7 @@ internal sealed class CaptureOverlayWindow : Window
         };
         PreviewMouseRightButtonDown += (_, e) => { if (outputBusy) return; if (session.SelectionWindow is { HasRegion: true }) session.ResetSelection(); else session.Dispose(); e.Handled = true; };
         PreviewKeyDown += KeyDownCapture; PreviewKeyUp += (_, _) => session.RedrawAll();
+        PreviewMouseLeftButtonDown += (_, e) => { if (!session.EnsureCurrent()) e.Handled = true; };
         SourceInitialized += (_, _) =>
         {
             try
@@ -93,16 +94,16 @@ internal sealed class CaptureOverlayWindow : Window
             catch (Exception error) { session.Fail(error); }
         };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
-        { if (!closing) { try { Place(); VerifyPixels(); } catch (Exception error) { session.Fail(error); } } }));
+        { if (!closing && session.EnsureCurrent()) { try { Place(); VerifyPixels(); } catch (Exception error) { session.Fail(error); } } }));
         SizeChanged += (_, _) => { surface.Width = ActualWidth; surface.Height = ActualHeight; PlacePanels(); Redraw(); };
         Closed += (_, _) => { if (!closing) session.Dispose(); };
         modePosition = new(Screen.X + Screen.Width / 2, Screen.Y + Px(120, scaleY));
     }
 
-    private static int Px(double dip, double scale) => (int)Math.Round(dip * scale, MidpointRounding.AwayFromZero);
+    private static int Px(double dip, double scale) => CaptureDpiLayout.Pixel(dip, scale);
     private CapturePoint At(MouseEventArgs e)
     {
-        var p = e.GetPosition(surface); return new(Screen.X + Px(p.X, scaleX), Screen.Y + Px(p.Y, scaleY));
+        var p = e.GetPosition(surface); return CaptureDpiLayout.FromLocal(Screen, p.X, p.Y, scaleX, scaleY);
     }
     private CapturePoint Relative(CapturePoint p) => region is { } r ? new(p.X - r.X, p.Y - r.Y) : p;
     private CapturePoint InRegion(CapturePoint p) => Relative(CaptureGeometry.ClampPoint(region!.Value, p));
@@ -174,7 +175,7 @@ internal sealed class CaptureOverlayWindow : Window
     }
     private void ToolAction(string action)
     {
-        if (outputBusy || region is not { } r) return;
+        if (outputBusy || region is not { } r || !session.EnsureCurrent()) return;
         CommitText();
         try
         {
@@ -201,7 +202,7 @@ internal sealed class CaptureOverlayWindow : Window
     private void UpdatePresentation()
     {
         RemoveModePanel(); tools.Visibility = Visibility.Collapsed;
-        if (region is not { } r || pressed) return;
+        if (region is not { } r || pressed || !session.EnsureCurrent()) return;
         var presentation = session.Present(this, r);
         centeredModePanel = presentation.Centered;
         if (presentation.Annotations) tools.Visibility = Visibility.Visible;
@@ -214,7 +215,7 @@ internal sealed class CaptureOverlayWindow : Window
         if (initialMonitor)
         {
             modes.MaxWidth = maxWidth; modes.Measure(new(maxWidth, maxHeight));
-            int w = Px(modes.DesiredSize.Width, scaleX), h = Px(modes.DesiredSize.Height, scaleY);
+            int w = CaptureDpiLayout.Extent(modes.DesiredSize.Width, scaleX), h = CaptureDpiLayout.Extent(modes.DesiredSize.Height, scaleY);
             // The first position is centered; subsequent moves preserve the handle's offset.
             if (!modes.IsLoaded && modePosition.X == Screen.X + Screen.Width / 2) modePosition = modePosition with { X = modePosition.X - w / 2 };
             var position = CaptureGeometry.Fit(Screen, new(modePosition.X, modePosition.Y, w, h)); modePosition = new(position.X, position.Y);
@@ -224,7 +225,7 @@ internal sealed class CaptureOverlayWindow : Window
         FrameworkElement? panel = tools.Visibility == Visibility.Visible ? tools : modePanel;
         if (panel is null) return;
         panel.MaxWidth = maxWidth; panel.Measure(new(maxWidth, maxHeight));
-        var placement = CaptureGeometry.PlaceToolbar(Screen, r, Px(panel.DesiredSize.Width, scaleX), Px(panel.DesiredSize.Height, scaleY), Px(8, scaleY));
+        var placement = CaptureGeometry.PlaceToolbar(Screen, r, CaptureDpiLayout.Extent(panel.DesiredSize.Width, scaleX), CaptureDpiLayout.Extent(panel.DesiredSize.Height, scaleY), Px(8, scaleY));
         if (panel == modePanel && centeredModePanel)
             placement = CaptureGeometry.Fit(Screen, new(r.X + (r.Width - placement.Width) / 2, r.Y + (r.Height - placement.Height) / 2, placement.Width, placement.Height));
         Position(panel, placement);
@@ -234,7 +235,7 @@ internal sealed class CaptureOverlayWindow : Window
 
     private void Down(object sender, MouseButtonEventArgs e)
     {
-        if (outputBusy) return;
+        if (outputBusy || !session.EnsureCurrent()) return;
         session.SelectionWindow?.CommitText();
         if (session.SelectionWindow is { HasRegion: true } active && active != this) { e.Handled = true; return; }
         session.Select(this); session.Hover(this); pointer = At(e); Activate(); surface.Focus();
@@ -319,6 +320,7 @@ internal sealed class CaptureOverlayWindow : Window
     private void Undo() { CommitText(); document.Undo(); tools.SetCanUndo(document.CanUndo); Redraw(); }
     private void KeyDownCapture(object sender, KeyEventArgs e)
     {
+        if (!session.EnsureCurrent()) { e.Handled = true; return; }
         if (e.Key == Key.Escape && !outputBusy) { session.Dispose(); e.Handled = true; return; }
         if (textEditor is not null || Keyboard.FocusedElement is TextBox) return;
         if (session.SelectionWindow is { } active && active != this && e.Key is not (Key.C or Key.LeftShift or Key.RightShift))
@@ -373,7 +375,7 @@ internal sealed class CaptureOverlayWindow : Window
     }
     private async Task Output(bool save)
     {
-        if (outputBusy || region is null || closing) return;
+        if (outputBusy || region is null || closing || !session.EnsureCurrent()) return;
         CommitText(); outputBusy = true; tools.IsEnabled = modes.IsEnabled = false;
         try
         {
@@ -390,6 +392,7 @@ internal sealed class CaptureOverlayWindow : Window
                 if (dialog.ShowDialog(this) != true) return;
                 destination = dialog.FileName;
             }
+            if (closing || !session.EnsureCurrent()) return;
             var image = Renderer().Compose(document);
             if (destination is null) await CaptureImageOutput.CopyImageAsync(new WindowInteropHelper(this).Handle, image);
             else
@@ -445,11 +448,10 @@ internal sealed class CaptureOverlayWindow : Window
     private static FormattedText Text(string text, double size, Brush color) => new(text, CultureInfo.GetCultureInfo("vi-VN"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, color, 1);
     private void Magnifier(DrawingContext dc)
     {
-        var p = CaptureGeometry.ClampPoint(Screen, pointer); double s = Math.Max(scaleX, scaleY), width = 260 * s, height = 224 * s;
-        double x = p.X - Screen.X + 24 * s, y = p.Y - Screen.Y + 24 * s;
-        if (x + width > Screen.Width) x = p.X - Screen.X - width - 24 * s;
-        if (y + height > Screen.Height) y = p.Y - Screen.Y - height - 24 * s;
-        x = Math.Max(0, x); y = Math.Max(0, y);
+        var p = CaptureGeometry.ClampPoint(Screen, pointer); double s = Math.Max(scaleX, scaleY);
+        var placement = CaptureDpiLayout.Magnifier(Screen, p, s);
+        double x = placement.X - Screen.X, y = placement.Y - Screen.Y, width = placement.Width, height = placement.Height;
+        dc.PushClip(new RectangleGeometry(new(x, y, width, height)));
         dc.DrawRoundedRectangle(CaptureChrome.Panel, new Pen(Brushes.DimGray, 1), new(x, y, width, height), 8 * s, 8 * s);
         int cw = Math.Min(17, Screen.Width), ch = Math.Min(13, Screen.Height);
         int cx = Math.Clamp(p.X - Screen.X - cw / 2, 0, Screen.Width - cw), cy = Math.Clamp(p.Y - Screen.Y - ch / 2, 0, Screen.Height - ch);
@@ -463,5 +465,6 @@ internal sealed class CaptureOverlayWindow : Window
         dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(r, g, b)), new Pen(Brushes.Gray, 1), new(x + 160 * s, y + 10 * s, 88 * s, 104 * s));
         string color = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? "HEX: " : "RGB: ";
         dc.DrawText(Text($"Tọa độ: {p.X},{p.Y}\n{color}{ColorText()}\nCtrl+C để sao chép màu\nShift để đổi RGB/HEX", 12 * s, Brushes.White), new(x + 10 * s, y + 122 * s));
+        dc.Pop();
     }
 }
