@@ -6,7 +6,8 @@ using NeveMedia.Recorder.Protocol;
 
 namespace NeveMedia.Desktop.Services.Recording;
 
-internal sealed class RecorderBackend(RecordingRequest request, IRecorderService host) : IRecordingBackend
+internal sealed class RecorderBackend(RecordingRequest request, IRecorderService host,
+    Action<RecorderAudioMeter>? audioMeter = null, Action<RecorderAudioGap>? audioGap = null) : IRecordingBackend
 {
     public Task StartAsync(RecordingPaths paths, CancellationToken ct) => host.StartAsync(request.SessionId, Map(request, paths), ct);
     internal static StartCaptureRequest Map(RecordingRequest request, RecordingPaths paths)
@@ -57,7 +58,9 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
     {
         await foreach (var message in host.Events(ct).ConfigureAwait(false))
         {
-            if (message.Type == "JobFailed")
+            if (message.Type == "AudioMeter") audioMeter?.Invoke(message.ReadPayload<RecorderAudioMeter>());
+            else if (message.Type == "AudioGap") audioGap?.Invoke(message.ReadPayload<RecorderAudioGap>());
+            else if (message.Type == "JobFailed")
             {
                 var failure = message.ReadPayload<RecorderFailure>();
                 yield return new(NeveMedia.Domain.RecordingState.Failed, Message: failure.Message,

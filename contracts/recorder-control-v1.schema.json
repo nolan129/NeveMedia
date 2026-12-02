@@ -41,6 +41,10 @@
   "additionalProperties": false,
   "allOf": [
     {
+      "if": { "properties": { "type": { "const": "AudioMeter" } } },
+      "then": { "properties": { "payload": { "$ref": "#/$defs/meter" } } }
+    },
+    {
       "if": {
         "properties": {
           "type": {
@@ -330,6 +334,15 @@
     }
   ],
   "$defs": {
+    "meter": {
+      "type": "object",
+      "properties": {
+        "systemPeak": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] },
+        "microphonePeak": { "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+      },
+      "required": ["systemPeak", "microphonePeak"],
+      "additionalProperties": false
+    },
     "id": {
       "type": "string",
       "pattern": "^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-7][0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{25})$"

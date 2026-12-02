@@ -11,6 +11,41 @@ namespace NeveMedia.Windows.Tests;
 public sealed class RecordingControllerLifecycleTests
 {
     [Fact]
+    public Task NativeMeterAndGapWarningDoNotChangeRecorderLifecycle() => OnDispatcher(async () =>
+    {
+        using var f = new Setup { HandshakeInitiallyAllowed = true };
+        await f.Controller.Start(f.Request with { SystemAudio = true, Microphone = true });
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var host = f.SingleHost;
+        var measured = Signal(); var warning = Signal(); var cancelled = Signal();
+        f.Controller.Changed += (_, value) =>
+        {
+            Assert.True(dispatcher.CheckAccess());
+            if (value.SystemAudioLevel == 75 && value.MicrophoneLevel == 25) measured.TrySetResult();
+            if (value.State == NeveMedia.Desktop.Services.RecordingState.Canceled) cancelled.TrySetResult();
+        };
+        f.Controller.Notice += (_, message) => { if (message.Contains("Video vẫn tiếp tục")) warning.TrySetResult(); };
+        host.Meter = new(0.75, 0.25);
+        host.Gap = new("mic", 1_000_000, 500_000, "DeviceUnavailable");
+        await host.Host.SendCommandAsync("ProbeSources", new { });
+        await measured.Task; await warning.Task;
+        Assert.True(f.Controller.AudioMeterAvailable);
+        Assert.Equal(NeveMedia.Desktop.Services.RecordingState.Recording, f.Controller.Snapshot.State);
+        var paused = Signal();
+        f.Controller.Changed += (_, value) => { if (value.State == NeveMedia.Desktop.Services.RecordingState.Paused) paused.TrySetResult(); };
+        await f.Controller.Pause(); await paused.Task;
+        Assert.False(f.Controller.AudioMeterAvailable);
+        Assert.Null(f.Controller.AudioMeter);
+        await host.Host.SendCommandAsync("ProbeSources", new { });
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Assert.Null(f.Controller.AudioMeter);
+        await f.Controller.Cancel(); await cancelled.Task;
+        Assert.False(f.Controller.AudioMeterAvailable);
+        Assert.Equal(0, f.Controller.Snapshot.SystemAudioLevel);
+        Assert.Equal(0, f.Controller.Snapshot.MicrophoneLevel);
+    });
+
+    [Fact]
     public Task OverlappingPrepareCancelsAndDisposesPreviousHandshake() => OnDispatcher(async () =>
     {
         using var f = new Setup();
@@ -244,6 +279,8 @@ public sealed class RecordingControllerLifecycleTests
         public int Starts, Disposals;
         public string? StartedSession;
         public StartCaptureRequest? StartedRequest;
+        public RecorderAudioMeter? Meter;
+        public RecorderAudioGap? Gap;
         public HostSlot(bool handshakeAllowed, bool rejectStart, bool holdStart)
         {
             if (handshakeAllowed) AllowHandshake.SetResult();
@@ -295,6 +332,18 @@ public sealed class RecordingControllerLifecycleTests
                                 ? ControlMessage.Create("JobFailed", new RecorderFailure("TestStartFailure", "Injected failure", null, false), auth.SessionId, ++sequence, command.MessageId)
                                 : ControlMessage.Create("CaptureStarted", new RecorderSnapshot("Recording"), auth.SessionId, ++sequence, command.MessageId), lifetime.Token);
                         }
+                        else if (command.Type == "ProbeSources")
+                        {
+                            if (slot.Meter is { } meter)
+                                await pipe.WriteAsync(ControlMessage.Create("AudioMeter", meter, auth.SessionId, ++sequence), lifetime.Token);
+                            if (slot.Gap is { } gap)
+                                await pipe.WriteAsync(ControlMessage.Create("AudioGap", gap, auth.SessionId, ++sequence), lifetime.Token);
+                            await pipe.WriteAsync(ControlMessage.Create("WorkerReady", new { state = "Recording", audioMeterAvailable = true },
+                                auth.SessionId, ++sequence, command.MessageId), lifetime.Token);
+                        }
+                        else if (command.Type == "PauseCapture")
+                            await pipe.WriteAsync(ControlMessage.Create("CapturePaused", new RecorderSnapshot("Paused"),
+                                auth.SessionId, ++sequence, command.MessageId), lifetime.Token);
                         else if (command.Type == "CancelJob")
                             await pipe.WriteAsync(ControlMessage.Create("CaptureStopped", new RecorderSnapshot("Cancelled"),
                                 auth.SessionId, ++sequence, command.MessageId), lifetime.Token);

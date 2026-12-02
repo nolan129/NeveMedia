@@ -9,6 +9,42 @@ namespace NeveMedia.Recorder.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class HostTests
 {
+    [Fact]
+    public async Task Meter_crosses_real_control_pipe_without_changing_capture_state()
+    {
+        var backend = new FakeBackend { Meter = new(0.75, 0.25) };
+        await using var host = Host(backend);
+        string session = ProtocolTests.Id();
+        await host.ConnectAsync(session);
+        await Task.Delay(250);
+        Assert.Equal(0, backend.MeterReads);
+        await host.StartAsync(session, ProtocolTests.Request() with { Audio = new(CaptureAudioMode.SystemAndMicrophone) });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        int count = 0;
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        await foreach (var message in host.Events(timeout.Token))
+        {
+            if (message.Type != "AudioMeter") continue;
+            Assert.Equal(backend.Meter, message.ReadPayload<RecorderAudioMeter>());
+            Assert.Equal("Recording", host.Snapshot.State);
+            if (++count == 4) break;
+        }
+        Assert.Equal(4, count);
+        Assert.True(elapsed.ElapsedMilliseconds >= 200, "Meter must not flood the control pipe.");
+        await host.PauseAsync();
+        Assert.Equal("Paused", host.Snapshot.State);
+        int reads = backend.MeterReads;
+        await Task.Delay(250);
+        Assert.Equal(reads, backend.MeterReads);
+        await host.ResumeAsync();
+        await host.StopAsync();
+        Assert.Equal("Ready", host.Snapshot.State);
+        Assert.Equal(1, backend.Stops);
+        reads = backend.MeterReads;
+        await Task.Delay(250);
+        Assert.Equal(reads, backend.MeterReads);
+    }
+
     private static RecorderHostOptions Options => new("unused.exe")
     { ConnectTimeout = TimeSpan.FromSeconds(3), CommandTimeout = TimeSpan.FromSeconds(3), FinalizeTimeout = TimeSpan.FromSeconds(5) };
 
@@ -229,6 +265,10 @@ public sealed class HostTests
         public TimeSpan StartDelay, StopDelay;
         public bool ReportTimings;
         public bool CameraWarning;
+        public RecorderAudioMeter? Meter;
+        public int MeterReads;
+        public bool AudioMeterAvailable => Meter is not null;
+        public RecorderAudioMeter? TakeAudioMeter() { Interlocked.Increment(ref MeterReads); return Meter; }
         private readonly System.Collections.Concurrent.ConcurrentQueue<RecorderNotice> notices = new();
         public int? PreflightBuild;
         public bool ProcessAlive = true;

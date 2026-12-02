@@ -106,3 +106,12 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Build sandbox: `dotnet build NeveMedia.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false`.
 - Kiem tra: build 0 loi/0 canh bao; Recorder 110/110; loi RecordingTests 26/26; Windows CameraPreferencesTests + RecordingCaptureTests + RecordingControllerLifecycleTests 27/27.
   Test fake + render WPF trong bo nho (`src/Desktop/artifacts/camera-recording-panel.png`), khong NativeClipboardTests/ca Windows suite.
+
+## Dot 5 AudioMeter / AudioGap (2026-12-02, dw/meter)
+- AudioMeter: SRL 7.0.1 OnAudioPacketRecorded/Sources.Id/Gain da kiem reflection; lay peak rieng loa/process va mic, gop max, toi da 10 Hz qua event AudioMeter tuy chon. PCM preview tat, khong them NAudio/dependency, khong thu them audio.
+- UI: meter + dBFS o man Quay va thanh dieu khien vung/cua so noi; coalesce UI dispatcher, khong ghi storage theo meter. Pause/stop/cancel/dispose xoa peak; khong tu tao peak cho nguon khong co du lieu.
+- DUNG detector AudioGap native: managed API khong lo PTS/QPC/discontinuity/trang thai rieng nguon; native pad silence. Khong the phan biet silence voi dut luong/underrun bang Gain hay timeout callback. Chan doan, dinh nghia gap va nguon SRL v7.0.1 o contracts/README.md.
+- Duong nhan AudioGap -> canh bao vang da noi, test fake xac nhan video van Recording; khong co detector native phat su kien nay.
+- Kiem tra: solution build 0 loi/0 canh bao voi `-m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false`; Recorder 124/124, loi RecordingTests 26/26; Windows chi RecordingControllerLifecycleTests 14/14. Luu y: lan Windows dau 13/14 (test cu FailedStartDisposesHostAndAllowsAnotherStart timeout 20 s), chay lai rieng nhom 14/14. Khong NativeClipboardTests/ca Windows suite.
+- Build thuong ban dau bi CS2012 (shared compiler khong ghi duoc DLL) + NU1900 (khong truy cap api.nuget.org); co du phong tren xu ly compiler/audit mang trong sandbox offline, khong doi project config.
+- CHUA: capture/audio thiet bi that, GUI bang mat, CPU/pipe stress khi quay dai; AudioGap detector dung theo rang buoc, can backend lo continuity tin cay.

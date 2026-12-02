@@ -66,6 +66,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public string Duration => RecordingMath.FormatDuration(recording.Snapshot.DurationMicroseconds);
     public double SystemAudioLevel => recording.Snapshot.SystemAudioLevel;
     public double MicrophoneLevel => recording.Snapshot.MicrophoneLevel;
+    public string SystemAudioMeterLabel => Services.Recording.RecordingAudioLevels.Label(
+        ActiveRequest?.ApplicationAudio == true ? "Ứng dụng" : "Loa",
+        (recording as Services.Recording.IRecordingAudioTelemetry)?.AudioMeter?.SystemPeak);
+    public string MicrophoneMeterLabel => Services.Recording.RecordingAudioLevels.Label("Micro",
+        (recording as Services.Recording.IRecordingAudioTelemetry)?.AudioMeter?.MicrophonePeak);
     public string PauseIcon => State == RecordingState.Paused ? "Play24" : "Pause24";
     public string PauseLabel => UiText.Get(State == RecordingState.Paused ? "Resume" : "Pause");
     public string ActivityLabel => UiText.Get(starting ? "Starting" : preparing ? "Preparing" : State switch
@@ -110,7 +115,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void NotifyRecording()
     {
         foreach (string name in new[] { nameof(State), nameof(IsRecordingActive), nameof(IsBusy), nameof(CanConfigure), nameof(Duration),
-            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(ActivityLabel), nameof(AudioMeterAvailable), nameof(CaptureDuration) }) Changed(name);
+            nameof(PauseIcon), nameof(PauseLabel), nameof(SystemAudioLevel), nameof(MicrophoneLevel), nameof(SystemAudioMeterLabel), nameof(MicrophoneMeterLabel), nameof(ActivityLabel), nameof(AudioMeterAvailable), nameof(CaptureDuration) }) Changed(name);
         CommandManager.InvalidateRequerySuggested();
     }
     private async Task Start()

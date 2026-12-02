@@ -28,11 +28,14 @@ No AI, clipboard, Save or player operations belong to this pipeline.
 ## UI handoff boundary
 
 `RecordingController.Changed` is marshalled to the dispatcher. `AudioMeterAvailable` reflects nullable
-worker peak; no peak is fabricated. `Notice` carries warnings and recovery paths; `AutomaticResult`
+per-source worker peaks from the optional `AudioMeter` event; no peak is fabricated. Meter notifications
+are coalesced before dispatch, bypass storage updates, and are cleared outside Recording. `AudioGap`
+is routed to the yellow platform notice without changing capture state. Native gap detection is stopped
+because SRL 7.0.1 does not expose trustworthy per-source continuity evidence; see `contracts/README.md`.
+`Notice` carries warnings and recovery paths; `AutomaticResult`
 publishes a quota-triggered successful stop. CompositionRoot injects dispatcher callbacks for the shell's
-platform notice and automatic result navigation. MainViewModel still needs to replace its fake notices,
-and Record/FloatingRecorderWindow XAML needs to bind nullable meter availability.
-Those three files were outside the original B1 write scope; the scope-extension question is pending.
+platform notice and automatic result navigation. MainViewModel, Record/FloatingRecorderWindow and the
+region recording toolbar bind measured source peaks and dBFS labels (dw/meter, 2026-12-02).
 Manual Stop already uses the existing contract and ResultViewModel loads persisted retention even while
 the sharing controller is fake. Fake sharing actions remain disabled for a real recording.
 

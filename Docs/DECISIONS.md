@@ -41,3 +41,8 @@
 ## ADR Camera dot 4 (2026-12-02, delta cua Claude)
 - Dung overlay PiP SRL 7.0.1; chi canh bao/fallback khi kiem thiet bi, dung overlay hoac khoi dong bao loi. Chap nhan khong phat hien mat hinh giua luc quay.
 - Luu cung recording.captureOptions, khong migration/dependency moi, khong preview UI hay track rieng; chi tiet CAPTURE_SHELL_DESIGN.md muc 2.7.
+
+## ADR Audio dot 5 (2026-12-02, dw/meter)
+- Dung peak Gain tung source cua SRL 7.0.1 (da reflection DLL + doi chieu source cung tag), map bang AudioSourceBase.ID; tat PCM preview. Event AudioMeter v1 tuy chon, max 10 Hz, coalesce ca worker va UI, khong storage update/NAudio/thu audio rieng.
+- Dung detector AudioGap theo brief khi API khong du tin cay: managed packet khong co PTS/QPC/discontinuity/trang thai WASAPI rieng nguon; native pad zeros nen absence/gain=0 khong chung minh gap. Khong dung bo thu song song de khang dinh luong SRL bi dut. Can thay doi backend lo evidence truoc khi lam detector.
+- AudioGap nhan qua IPC chi di toi canh bao vang, khong Failed/pause/stop. Test fake chi xac nhan isolation; capture va audio that chua kiem trong sandbox. Chi tiet va dinh nghia gap: contracts/README.md.

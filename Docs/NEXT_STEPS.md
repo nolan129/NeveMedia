@@ -99,3 +99,8 @@
 1. Claude kiem webcam/capture that: chon giua hai camera, 4 goc/3 co, nguon monitor/window/region, MP4/GIF, pause/resume va nho tuy chon khi mo app lai.
 2. Kiem thiet bi mat truoc Start/loi khoi dong duoc SRL bao: man hinh van quay, canh bao vang. Mat hinh giua luc quay khong can phat hien (muc 2.7).
 3. Desktop --self-test can libmpv-2.dll/dependency; sandbox chua co. Build dung cac co da ghi trong PROJECT_STATE neu bi chan quyen ghi.
+
+## Audio dot 5 (2026-12-02, dw/meter)
+1. Kiem ngoai sandbox: meter loa/mic/process+mic va endpoint khac mac dinh, peak/dBFS, silence, pause/resume/stop/cancel; GUI thanh dieu khien vung/cua so noi, CPU/pipe khi quay dai.
+2. AudioGap detector DUNG: can lo du lieu continuity/loi rieng nguon tu backend (PTS, discontinuity/underrun, trang thai capture). Khong dung gain=0/timeout callback hoac NAudio thu song song de suy doan. Xem contracts/README.md; duong warning UI da co test fake.
+3. Theo doi test cu FailedStartDisposesHostAndAllowsAnotherStart (timeout 20 s o luot dau khi chay cung loi, sau do nhom lifecycle 14/14). Chua quy nguyen nhan cho thay doi meter; khong tang watchdog de che loi.

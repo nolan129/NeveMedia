@@ -50,6 +50,21 @@ internal sealed class RegionRecordingWindows : IDisposable
         time.SetBinding(TextBlock.TextProperty, new Binding(nameof(shell.CaptureDuration)) { Source = shell }); body.Children.Add(time);
         body.Children.Add(new Wpf.Ui.Controls.Button { Content = "Dừng", Command = shell.StopCommand, Background = Brushes.Firebrick, Foreground = Brushes.White, Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0) });
         var column = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; column.Children.Add(body);
+        var meters = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+        meters.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(shell.AudioMeterAvailable)) { Source = shell, Converter = new BooleanToVisibilityConverter() });
+        AddMeter(nameof(shell.SystemAudioLevel), nameof(shell.SystemAudioMeterLabel));
+        AddMeter(nameof(shell.MicrophoneLevel), nameof(shell.MicrophoneMeterLabel));
+        column.Children.Add(meters);
+        void AddMeter(string level, string label)
+        {
+            var panel = new StackPanel { Width = 150, Margin = new(6, 0, 6, 2) };
+            var text = new TextBlock { FontSize = 10 };
+            text.SetBinding(TextBlock.TextProperty, new Binding(label) { Source = shell });
+            var bar = new ProgressBar { Maximum = 100, Height = 3, Foreground = Brushes.LightGreen };
+            bar.SetBinding(System.Windows.Controls.Primitives.RangeBase.ValueProperty, new Binding(level) { Source = shell, Mode = BindingMode.OneWay });
+            bar.SetBinding(System.Windows.Automation.AutomationProperties.NameProperty, new Binding(label) { Source = shell });
+            panel.Children.Add(text); panel.Children.Add(bar); meters.Children.Add(panel);
+        }
         var warning = new TextBlock { Foreground = Brushes.Gold, FontSize = 11, Margin = new(10, 2, 10, 4),
             TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 410 };
         warning.SetBinding(TextBlock.TextProperty, new Binding(nameof(shell.PlatformNotice)) { Source = shell });
