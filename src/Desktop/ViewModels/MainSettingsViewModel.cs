@@ -68,6 +68,15 @@ public sealed class SettingsViewModel : PageViewModel
             overlay = overlay with { ShowBorder = value }; Changed(); SaveOverlay();
         }
     }
+    public bool ShowCameraPreview
+    {
+        get => overlay.ShowCameraPreview;
+        set
+        {
+            if (value == overlay.ShowCameraPreview || !CanEditBorder) return;
+            overlay = overlay with { ShowCameraPreview = value }; Changed(); SaveOverlay();
+        }
+    }
     internal PixelRect? RegionFor(CaptureSource source) => overlay.Restore(source);
     internal void RememberRegion(CaptureSource source, PixelRect region)
     {
@@ -104,7 +113,7 @@ public sealed class SettingsViewModel : PageViewModel
                 {
                     Shell.ReportError(error);
                     if (!ReferenceEquals(overlay, snapshot)) return;
-                    overlay = restored; Changed(nameof(ShowRecordingBorder)); Shell.Record.NotifyRegionChanged();
+                    overlay = restored; Changed(nameof(ShowRecordingBorder)); Changed(nameof(ShowCameraPreview)); Shell.Record.NotifyRegionChanged();
                 }));
             }
         }
@@ -164,6 +173,7 @@ public sealed class SettingsViewModel : PageViewModel
         {
             overlay = durableOverlay = await Task.Run(() => OverlayPreferences.Load(store));
             Changed(nameof(ShowRecordingBorder));
+            Changed(nameof(ShowCameraPreview));
             Shell.Record.RestoreRememberedRegions();
         }
         if (preferences is null) return;

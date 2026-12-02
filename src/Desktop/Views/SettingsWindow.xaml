@@ -46,7 +46,14 @@
                         </StackPanel>
                     </Border>
                 </TabItem>
-                <TabItem Header="Quay màn hình"><ContentControl Content="{Binding Shell.Record}"/></TabItem>
+                <TabItem Header="Quay màn hình"><StackPanel>
+                    <Border Style="{StaticResource Card}"><DockPanel>
+                        <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding ShowCameraPreview, Mode=TwoWay}"
+                                         IsEnabled="{Binding CanEditBorder}" AutomationProperties.Name="Hiện xem trước camera khi quay" OnContent="" OffContent=""/>
+                        <TextBlock Text="Hiện xem trước camera khi quay" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                    </DockPanel></Border>
+                    <ContentControl Content="{Binding Shell.Record}"/>
+                </StackPanel></TabItem>
                 <TabItem Header="Chụp màn hình"><StackPanel><TextBlock Text="Cấu hình bộ công cụ chụp/quay" Style="{StaticResource SectionTitle}"/><ContentControl x:Name="CaptureSettingsHost"/></StackPanel></TabItem>
                 <TabItem Header="Player"><Border Style="{StaticResource Card}"><StackPanel>
                     <DockPanel Margin="0,5,0,16">

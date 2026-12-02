@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using NeveMedia.Desktop.ViewModels;
 using NeveMedia.Recorder.Protocol;
 using Windows.Devices.Enumeration;
@@ -23,7 +24,10 @@ internal sealed class CameraPreviewWindow : Window
 {
     private static readonly TimeSpan MinFrameGap = TimeSpan.FromMilliseconds(50);
     private readonly Image image = new() { Stretch = Stretch.UniformToFill };
-    private readonly PixelRect rect;
+    private PixelRect rect;
+    private readonly CaptureCamera camera;
+    private readonly nint windowTarget;
+    private readonly DispatcherTimer? follow;
     private WriteableBitmap? bitmap;
     private byte[]? pixels;
     private MediaCapture? capture;
@@ -36,9 +40,9 @@ internal sealed class CameraPreviewWindow : Window
     internal PixelRect Rectangle => rect;
     internal int FramesShown { get; private set; }
 
-    private CameraPreviewWindow(PixelRect rectangle)
+    private CameraPreviewWindow(PixelRect rectangle, CaptureCamera camera, nint windowTarget)
     {
-        rect = rectangle;
+        rect = rectangle; this.camera = camera; this.windowTarget = windowTarget;
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false;
         Focusable = false; Topmost = true; Background = Brushes.Black;
         Content = new Border { BorderThickness = new(2), BorderBrush = new SolidColorBrush(Color.FromArgb(150, 255, 255, 255)), Child = image, IsHitTestVisible = false };
@@ -51,6 +55,35 @@ internal sealed class CameraPreviewWindow : Window
             Capture.CaptureWindowPlacement.Place(this, rect);
         };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => { if (!disposed) Capture.CaptureWindowPlacement.Place(this, rect); });
+        if (windowTarget != 0)
+        {
+            follow = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+            follow.Tick += (_, _) => Follow();
+        }
+    }
+
+    private void Follow()
+    {
+        if (disposed) return;
+        try
+        {
+            using var scope = new Capture.CaptureNative.PhysicalDpiScope();
+            if (!NativeMethods.IsWindowVisible(windowTarget) || NativeMethods.IsIconic(windowTarget) ||
+                !NativeMethods.GetWindowRect(windowTarget, out var area) || area.Right - area.Left < 2 || area.Bottom - area.Top < 2)
+            { Hide(); return; }
+            var next = PreviewRect(new(area.Left, area.Top, area.Right - area.Left, area.Bottom - area.Top), camera);
+            if (rect != next)
+            {
+                rect = next;
+                if (new WindowInteropHelper(this).Handle != 0) Capture.CaptureWindowPlacement.Place(this, rect);
+            }
+            if (!IsVisible) Show();
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Debug.WriteLine("Camera preview follow unavailable: " + error.Message);
+            Dispose();
+        }
     }
 
     /// <summary>Screen rectangle of the PiP inside the recorded area, mirroring the worker's CameraLayout.</summary>
@@ -65,7 +98,8 @@ internal sealed class CameraPreviewWindow : Window
     internal static string Normalize(string id) => id.Trim().ToLowerInvariant().Replace('#', '\\').TrimStart('\\', '?');
 
     /// <summary>Null when the camera cannot be shared; the recording is unaffected.</summary>
-    internal static async Task<CameraPreviewWindow?> TryStartAsync(CaptureCamera camera, PixelRect area)
+    internal static async Task<CameraPreviewWindow?> TryStartAsync(CaptureCamera camera, PixelRect area, nint windowTarget = 0,
+        Func<bool>? isCurrent = null)
     {
         if (!camera.Enabled || string.IsNullOrWhiteSpace(camera.DeviceId) || area.Width < 2 || area.Height < 2) return null;
         CameraPreviewWindow? window = null;
@@ -75,7 +109,7 @@ internal sealed class CameraPreviewWindow : Window
             var devices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
             var device = devices.FirstOrDefault(d => Normalize(d.Id) == wanted);
             if (device is null) { Debug.WriteLine("Camera preview: device not found for " + camera.DeviceId); return null; }
-            window = new CameraPreviewWindow(PreviewRect(area, camera));
+            window = new CameraPreviewWindow(PreviewRect(area, camera), camera, windowTarget);
             window.capture = new MediaCapture();
             await window.capture.InitializeAsync(new MediaCaptureInitializationSettings
             {
@@ -88,7 +122,14 @@ internal sealed class CameraPreviewWindow : Window
             window.reader.FrameArrived += window.OnFrame;
             var status = await window.reader.StartAsync();
             if (status != MediaFrameReaderStartStatus.Success) { Debug.WriteLine("Camera preview: reader " + status); window.Dispose(); return null; }
-            window.Show();
+            if (isCurrent is not null && !isCurrent()) { window.Dispose(); return null; }
+            if (windowTarget == 0) window.Show();
+            else
+            {
+                window.Follow();
+                if (window.disposed) return null;
+                window.follow!.Start();
+            }
             return window;
         }
         catch (Exception error) when (error is not OutOfMemoryException)
@@ -133,6 +174,7 @@ internal sealed class CameraPreviewWindow : Window
     {
         if (disposed) return;
         disposed = true;
+        follow?.Stop();
         var r = reader; var c = capture; reader = null; capture = null;
         if (r is not null) r.FrameArrived -= OnFrame;
         _ = Task.Run(async () =>
@@ -152,33 +194,45 @@ internal sealed class CameraPreviewController : IDisposable
     private CameraPreviewWindow? window;
     private int version;
     private bool starting;
+    private MainViewModel? desired;
+
+    internal static bool ShouldShow(bool showPreview, RecordingState state, CaptureCamera? camera, string platformNotice) =>
+        showPreview && (state is RecordingState.Recording or RecordingState.Paused) && camera is { Enabled: true } &&
+        !platformNotice.Contains("camera", StringComparison.OrdinalIgnoreCase);
 
     internal void Sync(MainViewModel model)
     {
         var request = model.ActiveRequest;
-        bool active = model.State is RecordingState.Recording or RecordingState.Paused;
         // The worker reports a startup fallback as a platform notice; then the video has no camera, so no preview either.
-        bool fellBack = model.PlatformNotice.Contains("camera", StringComparison.OrdinalIgnoreCase);
-        if (!active || request?.Camera is not { Enabled: true } camera || fellBack) { Stop(); return; }
+        if (!ShouldShow(model.Settings.ShowCameraPreview, model.State, request?.Camera, model.PlatformNotice)) { Stop(); return; }
+        desired = model;
         if (window is not null || starting) return;
         starting = true; int mine = ++version;
-        var area = request.Region ?? request.Source.Bounds;
-        _ = StartAsync(camera, area, mine);
+        var area = request!.Region ?? request.Source.Bounds;
+        nint handle = 0;
+        if (request.Source.Kind == CaptureKind.Window && long.TryParse(request.Source.NativeTarget, out long h) && h > 0)
+            handle = (nint)h;
+        _ = StartAsync(request.Camera!, area, handle, mine);
     }
 
-    private async Task StartAsync(NeveMedia.Recorder.Protocol.CaptureCamera camera, PixelRect area, int mine)
+    private async Task StartAsync(CaptureCamera camera, PixelRect area, nint handle, int mine)
     {
         CameraPreviewWindow? started = null;
-        try { started = await CameraPreviewWindow.TryStartAsync(camera, area); }
+        try { started = await CameraPreviewWindow.TryStartAsync(camera, area, handle, () => mine == version); }
         finally { starting = false; }
-        if (started is null) return;
-        if (mine != version) { started.Dispose(); return; }
+        if (mine != version)
+        {
+            started?.Dispose();
+            if (desired is { } latest) Sync(latest);
+            return;
+        }
         window = started;
     }
 
     internal void Stop()
     {
         version++;
+        desired = null;
         var current = window; window = null;
         current?.Dispose();
     }

@@ -4,7 +4,7 @@ using NeveMedia.Application;
 namespace NeveMedia.Desktop.Services;
 
 internal sealed record RememberedRegion(string MonitorId, string DeviceName, PixelRect Region, PixelRect MonitorBounds);
-internal sealed record OverlayPreferences(bool ShowBorder = true, RememberedRegion[]? Regions = null)
+internal sealed record OverlayPreferences(bool ShowBorder = true, RememberedRegion[]? Regions = null, bool ShowCameraPreview = true)
 {
     internal const string SettingKey = "recording.overlays.v1";
 
