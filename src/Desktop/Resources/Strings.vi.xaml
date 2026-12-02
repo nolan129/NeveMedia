@@ -391,4 +391,14 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="AiModelRemoveAction">Xóa…</sys:String>
     <sys:String x:Key="AiModelRefreshAction">Làm mới</sys:String>
     <sys:String x:Key="AiModelProbeAction">Kiểm tra runtime</sys:String>
+    <sys:String x:Key="TransportPlay">Phát (Space)</sys:String>
+    <sys:String x:Key="TransportPause">Tạm dừng (Space)</sys:String>
+    <sys:String x:Key="TransportStop">Dừng và về đầu</sys:String>
+    <sys:String x:Key="TransportMute">Tắt tiếng (M)</sys:String>
+    <sys:String x:Key="TransportUnmute">Bật tiếng (M)</sys:String>
+    <sys:String x:Key="TransportFullscreen">Toàn màn hình (F)</sys:String>
+    <sys:String x:Key="TransportExitFullscreen">Thoát toàn màn hình (Esc)</sys:String>
+    <sys:String x:Key="TransportMarkIn">Đặt điểm vào (I) · hiện tại {0}</sys:String>
+    <sys:String x:Key="TransportMarkOut">Đặt điểm ra (O) · hiện tại {0}</sys:String>
+    <sys:String x:Key="TransportCutRange">Cắt đoạn đang chọn ({0} – {1})</sys:String>
 </ResourceDictionary>
