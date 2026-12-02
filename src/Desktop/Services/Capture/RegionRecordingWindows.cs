@@ -30,7 +30,7 @@ internal sealed class RegionRecordingWindows : IDisposable
         var outer = new RectangleGeometry(new(0, 0, screen.Width / scale, screen.Height / scale));
         var inner = new RectangleGeometry(new((region.X - screen.X) / scale, (region.Y - screen.Y) / scale, region.Width / scale, region.Height / scale));
         scrim.Content = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), Data = new CombinedGeometry(GeometryCombineMode.Exclude, outer, inner), IsHitTestVisible = false };
-        placement = CaptureRecordingLayout.Controls(screen, region, (int)Math.Ceiling(440 * scale), (int)Math.Ceiling(56 * scale), (int)Math.Ceiling(8 * scale));
+        placement = CaptureRecordingLayout.Controls(screen, region, (int)Math.Ceiling(440 * scale), (int)Math.Ceiling(90 * scale), (int)Math.Ceiling(8 * scale));
         controls = Create("Điều khiển quay vùng", placement, false);
         var body = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         var grip = new TextBlock { Text = "⋮⋮", FontSize = 23, Cursor = Cursors.SizeAll, Padding = new(8), ToolTip = "Kéo để di chuyển" };
@@ -49,7 +49,14 @@ internal sealed class RegionRecordingWindows : IDisposable
         var time = new TextBlock { FontFamily = new("Consolas"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center, Margin = new(12, 0, 12, 0) };
         time.SetBinding(TextBlock.TextProperty, new Binding(nameof(shell.CaptureDuration)) { Source = shell }); body.Children.Add(time);
         body.Children.Add(new Wpf.Ui.Controls.Button { Content = "Dừng", Command = shell.StopCommand, Background = Brushes.Firebrick, Foreground = Brushes.White, Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0) });
-        var border = new Border { Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)), CornerRadius = new(8), Child = body };
+        var column = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; column.Children.Add(body);
+        var warning = new TextBlock { Foreground = Brushes.Gold, FontSize = 11, Margin = new(10, 2, 10, 4),
+            TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 410 };
+        warning.SetBinding(TextBlock.TextProperty, new Binding(nameof(shell.PlatformNotice)) { Source = shell });
+        warning.SetBinding(FrameworkElement.ToolTipProperty, new Binding(nameof(shell.PlatformNotice)) { Source = shell });
+        warning.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(shell.HasPlatformNotice)) { Source = shell, Converter = new BooleanToVisibilityConverter() });
+        column.Children.Add(warning);
+        var border = new Border { Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)), CornerRadius = new(8), Child = column };
         TextBlock.SetForeground(border, Brushes.White); controls.Content = border;
         try { scrim.Show(); controls.Show(); }
         catch { Dispose(); throw; }

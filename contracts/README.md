@@ -30,14 +30,20 @@ Không ghi token vào log. Worker dùng event loop trên thread đã khởi tạ
 
 | Type | Payload / kết quả |
 | --- | --- |
-| `StartCapture` | `sessionDirectory`, `partialPath`, `outputPath`, `artifactId`, `source`, `audio`; tùy chọn `preset`, `customProfile`, `includeCursor`, `includeClickEffect`. Trả `CaptureStarted`. |
+| `StartCapture` | `sessionDirectory`, `partialPath`, `outputPath`, `artifactId`, `source`, `audio`; tùy chọn `preset`, `customProfile`, `includeCursor`, `includeClickEffect`, `camera`. Trả `CaptureStarted`. |
 | `PauseCapture` | `{}` → `CapturePaused`; pause loại khoảng dừng khỏi clock monotonic và timeline native. |
 | `ResumeCapture` | `{}` → `CaptureResumed`. |
 | `StopCapture` | `{}` → `ArtifactFinalizing`, `Progress`, `CaptureStopped`, Warning nếu có, `ArtifactReady`. |
 | `CancelJob` | `{}` → `CaptureStopped` với state `Cancelled`; ngắt finalize/remux đang chờ, flush native có deadline, giữ recovery. Khi đã Ready, trả lại ArtifactReady. |
-| `ProbeSources` | `{}` → `WorkerReady` kèm `sources.monitors/windows/systemDevices/microphoneDevices`; cùng session, không bắt đầu quay. |
+| `ProbeSources` | `{}` → `WorkerReady` kèm `sources.monitors/windows/systemDevices/microphoneDevices/cameraDevices`; cùng session, không bắt đầu quay. |
 
 Nguồn: `kind: monitor/window/region`. Monitor/region cần `monitorDeviceName` từ ProbeSources; window cần `windowHandle` nguyên dương. Region `{x,y,width,height}` dùng **pixel vật lý trên desktop**, cho phép origin âm; phải nằm trọn trong monitor đã chọn. Worker chuyển sang tọa độ crop tương đối của monitor; không quay vùng xuyên monitor.
+
+Camera (đợt 4): `camera` có thể thiếu/null (tắt) hoặc `{enabled, deviceId, corner, size}`. Bật cần ID từ `cameraDevices: [{deviceId, friendlyName}]`;
+`corner`: `topLeft/topRight/bottomLeft/bottomRight` (mặc định bottomRight), `size`: `small/medium/large` (mặc định medium).
+Thiết bị mất/lỗi dựng hoặc khởi động được SRL báo/quá 8s → thử màn hình một lần và phát `Warning(CameraUnavailable)` sau Start; hủy không thử lại.
+Retry chỉ trước CaptureStarted: dispose attempt lỗi, tua/xóa nội dung stream `.partial` do chính worker vừa CreateNew; không ghi đè artifact sẵn có.
+Không phát hiện mất hình giữa lúc quay hoặc lỗi native SRL không báo; không track/preview camera riêng. Xem thiết kế mục 2.7.
 
 Âm thanh: `mode: off/system/microphone/systemAndMicrophone/application/applicationAndMicrophone`; tùy chọn `systemDeviceId`, `microphoneDeviceId` lấy từ ProbeSources. Hai mode ứng dụng bắt buộc `processId` nguyên dương (Int32). Không chỉ định device ID thì chọn thiết bị mặc định lúc Start; ID không tồn tại làm lỗi, không âm thầm đổi sang thiết bị khác. Meter chưa cung cấp: `audioMeterAvailable: false`, `audioPeak: null`. `AudioGap` có schema cho sourceId/startUs/durationUs/reason; A2 chưa suy đoán gap từ callback PCM không có PTS.
 

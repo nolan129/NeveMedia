@@ -130,6 +130,7 @@ public sealed partial class RecordViewModel : PageViewModel
     }
     private void ApplySources(bool selectFirst)
     {
+        ApplyCameraDevices();
         sourceInventoryReady = true;
         string? id = SelectedSource?.Id;
         AvailableSources = SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens();
@@ -174,7 +175,7 @@ public sealed partial class RecordViewModel : PageViewModel
             // Preserve loopback bandwidth reservation; ApplicationAudio selects the actual source in RecorderBackend.
             SystemAudio, mic, Cursor, IsApplicationAudio ? "default" : DeviceKey(OutputDeviceIndex, true),
             mic ? DeviceKey(MicrophoneDeviceIndex, false) : "default", ClickEffect, IsApplicationAudio,
-            IsApplicationAudio ? SelectedApplication!.ProcessId : null);
+            IsApplicationAudio ? SelectedApplication!.ProcessId : null, camera with { Enabled = CameraEnabled });
     }
     private string DeviceKey(int index, bool output)
     {

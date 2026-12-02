@@ -97,3 +97,12 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Test: build 0/0; Tests 747 (9 skip), Windows 677 (1 skip), Recorder 86, self-test 202, render-check 377.
 - Gioi han: Dich chi chay voi engine cloud Google/Gemini (can key, chua thu that); NLLB/Qwen chua co lenh dich van ban doc lap -> bang bao khong kha dung.
 - Su co moi truong: lsass ro ~43 GB lam Codex het bo nho (2 worker chet); khoi dong lai may la het.
+
+## Dot 4 Camera (2026-12-02, dw/cam)
+- Them Camera o bang quay Ctrl+Shift+A va Cai dat > Quay man hinh: bat/tat, thiet bi, 4 goc/3 co; luu qua lan mo app.
+- Worker dung VideoCaptureOverlay cua SRL 7.0.1; kiem thiet bi/dung overlay/khoi dong, loi thi canh bao vang va thu man hinh mot lan.
+  Delta: mat hinh camera giua luc quay duoc chap nhan khong phat hien; chi tiet CAPTURE_SHELL_DESIGN.md muc 2.7.
+- Chua kiem webcam/capture that. Desktop --self-test bo qua theo delta (lan truoc thieu libmpv-2.dll/dependency).
+- Build sandbox: `dotnet build NeveMedia.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false`.
+- Kiem tra: build 0 loi/0 canh bao; Recorder 110/110; loi RecordingTests 26/26; Windows CameraPreferencesTests + RecordingCaptureTests + RecordingControllerLifecycleTests 27/27.
+  Test fake + render WPF trong bo nho (`src/Desktop/artifacts/camera-recording-panel.png`), khong NativeClipboardTests/ca Windows suite.

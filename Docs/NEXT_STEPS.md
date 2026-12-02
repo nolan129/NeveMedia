@@ -85,12 +85,17 @@
 ## Shell player + bo cong cu chup/quay (2026-12-02)
 0. (2026-12-02) Bo cong cu chup/quay + thanh dieu khien player: XONG het cac dot (xem PROJECT_STATE 'Dot 3').
 1. Anh kiem bang mat toan bo: player, Cai dat, 4 che do chup/quay, cac nut chu thich; nhap key Google/Gemini neu muon dung nut Dich.
-   Viec co the lam tiep: dich van ban bang NLLB local cho nut Dich (khong can key), Camera trong bang quay.
+   Viec co the lam tiep: dich van ban bang NLLB local cho nut Dich (khong can key).
 2. Claude kiem + gop tung nhanh, chay lai toan bo test khi khong con worker (tranh test UI chap chon), kiem GUI that (UIA + clipboard + so pixel).
 3. Anh kiem bang mat: menu player, cua so Cai dat, lop phu Ctrl+Shift+A (can tat Ctrl+Shift+A ben Feishu hoac doi phim trong Cai dat > Chup man hinh).
-4. Sau do: Camera trong bang quay (hoan), polish (bieu tuong, toc do hien '1' -> '1x').
+4. Sau do: polish (bieu tuong, toc do hien '1' -> '1x').
 
 ## Con lai (2026-12-02)
 1. Live theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + nhieu model thay the (M4), nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
 2. Anh kiem GUI that: khoi 'Phu de' sau quay, tab Truc tiep/overlay, editor cue, hop thoai xuat, nut 'Kiem tra toan ven', trang thai runtime.
 3. Portable: cap nhat Build-Portable (NAudio, jinja2, warmup) va chay lai ACCEPTANCE khi anh muon dong goi.
+
+## Camera dot 4 (2026-12-02, dw/cam)
+1. Claude kiem webcam/capture that: chon giua hai camera, 4 goc/3 co, nguon monitor/window/region, MP4/GIF, pause/resume va nho tuy chon khi mo app lai.
+2. Kiem thiet bi mat truoc Start/loi khoi dong duoc SRL bao: man hinh van quay, canh bao vang. Mat hinh giua luc quay khong can phat hien (muc 2.7).
+3. Desktop --self-test can libmpv-2.dll/dependency; sandbox chua co. Build dung cac co da ghi trong PROJECT_STATE neu bi chan quyen ghi.
