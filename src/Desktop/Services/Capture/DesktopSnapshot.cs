@@ -16,18 +16,7 @@ public sealed record DesktopSnapshot(IReadOnlyList<CaptureFrame> Frames, IReadOn
     internal static DesktopSnapshot Take(bool requireCursor)
     {
         using var dpi = new CaptureNative.PhysicalDpiScope();
-        List<CaptureMonitor> monitors = [];
-        Exception? enumerationError = null;
-        if (!CaptureNative.EnumDisplayMonitors(0, 0, (nint h, nint dc, ref CaptureNative.Rect r, nint data) =>
-        {
-            var info = new CaptureNative.MonitorInfo { Size = Marshal.SizeOf<CaptureNative.MonitorInfo>(), Device = "" };
-            if (!CaptureNative.GetMonitorInfo(h, ref info)) { enumerationError = CaptureNative.Error("GetMonitorInfo"); return false; }
-            uint x = 96, y = 96;
-            if (CaptureNative.GetDpiForMonitor(h, 0, out x, out y) != 0) x = y = 96;
-            if (info.Monitor.Pixels is { Width: > 0, Height: > 0 } bounds) monitors.Add(new(info.Device, bounds, x, y));
-            return true;
-        }, 0)) throw enumerationError ?? CaptureNative.Error("EnumDisplayMonitors");
-        if (monitors.Count == 0) throw new InvalidOperationException("Không tìm thấy màn hình để chụp.");
+        var monitors = GetMonitors();
         var windows = SnapshotWindows();
         if (!NativeMethods.GetCursorPos(out var cursor))
         {
@@ -38,8 +27,27 @@ public sealed record DesktopSnapshot(IReadOnlyList<CaptureFrame> Frames, IReadOn
         var clock = Stopwatch.StartNew();
         var frames = monitors.Select(m => new CaptureFrame(m, Capture(m.Bounds))).ToArray();
         clock.Stop();
+        if (!CaptureDpiLayout.SameDisplays(monitors, GetMonitors())) throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
         Trace.WriteLine($"Capture stills: {frames.Length} monitors, {clock.Elapsed.TotalMilliseconds:F1} ms");
         return new(frames, windows, new(cursor.X, cursor.Y), clock.Elapsed);
+    }
+
+    internal static IReadOnlyList<CaptureMonitor> GetMonitors()
+    {
+        using var dpi = new CaptureNative.PhysicalDpiScope();
+        List<CaptureMonitor> monitors = [];
+        Exception? enumerationError = null;
+        if (!CaptureNative.EnumDisplayMonitors(0, 0, (nint h, nint dc, ref CaptureNative.Rect r, nint data) =>
+        {
+            var info = new CaptureNative.MonitorInfo { Size = Marshal.SizeOf<CaptureNative.MonitorInfo>(), Device = "" };
+            if (!CaptureNative.GetMonitorInfo(h, ref info)) { enumerationError = CaptureNative.Error("GetMonitorInfo"); return false; }
+            int result = CaptureNative.GetDpiForMonitor(h, 0, out uint x, out uint y);
+            if (result < 0) { enumerationError = Marshal.GetExceptionForHR(result); return false; }
+            if (info.Monitor.Pixels is { Width: > 0, Height: > 0 } bounds) monitors.Add(new(info.Device, bounds, x, y));
+            return true;
+        }, 0)) throw enumerationError ?? CaptureNative.Error("EnumDisplayMonitors");
+        if (monitors.Count == 0) throw new InvalidOperationException("Không tìm thấy màn hình để chụp.");
+        return monitors;
     }
 
     private static IReadOnlyList<CaptureWindow> SnapshotWindows()

@@ -41,3 +41,9 @@
 ## ADR Camera dot 4 (2026-12-02, delta cua Claude)
 - Dung overlay PiP SRL 7.0.1; chi canh bao/fallback khi kiem thiet bi, dung overlay hoac khoi dong bao loi. Chap nhan khong phat hien mat hinh giua luc quay.
 - Luu cung recording.captureOptions, khong migration/dependency moi, khong preview UI hay track rieng; chi tiet CAPTURE_SHELL_DESIGN.md muc 2.7.
+
+## ADR DPI dot 5 (2026-12-02, dw/dpi)
+- Giu PMv2, physical pixels, mot HWND moi man hinh; DIP chi dung cho layout noi bo cua WPF. Input Round(AwayFromZero), kich thuoc panel Ceiling; origin desktop khong chia DPI. Move HWND sang man dich truoc khi lay scale, roi reassert native bounds.
+- Anh tinh khong the tai su dung sau khi map monitor/bounds/DPI doi: huy phien chup/chup cuon va yeu cau chon lai. Poll 250 ms de thay ca DPI-only/change tren man khong co HWND; thao tac quan trong kiem dong bo. Controls/scrim quay dong khi map doi, khong tu stop/restart recorder; pin la anh doc lap nen giu va dua ve man con lai.
+- Manifest KHONG doi o dot nay: DPI van di qua PhysicalDpiScope (PMv2 theo luong) cho lop phu chup. De xuat khai dpiAwareness=PerMonitorV2 toan tien trinh (WPF App.g.cs khong goi WinForms ApplicationConfiguration.Initialize; chi can dpiAwareness vi app yeu cau Windows >= 10.0.19041, legacy dpiAware gay WFO0003) bi Claude go ra vi doi che do DPI cua ca player libmpv/Cai dat; chi them khi anh kiem GUI tren may nhieu DPI. Tham chieu: Microsoft application manifests.
+- Khong coi pure tests la nghiem thu HWND/GUI/WDA. Khong suppress NU1900 de dat 0/0; giu trang thai chua nghiem thu cho den khi build voi NuGet binh thuong va Claude kiem may that.

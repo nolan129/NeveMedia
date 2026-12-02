@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -19,17 +18,18 @@ internal sealed class RegionRecordingWindows : IDisposable
     private PixelRect placement;
     private NativeMethods.Point? drag;
     private bool disposed;
+    private readonly CaptureDisplayWatch displays;
+    private readonly PixelRect region;
     public RegionRecordingWindows(MainViewModel shell)
     {
         this.shell = shell;
         var request = shell.ActiveRequest ?? throw new InvalidOperationException("Chưa có vùng quay.");
         screen = request.Source.Bounds;
-        var region = request.Region!.Value;
-        double scale = request.Source.Dpi / 96d;
+        region = request.Region!.Value;
+        var monitors = DesktopSnapshot.GetMonitors();
+        var monitor = monitors.FirstOrDefault(m => m.Bounds == screen) ?? throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
+        double scale = monitor.DpiX / 96d;
         scrim = Create("Ngoài vùng quay", screen, true);
-        var outer = new RectangleGeometry(new(0, 0, screen.Width / scale, screen.Height / scale));
-        var inner = new RectangleGeometry(new((region.X - screen.X) / scale, (region.Y - screen.Y) / scale, region.Width / scale, region.Height / scale));
-        scrim.Content = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)), Data = new CombinedGeometry(GeometryCombineMode.Exclude, outer, inner), IsHitTestVisible = false };
         placement = CaptureRecordingLayout.Controls(screen, region, (int)Math.Ceiling(440 * scale), (int)Math.Ceiling(90 * scale), (int)Math.Ceiling(8 * scale));
         controls = Create("Điều khiển quay vùng", placement, false);
         var body = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
@@ -58,6 +58,11 @@ internal sealed class RegionRecordingWindows : IDisposable
         column.Children.Add(warning);
         var border = new Border { Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)), CornerRadius = new(8), Child = column };
         TextBlock.SetForeground(border, Brushes.White); controls.Content = border;
+        displays = new(monitors, () =>
+        {
+            Dispose();
+            shell.AddPlatformNotice("DPI hoặc bố cục màn hình đã đổi; lớp điều khiển quay đã đóng. Dùng Ctrl+Alt+R để dừng.");
+        });
         try { scrim.Show(); controls.Show(); }
         catch { Dispose(); throw; }
     }
@@ -78,17 +83,28 @@ internal sealed class RegionRecordingWindows : IDisposable
             { if (message == 0x21) { handled = true; return 3; } return 0; });
             Place(window, rectangle);
         };
-        window.Loaded += (_, _) => Place(window, ReferenceEquals(window, controls) ? placement : rectangle);
-        window.DpiChanged += (_, _) => window.Dispatcher.BeginInvoke(() => { if (!disposed) Place(window, ReferenceEquals(window, controls) ? placement : rectangle); });
+        window.Loaded += (_, _) => SafePlace();
+        window.DpiChanged += (_, _) => window.Dispatcher.BeginInvoke(SafePlace);
         return window;
+        void SafePlace()
+        {
+            if (disposed) return;
+            try { Place(window, ReferenceEquals(window, controls) ? placement : rectangle); }
+            catch (Exception error) { Dispose(); shell.AddPlatformNotice("Đã đóng lớp điều khiển quay: " + error.Message); }
+        }
     }
-    private static void Place(Window window, PixelRect rect)
+    private void Place(Window window, PixelRect rect)
     {
-        using var dpi = new CaptureNative.PhysicalDpiScope();
-        var h = new WindowInteropHelper(window).Handle;
-        double scale = Math.Max(96, NativeMethods.GetDpiForWindow(h)) / 96d;
-        window.Width = rect.Width / scale; window.Height = rect.Height / scale;
-        if (!NativeMethods.SetWindowPos(h, new(-1), rect.X, rect.Y, rect.Width, rect.Height, 0x0010)) throw new Win32Exception();
+        CaptureWindowPlacement.Place(window, rect);
+        if (ReferenceEquals(window, scrim)) UpdateScrim();
     }
-    public void Dispose() { if (disposed) return; disposed = true; controls.Close(); scrim.Close(); }
+    private void UpdateScrim()
+    {
+        var dpi = VisualTreeHelper.GetDpi(scrim);
+        var outer = new RectangleGeometry(new(0, 0, screen.Width / dpi.DpiScaleX, screen.Height / dpi.DpiScaleY));
+        var inner = new RectangleGeometry(CaptureDpiLayout.LocalRect(screen, region, dpi.DpiScaleX, dpi.DpiScaleY));
+        scrim.Content = new System.Windows.Shapes.Path { Fill = new SolidColorBrush(Color.FromArgb(110, 0, 0, 0)),
+            Data = new CombinedGeometry(GeometryCombineMode.Exclude, outer, inner), IsHitTestVisible = false };
+    }
+    public void Dispose() { if (disposed) return; disposed = true; displays.Dispose(); controls.Close(); scrim.Close(); }
 }

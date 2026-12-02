@@ -99,3 +99,10 @@
 1. Claude kiem webcam/capture that: chon giua hai camera, 4 goc/3 co, nguon monitor/window/region, MP4/GIF, pause/resume va nho tuy chon khi mo app lai.
 2. Kiem thiet bi mat truoc Start/loi khoi dong duoc SRL bao: man hinh van quay, canh bao vang. Mat hinh giua luc quay khong can phat hien (muc 2.7).
 3. Desktop --self-test can libmpv-2.dll/dependency; sandbox chua co. Build dung cac co da ghi trong PROJECT_STATE neu bi chan quyen ghi.
+
+## DPI dot 5 (2026-12-02, dw/dpi) - cho Claude tiep nhan
+1. Chay lai `dotnet build NeveMedia.sln -m:1 -nr:false` khi NuGet truy cap duoc; hien build du phong 0 loi/10 NU1900, CHUA dat 0/0. Sau build chay Windows filter `FullyQualifiedName~Capture` (hien 184/184), khong NativeClipboardTests khi worker khac dang chay.
+2. GUI that: man trai/toa do Y am va lech, cac cap DPI 100/125/150/175/200%; kiem crop odd pixels, keo qua seam (vung phai o man bat dau), 4 mep thanh cong cu/quay, kinh lup mau/pixel, vien cuon tach qua seam va WDA khong lot vao anh/video.
+3. Dang chon/chup cuon/quay thi doi scale/resolution/vi tri man hinh/rut man: chup phai dong va bao chon lai; controls/scrim quay dong trong ~250 ms, recorder tiep tuc, Ctrl+Alt+R van dung duoc. Thu doi layout trong hop thoai Luu va luc chuyen tu overlay sang chup cuon/quay.
+4. Ghim: anh giu kich thuoc pixel tai zoom 100%, dung vi tri tren man khac DPI; keo qua seam, zoom 10-400%, doi DPI/rut man thi van co the keo/dong. Kiem WPF suggested rectangle khong ghi de kich thuoc sau DpiChanged.
+5. Ra/sua `src/Desktop/Services/Overlays/RecordingBorderWindow.cs` trong scope tiep theo: rect monitor/region khong theo layout change; dot dpi nay chi doc file do. Desktop self-test/render-check chay ngoai sandbox (co bai Show overlay), ket qua tu dong hien tai khong thay GUI UAT.

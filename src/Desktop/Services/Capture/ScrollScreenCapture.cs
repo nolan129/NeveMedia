@@ -6,9 +6,10 @@ namespace NeveMedia.Desktop.Services.Capture;
 
 internal static class ScrollScreenCapture
 {
-    internal static ScrollFrame Take(PixelRect region)
+    internal static ScrollFrame Take(PixelRect region, CaptureMonitor? expectedMonitor = null)
     {
         using var dpi = new CaptureNative.PhysicalDpiScope();
+        VerifyMonitor();
         nint screen = 0, memory = 0, bitmap = 0, previous = 0;
         try
         {
@@ -24,6 +25,7 @@ internal static class ScrollScreenCapture
             if (!CaptureNative.GdiFlush()) throw CaptureNative.Error("GdiFlush");
             var bytes = new byte[checked(region.Width * region.Height * 4)]; Marshal.Copy(bits, bytes, 0, bytes.Length);
             for (int i = 3; i < bytes.Length; i += 4) bytes[i] = 255; // GDI leaves alpha unspecified.
+            VerifyMonitor();
             return new(region.Width, region.Height, bytes);
         }
         finally
@@ -32,6 +34,11 @@ internal static class ScrollScreenCapture
             if (bitmap != 0) CaptureNative.DeleteObject(bitmap);
             if (memory != 0) CaptureNative.DeleteDC(memory);
             if (screen != 0) CaptureNative.ReleaseDC(0, screen);
+        }
+        void VerifyMonitor()
+        {
+            if (expectedMonitor is not null && !DesktopSnapshot.GetMonitors().Contains(expectedMonitor))
+                throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
         }
     }
 

@@ -17,4 +17,7 @@ public static class ScrollPreviewLayout
      new(region.X - thickness, region.Bottom, region.Width + thickness * 2, thickness),
      new(region.X - thickness, region.Y, thickness, region.Height),
      new(region.Right, region.Y, thickness, region.Height)];
+
+    public static IReadOnlyList<PixelRect> BordersOnDisplays(PixelRect region, IReadOnlyList<CaptureMonitor> monitors) =>
+        Borders(region).SelectMany(b => monitors.Select(m => CaptureGeometry.Intersect(b, m.Bounds)).OfType<PixelRect>()).ToArray();
 }
