@@ -59,3 +59,8 @@
 ## ADR xem truoc camera luc quay (2026-12-03)
 - Xem truoc tren man hinh la cua so rieng cua host (WinRT MediaCapture SharedReadOnly), KHONG phai noi dung ghi; WDA_EXCLUDEFROMCAPTURE de video chi co PiP do SRL ghep. Mo sau khi worker giu camera; loi chi mat xem truoc. Khong doi cach worker ghi camera.
 - Cua so Chinh sua ban quay dung ui:TitleBar (FluentWindow khong tu ve nut dong neu thieu TitleBar).
+
+## ADR dot 6 (2026-12-03)
+- Vien khi quay chi gan voi man hinh co that (khop theo thiet bi); nguon mat thi dong vien, khong thay bang man hinh khac, khong dung recorder. Test cua vien khai man hinh gia qua RecordingBorderLayout.Displays.
+- Xem truoc camera: cong tac nam o phia Desktop (OverlayPreferences), khong dua vao hop dong worker; camera trong video van do SRL ghep.
+- Test timeout chap chon do tai may: khong tang watchdog; dieu tra tiep chi khi tai hien duoc.

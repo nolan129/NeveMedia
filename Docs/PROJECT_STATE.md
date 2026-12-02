@@ -144,3 +144,11 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Kiem THAT tren may: webcam CyberTrack H3 mo chia se duoc, 5-6 khung vao cua so, cua so bi loai khoi anh quay; ghi ScreenRecorderLib co overlay camera song song voi xem truoc o TIEN TRINH KHAC 3/3 lan deu ghi thanh cong (mot lan loi 'Unspecified error' la do file dich da ton tai trong PoC, tai hien khi khong co xem truoc). Opt-in: NM_CAMERA_TESTS=1 voi --self-test/--render-check (CAM-PREVIEW).
 - Test: build 0/0; Tests 791 (9 skip); Recorder 124; Windows 726 (1 skip); self-test + render-check 386 pass/0 fail (co camera that).
 - Gioi han: xem truoc theo vung/man hinh luc bat dau quay; nguon cua so khong di theo khi cua so duoc keo; chua kiem bang mat toan bo luong quay trong app that (can anh thu).
+
+## Dot 6 (2026-12-03) - 4 viec cua anh, gop main
+- A1 Vien khi quay theo layout man hinh: vung/man hinh tinh theo bounds+DPI man nguon (vung giu offset vat ly), nguon mat -> chi dong vien (recorder van chay), Follow cua so dung DPI man chua cua so (RecordingBorderLayout). Hook test RecordingBorderLayout.Displays (mac dinh DesktopSnapshot.GetMonitors) de render-check khai man hinh gia.
+- A2 Xem truoc camera theo cua so nguon (Follow 100 ms, an khi thu nho) + cong tac 'Hien xem truoc camera khi quay' (Cai dat > Quay man hinh, mac dinh bat, luu o OverlayPreferences phia Desktop, doi trong luc quay co hieu luc ngay).
+- A3 NEXT_STEPS viet lai gon (chi viec con lai).
+- A4 Test chap chon: Codex chay 50 luot, FailedStartDisposesHostAndAllowsAnotherStart 50/50 pass (1.3-18.2 s), nhom lifecycle 1/700 timeout o test meter khac; khong tai hien duoc nguyen nhan goc, khong doi code/timeout. Nghi do tai may (thoi gian lech rat lon, gan 20 s watchdog). Ghi nhan trong NEXT_STEPS.
+- Sua khi gop (Claude): render-check cu dung man hinh gia cho vien -> theo hanh vi moi (vien chi tao cho man hinh co that) nen them hook Displays + man hinh gia trong OverlayVerification; render-check 389 pass.
+- Test toan bo tren main (2026-12-03 01:5x): build 0/0; Tests 791 (9 skip); Recorder 124; Windows 832 (1 skip); Python 296 (runtime that); self-test exit 0; render-check 389 pass/0 fail (NM_CAMERA_TESTS=1 voi webcam that).

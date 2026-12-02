@@ -111,7 +111,7 @@ internal sealed class RecordingBorderWindow : Window
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == 0) return;
-        var monitor = RecordingBorderLayout.Destination(rect, DesktopSnapshot.GetMonitors())
+        var monitor = RecordingBorderLayout.Destination(rect, RecordingBorderLayout.Displays())
             ?? throw new InvalidOperationException("Không tìm thấy màn hình chứa viền quay.");
         var bounds = RecordingBorderLayout.FrameBounds(rect, excluded, monitor.DpiX / 96d, monitor.DpiY / 96d);
         // Placement moves the HWND before reading WPF's DPI and reasserts these physical bounds.

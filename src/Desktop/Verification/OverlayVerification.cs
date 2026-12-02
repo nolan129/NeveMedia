@@ -134,10 +134,16 @@ internal static class OverlayVerification
     internal static async Task RenderBorders(string output, Window main, MainViewModel model, Action<bool, string> check)
     {
         int baseline = System.Windows.Application.Current.Windows.Count;
+        var realDisplays = RecordingBorderLayout.Displays; uint fakeDpi = 96;
+        // The border now follows real monitors (a removed monitor closes it), so model the fake ones explicitly.
+        RecordingBorderLayout.Displays = () => [new("border-monitor", new(-1600, -100, 1280, 720), fakeDpi, fakeDpi),
+            new("fake-screen", new(-1920, 0, 1920, 1080), 144, 144), new("catch-all", new(-100000, -100000, 200000, 200000), 96, 96)];
+        try {
         foreach (uint dpi in new uint[] { 120, 144 })
         foreach (var kind in new[] { CaptureKind.Region, CaptureKind.Window, CaptureKind.Screen })
         {
-            var source = new CaptureSource("border-monitor", "Fake monitor", kind, new(-1600, -100, 1280, 720), dpi);
+            fakeDpi = dpi;
+            var source = new CaptureSource("border-monitor", "Fake monitor", kind, new(-1600, -100, 1280, 720), dpi, "border-monitor");
             var region = new PixelRect(-1400, 20, 640, 360);
             using var target = kind == CaptureKind.Window ? new NativeTargetWindow() : null;
             if (target is not null) source = source with { NativeTarget = target.Handle.ToString() };
@@ -184,6 +190,8 @@ internal static class OverlayVerification
         if (main is MainWindow { ToolWindows: { } tools })
             foreach (var tool in tools.Windows.Values.ToArray()) tool.Close();
         check(System.Windows.Application.Current.Windows.Count == baseline, "live toggle test releases all overlay windows");
+        }
+        finally { RecordingBorderLayout.Displays = realDisplays; }
     }
 
     private sealed class NoInteraction : IUserInteraction

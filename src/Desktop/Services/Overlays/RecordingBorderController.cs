@@ -13,7 +13,7 @@ internal sealed class RecordingBorderController : IDisposable
     internal RecordingBorderWindow? CurrentWindow => window;
 
     internal RecordingBorderController(Func<IReadOnlyList<CaptureMonitor>>? readDisplays = null) =>
-        this.readDisplays = readDisplays ?? DesktopSnapshot.GetMonitors;
+        this.readDisplays = readDisplays ?? (() => RecordingBorderLayout.Displays());
 
     public void Show(RecordingRequest request)
     {
@@ -92,6 +92,9 @@ internal sealed class RecordingBorderController : IDisposable
 /// <summary>The recorder's region crop is a fixed physical offset within its source monitor.</summary>
 internal static class RecordingBorderLayout
 {
+    /// <summary>Display source; replaced only by --self-test/--render-check to model monitors that do not exist on this machine.</summary>
+    internal static Func<IReadOnlyList<CaptureMonitor>> Displays { get; set; } = DesktopSnapshot.GetMonitors;
+
     internal static (PixelRect Rectangle, uint Dpi)? Source(RecordingRequest request, IReadOnlyList<CaptureMonitor> monitors)
     {
         // Never substitute a neighbouring/replacement display for a removed device.
