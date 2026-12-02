@@ -57,7 +57,7 @@ public class MediaServiceTests
         var encodes = f.Calls.Where(c => c.FileName.Contains("ffmpeg") && c.Arguments[^1].EndsWith(".partial")).ToArray();
         Assert.Equal(2, encodes.Length); Assert.All(encodes, c => Assert.Equal(encoder, c.Value("-c:v")));
         Assert.Equal("712000", encodes[0].Value("-b:v"));
-        Assert.Equal("966896", encodes[1].Value("-b:v"));
+        Assert.Equal(encoder == "hevc_nvenc" ? "1033548" : "966896", encodes[1].Value("-b:v"));
         Assert.All(encodes, c => Assert.DoesNotContain("-multipass", c.Arguments));
         if (nvenc) Assert.All(encodes, c => { Assert.Equal("cbr", c.Value("-rc")); Assert.Null(c.Value("-maxrate")); });
         Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(result.OutputPath!)!, "*.partial"));

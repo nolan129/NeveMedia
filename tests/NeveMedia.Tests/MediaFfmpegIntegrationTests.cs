@@ -14,9 +14,18 @@ public sealed class FfmpegIntegrationFactAttribute : FactAttribute
     public FfmpegIntegrationFactAttribute()
     { if (Environment.GetEnvironmentVariable("NM_FFMPEG_TESTS") != "1") Skip = "Claude cần kiểm thật: đặt NM_FFMPEG_TESTS=1; sandbox không khởi chạy được ffmpeg/ffprobe."; }
 }
+public sealed class FfmpegSourceTheoryAttribute : TheoryAttribute
+{
+    public FfmpegSourceTheoryAttribute()
+    {
+        if (Environment.GetEnvironmentVariable("NM_FFMPEG_TESTS") != "1" ||
+            !File.Exists(Environment.GetEnvironmentVariable("NM_FFMPEG_SOURCE")))
+            Skip = "Đặt NM_FFMPEG_TESTS=1 và NM_FFMPEG_SOURCE=<video thật> để đo dung lượng.";
+    }
+}
 
 /// <summary>Real encoders, real PNG and ffprobe. Opt-in only; no fake runner or synthetic output bytes.</summary>
-public class FfmpegIntegrationTests
+public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [FfmpegIntegrationTheory]
     [InlineData(1_000_000)] [InlineData(2_000_000)]
@@ -45,22 +54,27 @@ public class FfmpegIntegrationTests
     }
 
     /// <summary>Opt-in with NM_FFMPEG_SOURCE=&lt;path to any real video&gt;: compresses a 90 s excerpt to the cap and records the measured numbers.</summary>
-    [FfmpegIntegrationTheory]
-    [InlineData(10_000_000, false)] [InlineData(20_000_000, false)] [InlineData(10_000_000, true)]
+    [FfmpegSourceTheory]
+    [InlineData(10_000_000, false)] [InlineData(20_000_000, false)]
+    [InlineData(10_000_000, true)] [InlineData(20_000_000, true)]
     public async Task Compress_real_world_excerpt_reports_measured_accuracy(long targetBytes, bool h265)
     {
         string? input = Environment.GetEnvironmentVariable("NM_FFMPEG_SOURCE");
-        if (string.IsNullOrWhiteSpace(input) || !File.Exists(input)) return;      // not requested
+        Assert.True(File.Exists(input), "NM_FFMPEG_SOURCE phải trỏ đến video thật.");
         using var f = await RealMediaFixture.CreateAsync(input);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(4));
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = await f.Service.CompressAsync(new(f.Source.Id, CompressMode.TargetSize, targetBytes, QualityPreset.Balanced,
-            h265 ? VideoCodecChoice.H265 : VideoCodecChoice.H264, ContainerChoice.Mp4, 720));
+            h265 ? VideoCodecChoice.H265 : VideoCodecChoice.H264, ContainerChoice.Mp4, 720), cancellationToken: timeout.Token);
         sw.Stop();
         long bytes = result.OutputPath is null ? 0 : await f.ProbeBytesAsync(result.OutputPath);
         string line = $"{DateTime.Now:HH:mm:ss} target={targetBytes:N0} codec={(h265 ? "H265" : "H264")} succeeded={result.Succeeded} targetMet={result.TargetMet} " +
             $"attempts={result.Attempts} bytes={bytes:N0} ({(double)bytes / targetBytes:P1}) time={sw.Elapsed.TotalSeconds:N1}s err={result.Error}";
-        File.AppendAllText(Path.Combine(Path.GetTempPath(), "claude", "ff-exp", "real-results.txt"), line + Environment.NewLine);
-        Assert.True(result.Succeeded, result.Error); Assert.True(result.TargetMet, line); Assert.InRange(bytes, 1, targetBytes);
+        output.WriteLine(line);
+        foreach (var attempt in f.EncodingTrace) output.WriteLine($"encoder={attempt.Encoder} videoBps={attempt.Bitrate} bytes={attempt.Bytes}");
+        Assert.True(result.Succeeded, result.Error); Assert.True(result.TargetMet, line); Assert.InRange(result.Attempts, 1, 3);
+        Assert.Equal(result.ActualBytes, bytes); Assert.Equal(new FileInfo(result.OutputPath!).Length, bytes);
+        Assert.InRange(bytes, targetBytes * 95 / 100, targetBytes);
     }
     private static IReadOnlyList<NeveMedia.Application.Ai.SubtitleCue> RealCues() =>
     [
@@ -120,6 +134,7 @@ public class FfmpegIntegrationTests
         public StorageFixture Storage { get; } = new();
         public MediaArtifact Source { get; private set; } = null!;
         public IMediaToolsService Service { get; private set; } = null!;
+        public List<(string Encoder, long Bitrate, long Bytes)> EncodingTrace { get; } = [];
         private object tools = null!, runner = null!;
         private string Tool(string key) => (string)tools.GetType().GetProperty(key)!.GetValue(tools)!;
         public static async Task<RealMediaFixture> CreateAsync(string? realInput = null)
@@ -132,8 +147,16 @@ public class FfmpegIntegrationTests
                 fixture.runner = MediaRuntime.New("ProcessRunner");
                 string path = Path.Combine(fixture.Storage.DirectoryPath, "clip mẫu có tiếng.mp4");
                 if (realInput is not null)
-                    await fixture.RunAsync(fixture.Tool("FfmpegPath"), ["-hide_banner", "-nostdin", "-n", "-v", "error", "-ss", "600", "-t", "90",
-                        "-i", realInput, "-c", "copy", "-movflags", "+faststart", path]);
+                {
+                    var inputInfo = await fixture.ReadInfoAsync(realInput);
+                    long start = inputInfo.DurationUs >= 690_000_000 ? 600_000_000 : 0;
+                    // Normalize only the benchmark fixture to 30 fps; production keeps the source frame rate.
+                    // Re-encoding also avoids damaged/non-keyframe starts from stream-copy excerpts.
+                    await fixture.RunAsync(fixture.Tool("FfmpegPath"), ["-hide_banner", "-nostdin", "-n", "-v", "error",
+                        "-ss", MediaEncodingPolicy.Seconds(start), "-t", "90", "-i", realInput,
+                        "-vf", "fps=30", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+                        "-c:a", "copy", "-movflags", "+faststart", path]);
+                }
                 else
                 await fixture.RunAsync(fixture.Tool("FfmpegPath"), ["-hide_banner", "-nostdin", "-n", "-v", "error",
                     "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
@@ -143,10 +166,22 @@ public class FfmpegIntegrationTests
                 fixture.Source = new(EntityId.New(), 1, path, ArtifactOwnership.ImportedReference, fixture.Storage.Clock.UtcNow, ArtifactState.Ready)
                 { Bytes = new FileInfo(path).Length, DurationUs = info.DurationUs, Streams = info.Streams, IntegrityStatus = IntegrityStatus.Verified };
                 await fixture.Storage.Save(fixture.Source);
-                fixture.Service = MediaRuntime.Service(fixture.Storage, fixture.runner, tools: fixture.tools);
+                fixture.Service = MediaRuntime.Service(fixture.Storage, MediaRuntime.FakeRunner(fixture.TraceAsync), tools: fixture.tools);
                 return fixture;
             }
             catch { fixture.Dispose(); throw; }
+        }
+        // Instrument the real runner; no command result or output bytes are simulated.
+        private async Task<object> TraceAsync(MediaProcessCall call, Action<string>? stdout, CancellationToken ct)
+        {
+            var command = MediaRuntime.New("ProcessCommand", call.FileName, call.Arguments, true);
+            var task = (Task)MediaRuntime.Call(runner, "RunAsync", command, stdout, ct)!;
+            await task;
+            var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
+            if (call.Value("-b:v") is { } bitrate && call.Arguments[^1].EndsWith(".partial", StringComparison.Ordinal))
+                EncodingTrace.Add((call.Value("-c:v")!, long.Parse(bitrate, System.Globalization.CultureInfo.InvariantCulture),
+                    File.Exists(call.Arguments[^1]) ? new FileInfo(call.Arguments[^1]).Length : 0));
+            return result;
         }
         private async Task<string> RunAsync(string executable, IReadOnlyList<string> args)
         {

@@ -140,6 +140,7 @@ internal sealed class MediaFfmpegFixture : IDisposable
     public StorageFixture Storage { get; } = new();
     public MediaProbeInfo Info { get; set; } = MediaPolicyTests.Info() with { DurationUs = 10_000_000 };
     public Queue<long> OutputSizes { get; } = new([900_000]);
+    public Func<long, long>? SizeFromVideoBitrate { get; set; }
     public List<MediaProcessCall> Calls { get; } = [];
     public bool NvencWorks { get; set; } = true;
     public bool FailOutputProbe { get; set; }
@@ -180,7 +181,10 @@ internal sealed class MediaFfmpegFixture : IDisposable
         if (call.Arguments.Contains("-encoders")) return MediaRuntime.Result(stdout: " V..... h264_nvenc NVENC H264\n V..... hevc_nvenc NVENC HEVC\n V..... libx264 CPU H264\n V..... libx265 CPU HEVC\n");
         if (call.Value("-f") == "lavfi") return MediaRuntime.Result(NvencWorks || !call.Value("-c:v")!.EndsWith("nvenc") ? 0 : 1, stderr: "init failed");
         string destination = call.Arguments[^1];
-        using (var stream = File.Create(destination)) stream.SetLength(OutputSizes.Count == 0 ? 900_000 : OutputSizes.Dequeue());
+        long outputBytes = SizeFromVideoBitrate is not null && call.Value("-b:v") is { } bps
+            ? SizeFromVideoBitrate(long.Parse(bps, System.Globalization.CultureInfo.InvariantCulture))
+            : OutputSizes.Count == 0 ? 900_000 : OutputSizes.Dequeue();
+        using (var stream = File.Create(destination)) stream.SetLength(outputBytes);
         if (OnEncode is not null) await OnEncode(destination, ct);
         if (FailEncode) return MediaRuntime.Result(1, stderr: "encode failed");
         var size = call.Value("-vf")?.Split(',')[0].Split('=')[1].Split(':');
