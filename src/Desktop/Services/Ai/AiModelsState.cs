@@ -34,10 +34,10 @@ public sealed class AiModelsState(IModelManager manager, IAiRuntimeProbe probe) 
         try
         {
             var result = await probe.ProbeAsync();
-            RuntimeWarning = result.MissingPackages.Count > 0 || result.Error is not null || !result.PythonFound;
-            RuntimeUpdateCommand = result.MissingPackages.Count > 0 ? AiRuntimeHealth.UpdateCommand : "";
-            Runtime = $"Runtime AI: {(result.MissingPackages.Count > 0 ? "thiếu gói" : result.PythonFound && result.Error is null ? "sẵn sàng" : "cần kiểm tra")} · Python {result.PythonVersion ?? (result.PythonFound ? "đã tìm thấy" : "không tìm thấy")} · CUDA: {(result.CudaAvailable ? "có" : "không khả dụng")} · GPU: {result.GpuName ?? "chưa nhận diện"}";
-            if (result.MissingPackages.Count > 0) Runtime += "\n" + AiRuntimeHealth.MissingMessage(result.MissingPackages);
+            RuntimeWarning = result.HasPackageIssues || result.Error is not null || !result.PythonFound;
+            RuntimeUpdateCommand = result.HasPackageIssues ? AiRuntimeHealth.UpdateCommand : "";
+            Runtime = $"Runtime AI: {(result.HasPackageIssues ? "thiếu gói / sai phiên bản" : result.PythonFound && result.Error is null ? "sẵn sàng" : "cần kiểm tra")} · Python {result.PythonVersion ?? (result.PythonFound ? "đã tìm thấy" : "không tìm thấy")} · CUDA: {(result.CudaAvailable ? "có" : "không khả dụng")} · GPU: {result.GpuName ?? "chưa nhận diện"}";
+            if (AiRuntimeHealth.PackageMessage(result) is { } packages) Runtime += "\n" + packages;
             else if (result.Error is not null) Runtime += "\n" + result.Error;
         }
         catch (Exception error) { RuntimeWarning = true; RuntimeUpdateCommand = ""; Runtime = "Lỗi kiểm tra runtime: " + error.Message; }

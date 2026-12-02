@@ -39,12 +39,18 @@ public sealed class AiRuntimeProbe(IAiWorkerClient worker, AiRuntimeLocator? loc
                 var reply = await session.CommandAsync("ProbeRuntime", new { }, cancellationToken: ct);
                 var info = reply.Read<RuntimeInfo>();
                 var missing = info.MissingPackages ?? [];
-                string? error = missing.Count > 0 ? AiRuntimeHealth.MissingMessage(missing)
-                    : string.IsNullOrWhiteSpace(info.Ctranslate2) || string.IsNullOrWhiteSpace(info.FasterWhisper)
+                var status = new AiRuntimeStatus(true, location.PythonPath, info.CudaAvailable, info.GpuName, null)
+                {
+                    MissingPackages = missing, PythonVersion = info.PythonVersion,
+                    Packages = info.Packages ?? new Dictionary<string, string>(),
+                    PackageRequirements = info.PackageRequirements ?? new Dictionary<string, string>(),
+                    OutdatedPackages = info.OutdatedPackages ?? []
+                };
+                string? error = AiRuntimeHealth.PackageMessage(status) ??
+                    (string.IsNullOrWhiteSpace(info.Ctranslate2) || string.IsNullOrWhiteSpace(info.FasterWhisper)
                     ? "Runtime thiếu ctranslate2/faster-whisper. Mở Cài đặt > Model & Tài nguyên để cài runtime."
-                    : info.CudaAvailable ? null : "Không có CUDA khả dụng; AI dùng CPU. Kiểm tra driver/CUDA trong Cài đặt > Model & Tài nguyên.";
-                return new AiRuntimeStatus(true, location.PythonPath, info.CudaAvailable, info.GpuName, error)
-                { MissingPackages = missing, PythonVersion = info.PythonVersion };
+                    : info.CudaAvailable ? null : "Không có CUDA khả dụng; AI dùng CPU. Kiểm tra driver/CUDA trong Cài đặt > Model & Tài nguyên.");
+                return status with { Error = error };
             }, cancellationToken);
         }
         catch (OperationCanceledException) { throw; }
@@ -52,5 +58,7 @@ public sealed class AiRuntimeProbe(IAiWorkerClient worker, AiRuntimeLocator? loc
         { return new(true, location.PythonPath, false, null, "Không khởi chạy được AI runtime (" + (e is AiWorkerException w ? w.Code : e.GetType().Name) + "). Mở Cài đặt > Model & Tài nguyên."); }
     }
     private sealed record RuntimeInfo(bool CudaAvailable, string? GpuName, string? Ctranslate2, string? FasterWhisper,
-        string? PythonVersion, IReadOnlyList<string>? MissingPackages);
+        string? PythonVersion, IReadOnlyList<string>? MissingPackages,
+        IReadOnlyDictionary<string, string>? Packages, IReadOnlyDictionary<string, string>? PackageRequirements,
+        IReadOnlyList<AiPackageMismatch>? OutdatedPackages);
 }

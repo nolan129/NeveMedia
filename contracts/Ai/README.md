@@ -20,6 +20,35 @@ M3b adds a separate binary audio pipe (`MTA1` header, spec 12.5); M3a reads the 
 | `CancelJob` | `{jobId}` | `JobCancelled{jobId}` (stops within ~1 s; partial cues already emitted stay valid) |
 | `Shutdown` | `{}` | process exits 0 |
 
+### Runtime package health (optional v1 fields)
+
+`RuntimeInfo` also returns `packages: {distribution: installedVersion}` (from
+`importlib.metadata`, absent distributions omitted), `missingPackages: [distribution]`,
+`packageRequirements: {distribution: "==version"|">=version"}`, and
+`outdatedPackages: [{name, requiredVersion, installedVersion}]`. Missing and outdated
+lists are disjoint. `missingPackages` remains a string array for older hosts.
+All added fields are optional: older workers without them retain their existing
+capability checks; older hosts ignore unknown fields. No protocol version change.
+
+The worker reads the **current app's shipped** `workers/ai/requirements*.txt` on
+each probe. These manifests use stable numeric `==` or `>=` pins, comments, and
+the `sys_platform == 'win32'` marker; other syntax fails explicitly. Comparisons
+are numeric, accept release zero padding/local wheel suffixes, reject pre/dev
+releases for stable pins, and allow post releases for `>=`. No weights are loaded
+and no package installation, repair or download occurs in a probe.
+
+Settings > Model & Resources shows every applicable missing/outdated distribution
+with its required/installed version. Subtitle Start blocks only required packages:
+`jinja2`/`transformers` for Qwen translation, `sentencepiece` for NLLB translation,
+other non-NVIDIA requirements for all subtitle engines. NVIDIA wheel mismatches
+remain visible in Settings but do not block CPU fallback. No translation means
+no translation-only requirement blocks Start.
+
+The update instruction is `workers\ai\Install-AiRuntime.ps1` (run from the app/repo
+directory in PowerShell 7). Only when explicitly run by the user, the installer
+creates a missing venv or synchronizes an existing venv to the shipped requirements.
+The app never executes the installer. Recheck runtime in Settings after updating.
+
 ## Events (worker -> host)
 `WorkerReady{pythonVersion}`, `RuntimeInfo`, `DownloadProgress`, `DownloadDone`, `ModelsLoaded`, `ModelsUnloaded`,
 `JobProgress{jobId, fraction, processedUs, cueCount, realtimeFactor, stage:"decode"|"vad"|"asr"|"translate"}`,

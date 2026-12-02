@@ -7,10 +7,11 @@
 param([string]$Python = 'py', [string[]]$PythonArgs = @('-3.12'))
 $ErrorActionPreference = 'Stop'
 $target = Join-Path $env:LOCALAPPDATA 'NeveMedia\Runtimes\ai'
-if (Test-Path (Join-Path $target 'Scripts\python.exe')) { Write-Host "Runtime already exists: $target"; exit 0 }
-New-Item -ItemType Directory -Force $target | Out-Null
-& $Python @PythonArgs -m venv $target
-if ($LASTEXITCODE) { throw 'Cannot create venv (is Python 3.12 installed?)' }
+if (-not (Test-Path (Join-Path $target 'Scripts\python.exe'))) {
+    New-Item -ItemType Directory -Force $target | Out-Null
+    & $Python @PythonArgs -m venv $target
+    if ($LASTEXITCODE) { throw 'Cannot create venv (is Python 3.12 installed?)' }
+}
 $py = Join-Path $target 'Scripts\python.exe'
 & $py -m pip install --upgrade pip
 & $py -m pip install -r (Join-Path $PSScriptRoot 'requirements.txt')

@@ -7,6 +7,42 @@ namespace NeveMedia.Windows.Tests;
 
 public class RtHealthPresentationTests
 {
+    [Fact]
+    public async Task Runtime_shows_wrong_and_missing_versions_and_clears_after_reprobe()
+    {
+        var probe = new SubtitleFixture.Probe { Value = new(true, "python", true, "RTX", null)
+        {
+            MissingPackages = ["jinja2"], PackageRequirements = new Dictionary<string, string> { ["jinja2"] = "==3.1.6" },
+            OutdatedPackages = [new("transformers", "==5.24.1", "5.0.0")]
+        } };
+        dynamic state = State(new Models(), probe); await state.ProbeAsync();
+        Assert.True((bool)state.RuntimeWarning);
+        Assert.Contains("jinja2 (cần ==3.1.6, chưa cài)", (string)state.Runtime);
+        Assert.Contains("transformers (cần ==5.24.1, đang có 5.0.0)", (string)state.Runtime);
+        Assert.Equal(AiRuntimeHealth.UpdateCommand, (string)state.RuntimeUpdateCommand);
+        probe.Value = probe.Value with { MissingPackages = [] }; await state.ProbeAsync();
+        Assert.True((bool)state.RuntimeWarning); Assert.Contains("sai phiên bản", (string)state.Runtime);
+        probe.Value = probe.Value with { OutdatedPackages = [] }; await state.ProbeAsync();
+        Assert.False((bool)state.RuntimeWarning); Assert.Equal("", (string)state.RuntimeUpdateCommand);
+    }
+
+    [Fact]
+    public async Task Start_reports_qwen_version_but_allows_nllb_and_transcript()
+    {
+        var engine = new SubtitleFixture.Engine(); var models = new SubtitleFixture.Models();
+        models.Values.Add(SubtitleFixture.Model("qwen", ModelKind.Translation));
+        var value = new AiRuntimeStatus(true, "python", true, null, null)
+            { OutdatedPackages = [new("transformers", "==5.24.1", "5.0.0")] };
+        var probe = new SubtitleFixture.Probe { Value = value with { Error = AiRuntimeHealth.PackageMessage(value) } };
+        dynamic session = SubtitleFixture.Session(engine, models, probe);
+        session.TranslationEngine = TranslationEngines.Qwen;
+        SubtitleFixture.Set(session, "TargetLanguage", 1); await session.GenerateAsync();
+        Assert.Equal(0, engine.Calls); Assert.Contains("transformers (cần ==5.24.1, đang có 5.0.0)", (string)session.Status);
+        session.TranslationEngine = TranslationEngines.Nllb; await session.GenerateAsync(); Assert.Equal(1, engine.Calls);
+        session.TranslationEngine = TranslationEngines.Qwen;
+        SubtitleFixture.Set(session, "TargetLanguage", 0); await session.GenerateAsync(); Assert.Equal(2, engine.Calls);
+    }
+
     private sealed class Models : IModelManager
     {
         public ModelStatus Value = SubtitleFixture.Model("small", ModelKind.Asr);

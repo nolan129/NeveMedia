@@ -56,9 +56,15 @@ public interface IModelLocation
 
 public sealed record ModelIntegrity(bool Ok, IReadOnlyList<string> FailedFiles, string? Error);
 
+public sealed record AiPackageMismatch(string Name, string RequiredVersion, string InstalledVersion);
+
 public sealed record AiRuntimeStatus(bool PythonFound, string? PythonPath, bool CudaAvailable, string? GpuName, string? Error)
 {
     public IReadOnlyList<string> MissingPackages { get; init; } = [];
+    public IReadOnlyDictionary<string, string> Packages { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> PackageRequirements { get; init; } = new Dictionary<string, string>();
+    public IReadOnlyList<AiPackageMismatch> OutdatedPackages { get; init; } = [];
+    public bool HasPackageIssues => MissingPackages.Count > 0 || OutdatedPackages.Count > 0;
     public string? PythonVersion { get; init; }
 }
 public interface IAiRuntimeProbe { Task<AiRuntimeStatus> ProbeAsync(CancellationToken cancellationToken = default); }
