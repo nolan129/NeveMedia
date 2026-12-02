@@ -67,7 +67,7 @@ internal static class ShellVerification
             check(window.InputBindings.OfType<KeyBinding>().All(binding => !binding.Gesture.Matches(window, input)), "text input preserves player key " + key);
         }
     }
-    private sealed class TestPlayer : IPlayerService
+    internal sealed class TestPlayer : IPlayerService
     {
         public PlayerSnapshot Snapshot { get; private set; } = new();
         public IReadOnlyList<PlayerTrack> Tracks { get; } = [new("1", "audio", "Tiếng Việt", "vi"), new("2", "sub", "Phụ đề Việt", "vi")];

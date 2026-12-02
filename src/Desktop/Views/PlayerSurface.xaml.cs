@@ -23,6 +23,7 @@ public partial class PlayerSurface : UserControl
     public PlayerSurface()
     {
         InitializeComponent();
+        SpeedMenu.Closed += (_, _) => RevealControls();
         PreviewKeyDown += MarkKey;
         Loaded += OnLoaded; Unloaded += OnUnloaded;
         Video.Loaded += async (_, _) => { if (model is not null && (!PreviewMode || SourcePath is not null)) await model.Attach(Video.Child); };
@@ -43,7 +44,7 @@ public partial class PlayerSurface : UserControl
         Video.PointerMoved += RevealControls;
         PreviewMouseMove += (_, _) => RevealControls();
         PreviewKeyDown += (_, e) => { RevealControls(); if (e.Key == Key.Escape) { ExitFullscreen(); e.Handled = true; } };
-        hideControls.Tick += (_, _) => { if (fullscreen is not null && !Transport.IsMouseOver && !Transport.IsKeyboardFocusWithin) Transport.Visibility = Visibility.Collapsed; hideControls.Stop(); };
+        hideControls.Tick += (_, _) => { if (fullscreen is not null && !Transport.IsMouseOver && !Transport.IsKeyboardFocusWithin && !SpeedMenu.IsOpen) Transport.Visibility = Visibility.Collapsed; hideControls.Stop(); };
     }
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -81,6 +82,17 @@ public partial class PlayerSurface : UserControl
         catch (Exception error) { value.Fail(error); }
     }
     private bool seeking;
+    private void OpenSpeedMenu(object sender, RoutedEventArgs e)
+    {
+        SpeedMenu.PlacementTarget = SpeedButton;
+        SpeedMenu.IsOpen = true;
+    }
+    private void VolumeWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (DataContext is not PlayerPlaybackViewModel value || e.Delta == 0) return;
+        var command = e.Delta > 0 ? value.VolumeUpCommand : value.VolumeDownCommand;
+        if (command.CanExecute(null)) { command.Execute(null); e.Handled = true; }
+    }
     private void MarkKey(object sender, KeyEventArgs e)
     {
         if (PreviewMode || model is null || e.OriginalSource is TextBox || Keyboard.Modifiers != ModifierKeys.None) return;

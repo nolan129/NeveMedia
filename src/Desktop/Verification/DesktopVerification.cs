@@ -55,6 +55,7 @@ internal static class DesktopVerification
         await RecordingCaptureVerification.Run(output, render, Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);
+        if (!render) await PlayerTransportVerification.Run(output, false, Check);
         await PlayerNativeVerification.Run(output, Check);
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");
         Check(settings.EstimatedBytesPerMinute == 7_980_000, "default preset uses 8.4 decimal MB estimate");
@@ -144,6 +145,7 @@ internal static class DesktopVerification
         using TextWriterTraceListener listener = new(bindings);
         PresentationTraceSources.DataBindingSource.Listeners.Add(listener);
         PresentationTraceSources.DataBindingSource.Switch.Level = SourceLevels.Warning;
+        await PlayerTransportVerification.Run(output, true, check);
         MainWindow window = new() { DataContext = model, ShowActivated = false, Opacity = 0 };
         System.Windows.Application.Current.MainWindow = window;
         window.Show();
