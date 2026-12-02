@@ -13,20 +13,25 @@ public sealed class CaptureTranslationService(Func<string> fileEngine, IEnumerab
 {
     private readonly IReadOnlyDictionary<string, ITextTranslator> cloud = translators.ToDictionary(t => t.EngineId);
     public IReadOnlyList<ITextTranslator> EnglishTranslators { get; init; } = [];
+    public ITranslationKeyStore? Keys { get; init; }
+    public ITextTranslationService? Local { get; init; }
     public string Description => TranslationEngines.IsCloud(fileEngine())
-        ? $"Engine file: {fileEngine()} · Văn bản OCR sẽ được gửi tới dịch vụ cloud."
-        : $"Engine file: {fileEngine()} · Dịch local";
-    public Task<string> TranslateAsync(string text, string source, string target, CancellationToken ct)
+        ? $"Engine file: {fileEngine()} · Có key: gửi văn bản OCR tới cloud; thiếu key: NLLB-600M local."
+        : "Dịch bằng NLLB-600M local · Văn bản OCR được xử lý trên máy.";
+    public async Task<string> TranslateAsync(string text, string source, string target, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         string engine = fileEngine();
-        if (cloud.TryGetValue(engine, out var translator))
+        if (TranslationEngines.IsCloud(engine) && cloud.TryGetValue(engine, out var translator) &&
+            (Keys is null || await Keys.HasKeyAsync(engine, ct)))
         {
             if (target == "en") translator = EnglishTranslators.FirstOrDefault(t => t.EngineId == engine) ?? translator;
-            return translator.TranslateAsync(text, source, target, [], ct);
+            try { return await translator.TranslateAsync(text, source, target, [], ct); }
+            catch (TranslationException error) when (error.Code == "NoKey" && Local is not null)
+            { /* The key may have been removed between the check and the call. */ }
         }
-        // The current worker protocol has no standalone text-translation command. Do not silently switch engines.
-        throw new InvalidOperationException($"Engine file '{engine}' chưa hỗ trợ dịch văn bản OCR độc lập qua worker AI. Chọn Google NMT/Gemini và thêm API key trong Cài đặt > Phụ đề AI > Dịch phụ đề.");
+        if (Local is null) throw new InvalidOperationException("Dịch NLLB local chưa khả dụng qua worker AI. Kiểm tra Cài đặt > Model & Tài nguyên.");
+        return (await Local.TranslateAsync([text], source, target, ct))[0];
     }
 }
 

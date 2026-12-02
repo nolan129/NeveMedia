@@ -301,6 +301,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
     {
         ("ProbeRuntime", "RuntimeInfo") or ("DownloadModel", "DownloadDone") or ("LoadModels", "ModelsLoaded") or
         ("UnloadModels", "ModelsUnloaded") or ("TranscribeFile", "JobDone" or "JobCancelled") or ("CancelJob", "JobCancelled") => true,
+        ("LoadTextTranslator", "ModelsLoaded") or ("TranslateText", "TextTranslated" or "JobCancelled") => true,
         ("StartLive", "LiveStarted") or ("StopLive", "LiveStopped") => true,
         ("Warmup", "WarmedUp" or "UnknownCommand") => true,
         _ => false

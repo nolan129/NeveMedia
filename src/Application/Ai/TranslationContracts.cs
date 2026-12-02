@@ -27,6 +27,13 @@ public interface ITextTranslator
         IReadOnlyList<string> previousSourceLines, CancellationToken cancellationToken = default);
 }
 
+/// <summary>Standalone local NLLB translation; preserves paragraph order and never installs models.</summary>
+public interface ITextTranslationService
+{
+    Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, string sourceLanguage,
+        string targetLanguage, CancellationToken cancellationToken = default);
+}
+
 public sealed class TranslationException(string code, string message, Exception? inner = null) : Exception(message, inner)
 {
     /// <summary>NoKey, InvalidKey, QuotaExceeded, RateLimited, Network, BadResponse, UnsupportedLanguage.</summary>
