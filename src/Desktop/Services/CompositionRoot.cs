@@ -148,10 +148,12 @@ internal sealed class CompositionRoot : IDisposable
             model.Settings.ConfigureTranslation(translationSettings);
             SubtitleGateway.For(model).TranslationSettings = translationSettings;
             await translationSettings.InitializeAsync();
-            capture.TranslationService = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
+            var captureTranslation = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
             {
+                Keys = translationKeys,
                 EnglishTranslators = translators.Select(t => (ITextTranslator)new CaptureEnglishTranslator(t.EngineId, translationHttp, translationKeys, translationUsage)).ToArray()
             };
+            capture.TranslationService = captureTranslation;
             void DispatchLive(Action action)
             {
                 if (!dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(action);
@@ -187,6 +189,11 @@ internal sealed class CompositionRoot : IDisposable
                 const string ModelsRootSetting = "ai.modelsRoot";
                 string? savedModelsRoot = await storage.Store.ExecuteAsync(s => Task.FromResult(s.GetSetting(ModelsRootSetting)));
                 var aiModels = new ModelManager(aiWorker, string.IsNullOrWhiteSpace(savedModelsRoot) || !Path.IsPathFullyQualified(savedModelsRoot) ? null : savedModelsRoot);
+                capture.TranslationService = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
+                {
+                    Keys = translationKeys, EnglishTranslators = captureTranslation.EnglishTranslators,
+                    Local = new TextTranslationService(aiModels, aiWorker)
+                };
                 var aiProbe = new AiRuntimeProbe(aiWorker, aiLocator);
                 var subtitles = new SubtitleService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);

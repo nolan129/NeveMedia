@@ -151,6 +151,24 @@ class ModelStore:
                 raise original from cleanup
             raise
 
+    def load_text_translator(self, request):
+        from .mt import CachedTranslator, NllbTranslator
+        spec = request.get("translator")
+        self.validate_spec(spec)
+        if spec.get("kind", "nllb") != "nllb":
+            raise WorkerError("InvalidRequest", "Dịch văn bản độc lập chỉ hỗ trợ NLLB-600M local.")
+        if not (Path(spec["path"]) / "model.bin").is_file() or not (Path(spec["path"]) / "tokenizer.json").is_file():
+            raise WorkerError("ModelMissing", "Thiếu model.bin hoặc tokenizer.json của model dịch NLLB-600M local.")
+        self.unload()
+        configure_cuda()
+        try:
+            started = time.monotonic()
+            self.translator = CachedTranslator((self.mt_factory or NllbTranslator)(spec))
+            return dict(asrLoadSeconds=0, translatorLoadSeconds=time.monotonic() - started)
+        except Exception:
+            self.unload()
+            raise
+
     def release_asr(self):
         asr, self.asr = self.asr, None
         try:

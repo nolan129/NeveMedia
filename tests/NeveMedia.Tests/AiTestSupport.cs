@@ -21,6 +21,7 @@ internal sealed class AiTemp : IDisposable
 }
 internal sealed class AiFakeClient : IAiWorkerClient, IAiWorkerSession
 {
+    public AiActivityGate Activities => AiActivityGate.For(this);
     private readonly SemaphoreSlim gate = new(1);
     public readonly HashSet<string> Using = [];
     public readonly List<(string Type, JsonElement Payload)> Commands = [];

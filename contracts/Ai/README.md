@@ -14,6 +14,8 @@ M3b adds a separate binary audio pipe (`MTA1` header, spec 12.5); M3a reads the 
 | `DownloadModel` | `{modelId, repository, revision, targetDir, allowPatterns?}` | `DownloadProgress{modelId, fraction, bytesDone, bytesTotal, file}` ... `DownloadDone{modelId, files:[{name,bytes,sha256}]}` or `JobFailed` |
 | `LoadModels` | `{asr:{id, path, device:"cuda"|"cpu", computeType}, translator:{id, path, device, computeType}|null}` | `ModelsLoaded{asrLoadSeconds, translatorLoadSeconds, vramMiB}` or `JobFailed{code:"OutOfMemory"|"ModelMissing"|...}` (fallback chain is decided by the HOST) |
 | `UnloadModels` | `{}` | `ModelsUnloaded` |
+| `LoadTextTranslator` | `{translator:{id,path,kind:"nllb",device:"cpu",computeType:"int8"}}` | `ModelsLoaded` or `JobFailed`; unloads previous models, loads only installed NLLB-600M (no ASR, no download) |
+| `TranslateText` | `{jobId,texts:[string,...],sourceLanguage:"auto"\|iso,targetLanguage:iso}` | `TextTranslated{translations:[string,...]}` (same order), or `JobFailed` / `JobCancelled` |
 | `TranscribeFile` | `{jobId, path, audioStreamIndex?, sourceLanguage:"auto"|iso, targetLanguage:null|iso, startUs?, endUs?, vad:true, beamSize?:1}` | `JobProgress`*, `CueFinal`*, `JobDone` or `JobFailed` |
 | `CancelJob` | `{jobId}` | `JobCancelled{jobId}` (stops within ~1 s; partial cues already emitted stay valid) |
 | `Shutdown` | `{}` | process exits 0 |
@@ -31,6 +33,8 @@ M3b adds a separate binary audio pipe (`MTA1` header, spec 12.5); M3a reads the 
 - Time: cue times are media timeline microseconds (decoded stream start offset normalised to 0 = start of file; `startUs` range requests are relative to the same timeline).
 
 ## M3b-0: translation engines (ADR M3b-0)
+Standalone text translation accepts 1–64 nonblank paragraphs (total <=32768 characters); the existing NLLB per-paragraph token limit fails with `TranslationTooLong`, never silently truncates. `auto` uses CJK -> zh, Vietnamese characters -> vi, otherwise en; callers should provide a known ISO source. Requires `LoadTextTranslator` first. Existing NLLB language mapping, cache and number/name validation apply; any paragraph failure fails the whole request (no partial list). Missing local model/tokenizer returns `ModelMissing`; inference never installs/downloads. `CancelJob{jobId}` uses the existing process cancellation path. The host reserves `AiActivityGate` exclusively against live/file/verification work and uses the existing 60-second idle shutdown. Screenshot Translate keeps Google/Gemini with a saved key; missing key or either local selection uses NLLB-600M CPU, including vi->en. Qwen text translation is not implemented.
+
 Host-visible engine ids: `nllb`, `qwen` (local, in worker), `google-nmt`, `gemini-flash-lite` (cloud, in host). See `src/Application/Ai/TranslationContracts.cs`.
 - `LoadModels.translator` gains `kind: "nllb"|"qwen"` (default `nllb`). `qwen` is DEFERRED: LoadModels only validates the spec and keeps it; the model is loaded after ASR.
 - Deferred engine (`qwen`) job flow in `TranscribeFile` when `targetLanguage` is set: phase 1 emits every ASR cue as `CueFinal{revision:1,status:"translationPending",translatedText:null}` (streams to UI);

@@ -10,13 +10,14 @@ public sealed class AiActivityGate
     private int files;
     private bool live;
     private bool verification;
-    public bool IsBusy { get { lock (sync) return live || files != 0 || verification; } }
+    private bool text;
+    public bool IsBusy { get { lock (sync) return live || files != 0 || verification || text; } }
     public static AiActivityGate For(IAiWorkerClient client) => Gates.GetValue(client, _ => new());
     public IDisposable? TryEnter(bool isLive)
     {
         lock (sync)
         {
-            if (verification || live || isLive && files != 0) return null;
+            if (verification || text || live || isLive && files != 0) return null;
             if (isLive) live = true; else files++;
             return new Reservation(this, isLive);
         }
@@ -25,9 +26,26 @@ public sealed class AiActivityGate
     {
         lock (sync)
         {
-            if (live || files != 0 || verification) return null;
+            if (live || files != 0 || verification || text) return null;
             verification = true;
             return new Verification(this);
+        }
+    }
+    public IDisposable? TryEnterText()
+    {
+        lock (sync)
+        {
+            if (live || files != 0 || verification || text) return null;
+            text = true;
+            return new TextReservation(this);
+        }
+    }
+    private sealed class TextReservation(AiActivityGate owner) : IDisposable
+    {
+        private int released;
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref released, 1) == 0) lock (owner.sync) owner.text = false;
         }
     }
     private sealed class Verification(AiActivityGate owner) : IDisposable

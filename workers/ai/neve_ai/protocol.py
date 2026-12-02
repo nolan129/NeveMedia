@@ -20,7 +20,7 @@ from .errors import WorkerError, failure
 MAX_FRAME = 256 * 1024
 EMPTY_ID = str(uuid.UUID(int=0))
 COMMANDS = {"ProbeRuntime", "DownloadModel", "LoadModels", "UnloadModels", "TranscribeFile", "CancelJob", "Shutdown",
-            "StartLive", "StopLive", "Warmup"}
+            "StartLive", "StopLive", "Warmup", "LoadTextTranslator", "TranslateText"}
 
 
 class ProtocolError(ValueError):
@@ -157,6 +157,11 @@ def dispatch(kind, payload, models, emit, cancel):
         download_model(payload, emit, cancel)
     elif kind == "LoadModels":
         emit("ModelsLoaded", models.load(payload))
+    elif kind == "LoadTextTranslator":
+        emit("ModelsLoaded", models.load_text_translator(payload))
+    elif kind == "TranslateText":
+        from .text import translate_text
+        emit("TextTranslated", translate_text(payload, models.translator, cancel))
     elif kind == "UnloadModels":
         models.unload()
         emit("ModelsUnloaded", {})
@@ -198,7 +203,7 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
                     models.unload()
                 emit(event, body)
             try:
-                if kind == "LoadModels":
+                if kind in ("LoadModels", "LoadTextTranslator"):
                     warmup.done.wait()
                 if kind == "StartLive":
                     validate_start(payload)
@@ -243,7 +248,7 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
                 dispatch(kind, payload, models, job_emit, cancel)
             except Exception as exc:
                 code, message = failure(exc)
-                if kind == "LoadModels" and code == "RuntimeError":
+                if kind in ("LoadModels", "LoadTextTranslator") and code == "RuntimeError":
                     code, message = "ModelLoadFailed", "Không nạp được model local."
                 emit("JobFailed", dict(code=code, message=message, terminal=False, **(
                     {key: payload[key] for key in ("jobId", "liveId") if key in payload})))
