@@ -106,3 +106,11 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Build sandbox: `dotnet build NeveMedia.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false`.
 - Kiem tra: build 0 loi/0 canh bao; Recorder 110/110; loi RecordingTests 26/26; Windows CameraPreferencesTests + RecordingCaptureTests + RecordingControllerLifecycleTests 27/27.
   Test fake + render WPF trong bo nho (`src/Desktop/artifacts/camera-recording-panel.png`), khong NativeClipboardTests/ca Windows suite.
+
+## Dot 4 (2026-12-02 toi) - gop main
+- Xong + gop main: nut Dich dung NLLB-600M local khi cloud thieu key/chon local (lenh worker LoadTextTranslator/TranslateText, TextTranslationService, khoa AiActivityGate; chay that en->vi, zh->vi dung).
+- Xong + gop main: nen H.265 theo dung luong dat >=95% (do that RTX 2060, clip 90s 720p30: 10 MB -> 96,83%, 20 MB -> 98,46%, 3 lan thu); H.264 giu 97-98%.
+- Xong + gop main: polish player (nhan toc do '1x', icon SymbolIcon); Build-Portable (-FfmpegSource, -OutDir, chep workers/ai day du, buoc kiem 16 muc; chua thu ffmpeg essentials that, goi mau 352 MB voi ffmpeg full); Camera PiP (xem muc tren).
+- Sua khi gop: kiem render CAP-50 cu khang dinh bang quay KHONG co 'Camera' -> doi thanh co Camera.
+- Test sau gop: build 0/0; Recorder 110; loi RecordingTests 26; Windows camera/capture 154; self-test exit 0; render-check 378 pass/0 fail. Chua chay toan bo bo test cua main sau dot 4.
+- Dot 5 (aihealth: kiem phien ban goi runtime AI muc app; meter: AudioMeter native + AudioGap; dpi: ra soat DPI/da man hinh): 3 Codex chet vi workspace het credit luc 20:47, chua ghi file nao. Hen giao lai 21:30 (reset OAM 21:28:58). Brief: %TEMP%\delegate\nevemedia-dot5, worktree NeveMedia.wt\{aihealth,meter,dpi}.

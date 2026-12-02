@@ -41,3 +41,8 @@
 ## ADR Camera dot 4 (2026-12-02, delta cua Claude)
 - Dung overlay PiP SRL 7.0.1; chi canh bao/fallback khi kiem thiet bi, dung overlay hoac khoi dong bao loi. Chap nhan khong phat hien mat hinh giua luc quay.
 - Luu cung recording.captureOptions, khong migration/dependency moi, khong preview UI hay track rieng; chi tiet CAPTURE_SHELL_DESIGN.md muc 2.7.
+
+## ADR Dot 4 (2026-12-02)
+- Nut Dich: engine cloud co key -> cloud; thieu key hoac chon local -> NLLB-600M local qua worker AI (khong gui van ban di dau); fallback tu dong khi key bi go giua chung.
+- H.265 NVENC nham 98% muc tieu, noi suy tuyen tinh tu hai lan do, bat dau dung khi >=95% va <= muc tieu; toi da 3 lan thu. TargetMet van chi dung khi byte that <= muc tieu.
+- Moi worker song song chay trong git worktree rieng (NeveMedia.wt\<viec>, nhanh dw/<viec>); gop bang merge --no-ff; test UI/clipboard chay sau khi het worker.

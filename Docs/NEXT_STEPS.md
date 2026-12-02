@@ -99,3 +99,10 @@
 1. Claude kiem webcam/capture that: chon giua hai camera, 4 goc/3 co, nguon monitor/window/region, MP4/GIF, pause/resume va nho tuy chon khi mo app lai.
 2. Kiem thiet bi mat truoc Start/loi khoi dong duoc SRL bao: man hinh van quay, canh bao vang. Mat hinh giua luc quay khong can phat hien (muc 2.7).
 3. Desktop --self-test can libmpv-2.dll/dependency; sandbox chua co. Build dung cac co da ghi trong PROJECT_STATE neu bi chan quyen ghi.
+
+## Sau dot 4 (2026-12-02 toi)
+1. Dot 5 dang cho Codex het han muc ngan (reset 21:28:58, da hen 21:30): aihealth, meter (AudioMeter/AudioGap), dpi. Xong thi Claude kiem diff + build/test + gop.
+2. Claude chay toan bo test tren main khi khong con worker.
+3. Anh kiem bang mat: Camera PiP bang webcam that (2 camera, 4 goc/3 co, fallback khi camera bi chiem); nut Dich khong key (NLLB local); thanh dieu khien player moi/icon; bang quay Ctrl+Shift+A.
+4. Con lai: ffmpeg essentials de giam portable (chua co ban essentials tren may), thu H.265 tren MKV/clip khac, test clipboard chap chon (nguyen nhan: nhieu tien trinh cung cham clipboard).
+5. Sau do: live theo tung ung dung, soft subtitle theo doan, glossary/LLM (M4), nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
