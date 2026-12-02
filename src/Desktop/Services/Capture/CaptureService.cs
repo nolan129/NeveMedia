@@ -30,7 +30,7 @@ public sealed class CaptureService : IDisposable
     {
         this.store = store; Notice = notice; dispatcher = Dispatcher.CurrentDispatcher;
         hotkey = new(Open, Report);
-        handlers = new ICaptureModeHandler[] { new ScreenshotModeHandler(), new UpcomingCaptureModeHandler(CaptureMode.Scrolling),
+        handlers = new ICaptureModeHandler[] { new ScreenshotModeHandler(), new ScrollModeHandler(() => Preferences, Report),
             new UpcomingCaptureModeHandler(CaptureMode.Recording), new UpcomingCaptureModeHandler(CaptureMode.Ocr) }.ToDictionary(x => x.Mode);
         Settings = new(this);
     }

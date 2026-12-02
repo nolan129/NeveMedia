@@ -106,7 +106,57 @@ internal static class CaptureVerification
         check(Enumerable.Range(20, 25).Any(y => Enumerable.Range(1, 28).Any(x => wrappedPixels[(y * 73 + x) * 4 + 2] > 150)),
             "capture exported text keeps editor wrap width");
 
+        // CAP-30..33: synthetic pixels only. These checks never call BitBlt or install a mouse hook.
+        var scrollPixels = new byte[73 * 550 * 4]; new Random(811).NextBytes(scrollPixels);
+        for (int i = 3; i < scrollPixels.Length; i += 4) scrollPixels[i] = 255;
+        ScrollFrame ScrollCrop(int y) => new(73, 180, scrollPixels.AsSpan(y * 73 * 4, 180 * 73 * 4).ToArray());
+        var scrollStart = ScrollStitcher.Start(ScrollCrop(0));
+        var scrollResult = ScrollStitcher.Append(scrollStart, ScrollCrop(71));
+        check(scrollResult.Appended && scrollResult.Shift == 71 && scrollResult.State.Height == 251, "scroll positive displacement appends new rows");
+        check(ScrollStitcher.Compose(scrollResult.State).Pixels.AsSpan().SequenceEqual(scrollPixels.AsSpan(0, 251 * 73 * 4)), "scroll composition is pixel-exact");
+        check(!ScrollStitcher.Append(scrollResult.State, ScrollCrop(71)).Appended && !ScrollStitcher.Append(scrollResult.State, ScrollCrop(30)).Appended,
+            "scroll unchanged and upward frames are rejected");
+        var scrollImage = ScrollScreenCapture.Bitmap(ScrollStitcher.Compose(scrollResult.State));
+        var longDocument = new AnnotationDocument();
+        longDocument.Add(new(AnnotationTool.Rectangle, [new(2, 220), new(30, 245)], new(0xFFFF4040, 2, 16, 8)));
+        var longAnnotated = new AnnotationRenderer(scrollImage).Compose(longDocument);
+        check(longAnnotated.PixelWidth == 73 && longAnnotated.PixelHeight == 251, "scroll annotation exports original dimensions");
+        byte[] longPixels = new byte[73 * 251 * 4]; longAnnotated.CopyPixels(longPixels, 73 * 4, 0);
+        check(longPixels[(230 * 73 + 2) * 4 + 2] == 255, "scroll annotation retains coordinates below first viewport");
+        using (var stream = new MemoryStream(CaptureImageOutput.Encode(longAnnotated, "png")))
+            check(BitmapFrame.Create(stream).PixelHeight == 251, "scroll PNG export retains long-image height");
+        var maximumPixels = new byte[17 * ScrollStitcher.MaximumHeight * 4];
+        for (int i = 3; i < maximumPixels.Length; i += 4) maximumPixels[i] = 255;
+        var maximumDocument = new AnnotationDocument();
+        maximumDocument.Add(new(AnnotationTool.Line, [new(1, 29995), new(15, 29995)], new(0xFFFF4040, 2, 16, 8)));
+        var maximumImage = new AnnotationRenderer(ScrollScreenCapture.Bitmap(new(17, 30000, maximumPixels))).Compose(maximumDocument);
+        var lastRows = new byte[17 * 10 * 4]; maximumImage.CopyPixels(new(0, 29990, 17, 10), lastRows, 17 * 4, 0);
+        check(maximumImage.PixelHeight == 30000 && lastRows[(5 * 17 + 8) * 4 + 2] == 255, "scroll renderer reaches annotated 30000px bottom");
+        check(ScrollPreviewLayout.Place(new(0, 0, 1920, 1080), new(1700, 100, 200, 600), 300, 500).X == 1392,
+            "scroll preview falls back to left of region");
+
         if (!render) return;
+        var scrollPanel = ScrollModeHandler.CreatePanel(() => { });
+        scrollPanel.Measure(new(720, 180)); scrollPanel.Arrange(new Rect(new Point(), scrollPanel.DesiredSize)); scrollPanel.UpdateLayout();
+        Save(scrollPanel, Path.Combine(output, "scroll-start.png"));
+        check(Descendants(scrollPanel).OfType<TextBlock>().Any(t => t.Text == "Cuộn chuột trong vùng chọn để chụp dài thêm") &&
+            Descendants(scrollPanel).OfType<Button>().Any(b => Equals(b.Content, "Bắt đầu chụp cuộn")), "scroll start action and hint render");
+        var scrollPreview = new ScrollPreviewPanel(300);
+        scrollPreview.Update(ScrollScreenCapture.Bitmap(ScrollStitcher.Preview(scrollResult.State)), 251);
+        scrollPreview.Measure(new(300, 450)); scrollPreview.Arrange(new(0, 0, 300, 450)); scrollPreview.UpdateLayout();
+        Save(scrollPreview, Path.Combine(output, "scroll-preview.png"));
+        check(Descendants(scrollPreview).OfType<TextBlock>().Any(t => t.Text == "Cao: 251 px"), "scroll preview shows physical height");
+        var scrollEditor = new ScrollAnnotationWindow(scrollImage, new());
+        var scrollBody = (FrameworkElement)scrollEditor.Content; scrollEditor.Content = null;
+        // Render an un-margined host so the content's outer margin does not crop its output buttons.
+        var scrollContent = new Border { Child = scrollBody };
+        scrollContent.Measure(new(940, 700)); scrollContent.Arrange(new(0, 0, 940, 700)); scrollContent.UpdateLayout();
+        Save(scrollContent, Path.Combine(output, "scroll-editor.png"));
+        check(scrollEditor is Wpf.Ui.Controls.FluentWindow && scrollEditor.Title == "Ảnh chụp cuộn" &&
+            Descendants(scrollContent).OfType<ScrollViewer>().Any(), "scroll editor uses themed regular window and scroll viewer");
+        check(Descendants(scrollContent).OfType<Button>().Any(b => Equals(b.Content, "Lưu vào clipboard")) &&
+            Descendants(scrollContent).OfType<Button>().Any(b => Equals(b.Content, "Đóng")), "scroll editor exposes output and close actions");
+        scrollEditor.Close();
         // Offscreen control rendering only: never take desktop screenshots or show a capture overlay during verification.
         var tools = new CaptureAnnotationToolbar();
         check(tools.ToolButtonCount == 8 && tools.UpcomingButtonCount == 7, "capture toolbar phase-one and disabled phase-two tools");

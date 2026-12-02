@@ -5,6 +5,15 @@ namespace NeveMedia.Desktop.Services.Capture;
 
 internal static class CaptureNative
 {
+    [StructLayout(LayoutKind.Sequential)] internal struct MouseHookData
+    { public NativeMethods.Point Point; public uint MouseData, Flags, Time; public nuint ExtraInfo; }
+    internal delegate nint LowLevelMouseCallback(int code, nint message, nint data);
+    [DllImport("user32.dll", SetLastError = true)] internal static extern nint SetWindowsHookExW(int type, LowLevelMouseCallback callback, nint module, uint thread);
+    [DllImport("user32.dll", SetLastError = true)] internal static extern bool UnhookWindowsHookEx(nint hook);
+    [DllImport("user32.dll")] internal static extern nint CallNextHookEx(nint hook, int code, nint message, nint data);
+    [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] internal static extern nint GetModuleHandleW(string? module);
+    [DllImport("dwmapi.dll")] internal static extern int DwmFlush();
     [StructLayout(LayoutKind.Sequential)] internal struct Rect { public int Left, Top, Right, Bottom; public readonly PixelRect Pixels => new(Left, Top, Right - Left, Bottom - Top); }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] internal struct MonitorInfo
     { public int Size; public Rect Monitor, Work; public uint Flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
