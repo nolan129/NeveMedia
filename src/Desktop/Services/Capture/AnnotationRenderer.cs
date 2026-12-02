@@ -34,6 +34,10 @@ public sealed class AnnotationRenderer
                 var v = a - b; if (v.Length < 0.01) break; v.Normalize(); var normal = new Vector(-v.Y, v.X);
                 double head = Math.Max(12, item.Style.Width * 4);
                 dc.DrawLine(pen, b, b + v * head + normal * head * 0.5); dc.DrawLine(pen, b, b + v * head - normal * head * 0.5); break;
+            case AnnotationTool.Highlighter:
+                brush = new SolidColorBrush(Color.FromArgb(102, brush.Color.R, brush.Color.G, brush.Color.B));
+                pen = new Pen(brush, item.Style.Width) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round };
+                goto case AnnotationTool.Freehand;
             case AnnotationTool.Freehand:
                 if (item.Points.Count == 1) dc.DrawEllipse(brush, null, a, item.Style.Width / 2, item.Style.Width / 2);
                 else
@@ -104,9 +108,24 @@ public sealed class AnnotationRenderer
         using (var dc = visual.RenderOpen())
         {
             dc.PushClip(new RectangleGeometry(new(0, 0, original.PixelWidth, original.PixelHeight)));
-            dc.DrawImage(original, new(0, 0, original.PixelWidth, original.PixelHeight)); Draw(dc, document.Objects); dc.Pop();
+            dc.DrawImage(original, new(0, 0, original.PixelWidth, original.PixelHeight)); Draw(dc, document.Objects);
+            DrawWatermark(dc, document.WatermarkText); dc.Pop();
         }
         var bitmap = new RenderTargetBitmap(original.PixelWidth, original.PixelHeight, 96, 96, PixelFormats.Pbgra32);
         bitmap.Render(visual); bitmap.Freeze(); return bitmap;
+    }
+
+    public void DrawWatermark(DrawingContext dc, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        var text = Text(value, 24, new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)));
+        var shadow = Text(value, 24, new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)));
+        double diagonal = Math.Sqrt((double)original.PixelWidth * original.PixelWidth + (double)original.PixelHeight * original.PixelHeight);
+        dc.PushClip(new RectangleGeometry(new(0, 0, original.PixelWidth, original.PixelHeight)));
+        dc.PushTransform(new RotateTransform(-30, original.PixelWidth / 2.0, original.PixelHeight / 2.0));
+        for (double y = -diagonal; y < diagonal * 2; y += 100)
+            for (double x = -diagonal; x < diagonal * 2; x += Math.Max(180, text.Width + 70))
+            { dc.DrawText(shadow, new(x + 1, y + 1)); dc.DrawText(text, new(x, y)); }
+        dc.Pop(); dc.Pop();
     }
 }

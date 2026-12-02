@@ -6,6 +6,7 @@ namespace NeveMedia.Desktop.Services.Capture;
 
 public sealed record CapturePreferences(string Hotkey = "Ctrl+Shift+A", string OcrLanguage = "auto", string? SaveFolder = null, string ImageFormat = "png")
 {
+    public string WatermarkText { get; init; } = Environment.MachineName + " / " + Environment.UserName;
     public string Folder => SaveFolder ?? DefaultFolder;
     public static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures, Environment.SpecialFolderOption.DoNotVerify), "NeveMedia");
     public static Task<CapturePreferences> LoadAsync(IArtifactStore store) => store.ExecuteAsync(s =>
@@ -16,7 +17,8 @@ public sealed record CapturePreferences(string Hotkey = "Ctrl+Shift+A", string O
         string format = s.GetSetting("capture.imageFormat") ?? "png";
         return Task.FromResult(new CapturePreferences(CaptureHotkey.TryParse(hotkey, out var key) ? key.ToString() : "Ctrl+Shift+A",
             language is "auto" or "vi" or "en" or "zh" ? language : "auto",
-            folder is not null && Path.IsPathFullyQualified(folder) ? folder : null, format is "png" or "jpg" ? format : "png"));
+            folder is not null && Path.IsPathFullyQualified(folder) ? folder : null, format is "png" or "jpg" ? format : "png")
+            { WatermarkText = s.GetSetting("capture.watermarkText") ?? Environment.MachineName + " / " + Environment.UserName });
     });
     public Task SaveAsync(IArtifactStore store) => store.ExecuteAsync(async s =>
     {
@@ -24,6 +26,7 @@ public sealed record CapturePreferences(string Hotkey = "Ctrl+Shift+A", string O
         {
             s.SetSetting("capture.hotkey", Hotkey); s.SetSetting("capture.ocrLanguage", OcrLanguage);
             s.SetSetting("capture.saveFolder", Folder); s.SetSetting("capture.imageFormat", ImageFormat);
+            s.SetSetting("capture.watermarkText", WatermarkText);
             return Task.CompletedTask;
         });
         return true;

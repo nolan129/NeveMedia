@@ -46,6 +46,11 @@ public sealed class CaptureSettingsView : UserControl
         folder.SetBinding(TextBox.TextProperty, new Binding(nameof(CaptureSettingsViewModel.SaveFolder)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus });
         row.Children.Add(folder); panel.Children.Add(row);
         Label("Định dạng ảnh"); panel.Children.Add(Choice(nameof(CaptureSettingsViewModel.ImageFormat), [("png", "PNG"), ("jpg", "JPG")]));
+        Label("Nội dung watermark");
+        var watermark = new TextBox { MinWidth = 350, MaxLength = 160, Padding = new(8), Background = CaptureChrome.Panel, Foreground = Brushes.White, BorderBrush = Brushes.DimGray };
+        System.Windows.Automation.AutomationProperties.SetName(watermark, "Nội dung watermark");
+        watermark.SetBinding(TextBox.TextProperty, new Binding(nameof(CaptureSettingsViewModel.WatermarkText)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus });
+        panel.Children.Add(watermark);
         var error = new TextBlock { Foreground = System.Windows.Media.Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap, Margin = new(0, 12, 0, 0) };
         error.SetBinding(TextBlock.TextProperty, nameof(CaptureSettingsViewModel.Error)); panel.Children.Add(error);
         Content = panel;

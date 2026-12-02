@@ -65,6 +65,7 @@ internal sealed class CaptureOverlayWindow : Window
         tools.ToolChanged += () => { CommitText(); PlacePanels(); Redraw(); };
         tools.OptionsChanged += () => { if (textEditor is not null) { textStyle = tools.DrawingStyle; textEditor.FontSize = textStyle.FontSize / scaleY; textEditor.Foreground = StyleBrush(textStyle); } Redraw(); };
         tools.Undo += Undo; tools.Copy += () => _ = Output(false); tools.Save += () => _ = Output(true); tools.Cancel += session.Dispose;
+        tools.ActionRequested += ToolAction;
         tools.SizeChanged += (_, _) => PlacePanels();
         surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
         surface.LostMouseCapture += (_, _) =>
@@ -144,11 +145,11 @@ internal sealed class CaptureOverlayWindow : Window
     internal void Reset()
     {
         CancelGesture(); DiscardText(); region = null; cropRegion = null; renderer = null; document.Clear(); tools.Select(AnnotationTool.None);
-        tools.Visibility = Visibility.Collapsed; RemoveModePanel(); Redraw();
+        tools.SetWatermark(false); tools.Visibility = Visibility.Collapsed; RemoveModePanel(); Redraw();
     }
     internal void CloseFromSession()
     {
-        if (closing) return; closing = true; CancelGesture(); DiscardText(); Close();
+        if (closing) return; closing = true; CancelGesture(); DiscardText(); RemoveModePanel(); Close();
     }
     private void CancelGesture()
     {
@@ -159,7 +160,44 @@ internal sealed class CaptureOverlayWindow : Window
     {
         modes.SetMode(session.Mode); tools.Select(AnnotationTool.None); UpdatePresentation(); Redraw();
     }
-    private void RemoveModePanel() { if (modePanel is not null) root.Children.Remove(modePanel); modePanel = null; }
+    private void RemoveModePanel()
+    {
+        if (modePanel is IDisposable lifetime) lifetime.Dispose();
+        if (modePanel is not null) { modePanel.SizeChanged -= ModePanelSizeChanged; root.Children.Remove(modePanel); }
+        modePanel = null;
+    }
+    private void ModePanelSizeChanged(object sender, SizeChangedEventArgs e) => PlacePanels();
+    private void ShowPanel(FrameworkElement panel)
+    {
+        RemoveModePanel(); tools.Visibility = Visibility.Collapsed; centeredModePanel = false;
+        modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; root.Children.Add(panel); PlacePanels();
+    }
+    private void ToolAction(string action)
+    {
+        if (outputBusy || region is not { } r) return;
+        CommitText();
+        try
+        {
+            switch (action)
+            {
+                case "Watermark":
+                    document.WatermarkText = document.WatermarkText is null ? session.Preferences.WatermarkText : null;
+                    tools.SetWatermark(document.WatermarkText is not null); Redraw(); break;
+                case "Ghim lên màn hình":
+                    var pin = new PinnedImageWindow(Renderer().Compose(document), r, session.Preferences, session.Notice);
+                    session.Dispose(); pin.Show(); break;
+                case "Ảnh thành văn bản": session.SetMode(Services.Capture.CaptureMode.Ocr); break;
+                case "Dịch":
+                    if (session.PresentTranslation(this, r).Panel is { } translation) ShowPanel(translation);
+                    break;
+                case "Đọc mã QR":
+                    var crop = new CroppedBitmap(Frame.Image, OcrModeLogic.CropRect(r, Screen, Frame.Image.PixelWidth, Frame.Image.PixelHeight)); crop.Freeze();
+                    ShowPanel(new QrResultPanel(crop, session.Dispose)); break;
+                case "Chụp cuộn": session.SetMode(Services.Capture.CaptureMode.Scrolling); break;
+            }
+        }
+        catch (Exception error) { session.Notice("Không mở được công cụ: " + error.Message); }
+    }
     private void UpdatePresentation()
     {
         RemoveModePanel(); tools.Visibility = Visibility.Collapsed;
@@ -167,7 +205,7 @@ internal sealed class CaptureOverlayWindow : Window
         var presentation = session.Present(this, r);
         centeredModePanel = presentation.Centered;
         if (presentation.Annotations) tools.Visibility = Visibility.Visible;
-        else if (presentation.Panel is { } panel) { modePanel = panel; root.Children.Add(panel); }
+        else if (presentation.Panel is { } panel) { modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; root.Children.Add(panel); }
         PlacePanels(); tools.SetCanUndo(document.CanUndo);
     }
     private void PlacePanels()
@@ -200,7 +238,7 @@ internal sealed class CaptureOverlayWindow : Window
         session.SelectionWindow?.CommitText();
         if (session.SelectionWindow is { HasRegion: true } active && active != this) { e.Handled = true; return; }
         session.Select(this); session.Hover(this); pointer = At(e); Activate(); surface.Focus();
-        if (region is { } r && CaptureGeometry.Contains(r, pointer) && e.ClickCount == 2 && session.Mode == Services.Capture.CaptureMode.Screenshot)
+        if (modePanel is null && region is { } r && CaptureGeometry.Contains(r, pointer) && e.ClickCount == 2 && session.Mode == Services.Capture.CaptureMode.Screenshot)
         { e.Handled = true; _ = Output(false); return; }
         dragStart = pointer; dragged = false; creating = false; handle = RegionHandle.None;
         if (region is { } current)
@@ -219,7 +257,7 @@ internal sealed class CaptureOverlayWindow : Window
             else { e.Handled = true; Redraw(); return; }
         }
         else { creating = true; detected = CaptureGeometry.Detect(session.Snapshot.Windows, Screen, pointer); }
-        pressed = true; tools.Visibility = Visibility.Collapsed; if (modePanel is not null) modePanel.Visibility = Visibility.Collapsed;
+        pressed = true; tools.Visibility = Visibility.Collapsed; RemoveModePanel();
         surface.CaptureMouse(); e.Handled = true; Redraw();
     }
     private void Move(object sender, MouseEventArgs e)
@@ -231,7 +269,7 @@ internal sealed class CaptureOverlayWindow : Window
             if (preview is not null && region is not null)
             {
                 var point = InRegion(pointer);
-                if (preview.Tool is AnnotationTool.Freehand or AnnotationTool.Mosaic)
+                if (preview.Tool is AnnotationTool.Freehand or AnnotationTool.Mosaic or AnnotationTool.Highlighter)
                 { if (stroke[^1] != point) stroke.Add(point); }
                 else { if (stroke.Count == 1) stroke.Add(point); else stroke[1] = point; }
                 preview = new(preview.Tool, stroke, strokeStyle);
@@ -288,7 +326,7 @@ internal sealed class CaptureOverlayWindow : Window
         if (outputBusy) return;
         if (e.Key == Key.C && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { _ = (session.HoverWindow ?? this).CopyColor(); e.Handled = true; }
         else if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { Undo(); e.Handled = true; }
-        else if (e.Key == Key.Enter && session.Mode == Services.Capture.CaptureMode.Screenshot && region is not null) { _ = Output(false); e.Handled = true; }
+        else if (e.Key == Key.Enter && modePanel is null && session.Mode == Services.Capture.CaptureMode.Screenshot && region is not null) { _ = Output(false); e.Handled = true; }
         else if (region is { } r && !pressed)
         {
             int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
@@ -390,6 +428,7 @@ internal sealed class CaptureOverlayWindow : Window
                 dc.PushTransform(new TranslateTransform(local.X, local.Y));
                 dc.PushClip(new RectangleGeometry(new(0, 0, r.Width, r.Height)));
                 Renderer().Draw(dc, document.Objects); if (preview is not null) Renderer().Draw(dc, preview);
+                Renderer().DrawWatermark(dc, document.WatermarkText);
                 dc.Pop(); dc.Pop();
             }
             dc.DrawRectangle(null, new Pen(Blue, 2), local);

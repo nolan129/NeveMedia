@@ -43,76 +43,82 @@ public static class OcrModeLogic
 
 public sealed class OcrModeHandler(IOcrService ocr, Func<CapturePreferences> preferences) : ICaptureModeHandler
 {
-    private static readonly Brush PanelBrush = new SolidColorBrush(Color.FromRgb(31, 34, 40));
-    private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0x3B, 0x82, 0xF6));
     public CaptureMode Mode => CaptureMode.Ocr;
+    public CaptureModePresentation Present(CaptureModeContext context) => Present(context, null);
+    public CaptureModePresentation PresentTranslation(CaptureModeContext context, ICaptureTranslationService? translation) =>
+        Present(context, translation, true);
 
-    public CaptureModePresentation Present(CaptureModeContext context)
+    private CaptureModePresentation Present(CaptureModeContext context, ICaptureTranslationService? translation, bool translate = false)
     {
-        var cancel = new CancellationTokenSource();
-        var title = new TextBlock { Text = "Ảnh thành văn bản", FontSize = 15, Foreground = Brushes.Gainsboro, VerticalAlignment = VerticalAlignment.Center };
-        var close = new Button { Content = "✕", ToolTip = "Đóng", Width = 28, Height = 28, Background = Brushes.Transparent, BorderThickness = new(0),
-            Foreground = Brushes.Gainsboro, Cursor = System.Windows.Input.Cursors.Hand };
-        close.Click += (_, _) => context.Close();
+        var state = new OcrPanelState(ocr, translation, translate);
+        var panel = new CaptureResultPanel(state);
+        var body = new StackPanel { Margin = new(16, 12, 16, 14), Width = 380 };
         var header = new DockPanel { Margin = new(0, 0, 0, 10) };
-        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close); header.Children.Add(title);
-
-        var ring = new Wpf.Ui.Controls.ProgressRing { IsIndeterminate = true, Width = 18, Height = 18, Margin = new(0, 0, 10, 0) };
-        var statusText = new TextBlock { Text = "Đang nhận dạng…", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        var status = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 6, 0, 12) };
-        status.Children.Add(ring); status.Children.Add(statusText);
-
-        var text = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 60, MaxHeight = 240,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Transparent, Foreground = Brushes.White,
-            BorderThickness = new(0), FontSize = 14, Visibility = Visibility.Collapsed };
-        System.Windows.Automation.AutomationProperties.SetName(text, "Văn bản nhận dạng được");
-
-        var edit = new Button { Content = "Chỉnh sửa", Padding = new(14, 6, 14, 6), Margin = new(0, 0, 8, 0), IsEnabled = false };
-        var copy = new Button { Content = "Sao chép", Padding = new(14, 6, 14, 6), Background = Accent, Foreground = Brushes.White, BorderThickness = new(0), IsEnabled = false };
-        edit.Click += (_, _) => { text.IsReadOnly = false; text.BorderThickness = new(1); text.Focus(); text.CaretIndex = text.Text.Length; edit.IsEnabled = false; };
-        copy.Click += async (_, _) =>
+        var close = new Button { Content = "✕", Width = 28, Height = 28, ToolTip = "Đóng" };
+        close.Click += (_, _) => { panel.Dispose(); context.Close(); };
+        DockPanel.SetDock(close, Dock.Right); header.Children.Add(close);
+        header.Children.Add(new TextBlock { Text = translate ? "Dịch" : "Ảnh thành văn bản", FontSize = 15, Foreground = Brushes.White });
+        body.Children.Add(header);
+        if (translate) body.Children.Add(new TextBlock { Text = translation?.Description ?? "Dịch vụ dịch chưa khả dụng.",
+            Foreground = Brushes.Silver, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
+        var ring = new Wpf.Ui.Controls.ProgressRing { IsIndeterminate = true, Width = 18, Height = 18, Margin = new(0, 0, 8, 0) };
+        var statusText = new TextBlock { Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+        var status = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 0, 0, 8) };
+        status.Children.Add(ring); status.Children.Add(statusText); body.Children.Add(status);
+        if (translate) body.Children.Add(new TextBlock { Text = "Gốc", Foreground = Brushes.Silver });
+        var text = TextBox("Văn bản nhận dạng được"); body.Children.Add(text);
+        TextBox? translated = null;
+        if (translate)
         {
-            try
-            {
-                CaptureTextOutput.Copy(text.Text);
-                copy.Content = "Đã sao chép"; await Task.Delay(1500); copy.Content = "Sao chép";
-            }
+            body.Children.Add(new TextBlock { Text = "Bản dịch", Foreground = Brushes.Silver, Margin = new(0, 8, 0, 0) });
+            translated = TextBox("Bản dịch"); body.Children.Add(translated);
+        }
+        var edit = new Button { Content = "Chỉnh sửa", Padding = new(12, 6, 12, 6), Margin = new(0, 0, 8, 0), IsEnabled = false };
+        var copy = new Button { Content = translate ? "Sao chép bản dịch" : "Sao chép", Padding = new(12, 6, 12, 6), IsEnabled = false };
+        edit.Click += (_, _) => { text.IsReadOnly = false; text.Focus(); text.CaretIndex = text.Text.Length; edit.IsEnabled = false; };
+        copy.Click += (_, _) =>
+        {
+            try { CaptureTextOutput.Copy(translated?.Text ?? text.Text); copy.Content = "Đã sao chép"; }
             catch (Exception error) { statusText.Text = "Không sao chép được: " + error.Message; status.Visibility = Visibility.Visible; ring.Visibility = Visibility.Collapsed; }
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new(0, 12, 0, 0) };
-        buttons.Children.Add(edit); buttons.Children.Add(copy);
-
-        var body = new StackPanel { Margin = new(16, 12, 16, 14), Width = 380 };
-        body.Children.Add(header); body.Children.Add(status); body.Children.Add(text); body.Children.Add(buttons);
-        var panel = new Border { Child = body, CornerRadius = new(10), Background = PanelBrush, BorderBrush = Brushes.DimGray, BorderThickness = new(1) };
-        // Re-selecting a region (right click) or closing removes the panel: stop the pending recognition.
-        panel.Unloaded += (_, _) => cancel.Cancel();
-
-        _ = RecognizeAsync();
+        if (!translate) buttons.Children.Add(edit);
+        buttons.Children.Add(copy); body.Children.Add(buttons); panel.Child = body;
+        state.Changed += Refresh;
+        Refresh();
+        _ = state.RunAsync(OcrModeLogic.Crop(context.Frame.Image, context.Frame.Monitor.Bounds, context.Region), OcrModeLogic.Language(preferences().OcrLanguage));
         return new(false, panel);
 
-        async Task RecognizeAsync()
+        void Refresh()
         {
-            try
-            {
-                var image = OcrModeLogic.Crop(context.Frame.Image, context.Frame.Monitor.Bounds, context.Region);
-                var language = OcrModeLogic.Language(preferences().OcrLanguage);
-                var progress = new Progress<OcrProgress>(p => statusText.Text = OcrModeLogic.ProgressText(p));
-                var token = cancel.Token;
-                var result = await Task.Run(() => ocr.RecognizeAsync(image, language, progress, token), token);
-                if (token.IsCancellationRequested) return;
-                status.Visibility = Visibility.Collapsed;
-                text.Text = result.Text.Trim(); text.Visibility = Visibility.Visible;
-                if (text.Text.Length == 0) { status.Visibility = Visibility.Visible; ring.Visibility = Visibility.Collapsed; statusText.Text = "Không tìm thấy chữ trong vùng chọn."; }
-                edit.IsEnabled = copy.IsEnabled = text.Text.Length > 0;
-            }
-            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-            catch (Exception error)
-            {
-                ring.Visibility = Visibility.Collapsed; statusText.Text = OcrModeLogic.ErrorText(error);
-            }
+            statusText.Text = state.Status;
+            status.Visibility = state.Status.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            ring.Visibility = state.Busy ? Visibility.Visible : Visibility.Collapsed;
+            text.Text = state.SourceText;
+            if (translated is not null) translated.Text = state.TranslatedText;
+            edit.IsEnabled = !state.Busy && state.SourceText.Length > 0;
+            copy.IsEnabled = !state.Busy && (translate ? state.TranslatedText : state.SourceText).Length > 0;
+        }
+        static TextBox TextBox(string name)
+        {
+            var box = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MinHeight = 60, MaxHeight = 170,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Transparent, Foreground = Brushes.White, FontSize = 14 };
+            System.Windows.Automation.AutomationProperties.SetName(box, name); return box;
         }
     }
+}
+
+/// <summary>Panel lifetime ends immediately on reselection, including when it has not been loaded yet.</summary>
+internal sealed class CaptureResultPanel : Border, IDisposable
+{
+    private readonly IDisposable lifetime;
+    internal CaptureResultPanel(IDisposable lifetime)
+    {
+        this.lifetime = lifetime; Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)); CornerRadius = new(10);
+        BorderBrush = Brushes.DimGray; BorderThickness = new(1);
+        Unloaded += (_, _) => Dispose();
+    }
+    public void Dispose() => lifetime.Dispose();
 }
 
 /// <summary>Text clipboard for capture panels; retries briefly because another process may hold the clipboard.</summary>

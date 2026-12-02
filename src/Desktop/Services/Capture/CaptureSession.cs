@@ -13,6 +13,7 @@ internal sealed class CaptureSession : IDisposable
     internal CaptureOverlayWindow? SelectionWindow { get; private set; }
     internal CaptureOverlayWindow? HoverWindow { get; private set; }
     internal Action<string> Notice { get; }
+    internal ICaptureTranslationService? TranslationService { get; init; }
     internal event EventHandler? Closed;
     internal CaptureSession(DesktopSnapshot snapshot, CapturePreferences preferences,
         IReadOnlyDictionary<CaptureMode, ICaptureModeHandler> handlers, Action<string> notice)
@@ -51,6 +52,10 @@ internal sealed class CaptureSession : IDisposable
         foreach (var window in windows) window.ModeChanged();
     }
     internal CaptureModePresentation Present(CaptureOverlayWindow window, PixelRect region) => handlers[Mode].Present(new(region, window.Frame, Dispose));
+    internal CaptureModePresentation PresentTranslation(CaptureOverlayWindow window, PixelRect region) =>
+        handlers[CaptureMode.Ocr] is OcrModeHandler ocr
+            ? ocr.PresentTranslation(new(region, window.Frame, Dispose), TranslationService)
+            : handlers[CaptureMode.Ocr].Present(new(region, window.Frame, Dispose));
     internal void Fail(Exception error)
     {
         Notice("Đã dừng lớp phủ chụp màn hình: " + error.Message); Dispose();

@@ -115,12 +115,11 @@ internal sealed class CompositionRoot : IDisposable
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
             await model.Record.InitializeCaptureSettings(storage.Store);
-            capture = new(storage.Store, message => model.AddPlatformNotice(message))
+            capture = new(storage.Store, message => model.AddPlatformNotice(message), new NeveMedia.Infrastructure.Ocr.OcrService())
             { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
             CaptureGateway.Attach(model, capture);
             capture.RegisterModeHandler(new RecordingModeHandler(model));
             var captureService = capture;
-            capture.RegisterModeHandler(new OcrModeHandler(new NeveMedia.Infrastructure.Ocr.OcrService(), () => captureService.Preferences));
             await capture.InitializeAsync();
             model.CaptureHotkeyText = captureService.HotkeyText;
             captureService.HotkeyTextChanged += (_, _) => model.CaptureHotkeyText = captureService.HotkeyText;
@@ -149,6 +148,10 @@ internal sealed class CompositionRoot : IDisposable
             model.Settings.ConfigureTranslation(translationSettings);
             SubtitleGateway.For(model).TranslationSettings = translationSettings;
             await translationSettings.InitializeAsync();
+            capture.TranslationService = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
+            {
+                EnglishTranslators = translators.Select(t => (ITextTranslator)new CaptureEnglishTranslator(t.EngineId, translationHttp, translationKeys, translationUsage)).ToArray()
+            };
             void DispatchLive(Action action)
             {
                 if (!dispatcher.HasShutdownStarted) dispatcher.BeginInvoke(action);
