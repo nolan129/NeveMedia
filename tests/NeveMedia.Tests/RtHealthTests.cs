@@ -7,6 +7,87 @@ namespace NeveMedia.Tests;
 
 public class RtHealthTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Live_start_rejects_package_health_before_worker_or_audio_capture(bool outdated)
+    {
+        await using var fixture = new LiveFixture();
+        fixture.Probe.Status = fixture.Probe.Status with
+        {
+            MissingPackages = outdated ? [] : ["av"],
+            PackageRequirements = new Dictionary<string, string> { ["av"] = "==16.0.1" },
+            OutdatedPackages = outdated ? [new("av", "==16.0.1", "17.0.0")] : []
+        };
+        var error = await Assert.ThrowsAsync<AiWorkerException>(() => fixture.Service.StartAsync(LiveFixture.Request()));
+        Assert.Contains(outdated ? "av (cần ==16.0.1, đang có 17.0.0)" : "av (cần ==16.0.1, chưa cài)", error.Message);
+        Assert.Contains(AiRuntimeHealth.UpdateCommand, error.Message);
+        Assert.Empty(fixture.Worker.Commands); Assert.Equal(0, fixture.Capture.Starts);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Probe_reads_version_health_and_accepts_old_worker(bool modern)
+    {
+        using var temp = new AiTemp();
+        string python = Path.Combine(temp.Root, "python.exe"); File.WriteAllText(python, "");
+        string worker = Path.Combine(temp.Root, "workers", "ai", "neve_ai"); Directory.CreateDirectory(worker);
+        File.WriteAllText(Path.Combine(worker, "__main__.py"), "");
+        object payload = modern ? new
+        {
+            pythonVersion = "3.12.8", cudaAvailable = true, ctranslate2 = "4.9.1", fasterWhisper = "1.2.1",
+            packages = new Dictionary<string, string> { ["transformers"] = "5.0.0" },
+            packageRequirements = new Dictionary<string, string> { ["transformers"] = "==5.24.1", ["jinja2"] = ">=3.1.6" },
+            missingPackages = new[] { "jinja2" },
+            outdatedPackages = new[] { new AiPackageMismatch("transformers", "==5.24.1", "5.0.0") }
+        } : new { cudaAvailable = true, ctranslate2 = "4.9.1", fasterWhisper = "1.2.1" };
+        var client = new AiFakeClient { Handle = (_, _, _, _) => Task.FromResult(AiFakeClient.Reply("RuntimeInfo", payload)) };
+        var status = await new AiRuntimeProbe(client, new(temp.Root, temp.Root, _ => python, temp.Root)).ProbeAsync();
+        Assert.Equal(modern, status.HasPackageIssues);
+        if (modern)
+        {
+            Assert.Equal("5.0.0", status.Packages["transformers"]);
+            Assert.Equal("==5.24.1", status.OutdatedPackages.Single().RequiredVersion);
+            Assert.Contains("jinja2 (cần >=3.1.6, chưa cài)", status.Error);
+            Assert.Contains("transformers (cần ==5.24.1, đang có 5.0.0)", status.Error);
+            Assert.Null(AiRuntimeHealth.StartError(status, TranslationEngines.Nllb, true));
+        }
+        else
+        {
+            Assert.Null(status.Error); Assert.Empty(status.OutdatedPackages);
+            Assert.Empty(status.PackageRequirements); Assert.Empty(status.Packages);
+        }
+    }
+
+    [Theory]
+    [InlineData("av", TranslationEngines.Nllb, false, true)]
+    [InlineData("transformers", TranslationEngines.Qwen, true, true)]
+    [InlineData("transformers", TranslationEngines.Nllb, true, false)]
+    [InlineData("jinja2", TranslationEngines.Qwen, false, false)]
+    [InlineData("nvidia-cudnn-cu12", TranslationEngines.Nllb, false, false)]
+    [InlineData("sentencepiece", TranslationEngines.Nllb, true, true)]
+    [InlineData("future-core", TranslationEngines.Nllb, false, true)]
+    public void Version_health_blocks_only_required_engine_packages(string name, string engine, bool translate, bool blocked)
+    {
+        var status = new AiRuntimeStatus(true, "python", false, null, null)
+        { OutdatedPackages = [new(name, ">=9.0", "1.0")] };
+        var error = AiRuntimeHealth.StartError(status, engine, translate);
+        Assert.Equal(blocked, error is not null);
+        if (blocked) { Assert.Contains("cần >=9.0, đang có 1.0", error); Assert.Contains(AiRuntimeHealth.UpdateCommand, error); }
+    }
+
+    [Fact]
+    public async Task Subtitle_service_rejects_wrong_version_before_loading_models()
+    {
+        using var fixture = new AiServiceFixture();
+        fixture.Probe.Status = fixture.Probe.Status with { OutdatedPackages = [new("av", "==16.0.1", "17.0.0")] };
+        var source = await fixture.Storage.Artifact(expired: false);
+        var result = await fixture.Generate(source);
+        Assert.False(result.Succeeded); Assert.Contains("av (cần ==16.0.1, đang có 17.0.0)", result.Error);
+        Assert.Empty(fixture.Client.Commands);
+    }
+
     [Fact]
     public async Task Probe_preserves_missing_packages_and_gives_exact_update_message()
     {

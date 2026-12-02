@@ -75,7 +75,7 @@ public sealed class SubtitleSession : INotifyPropertyChanged
             bool translation = target == SubtitleTargetLanguage.None || list.Any(m => m.State == ModelInstallState.Installed && MatchesEngine(m));
             // The runtime reports CPU fallback as an informational Error string.
             string? healthError = AiRuntimeHealth.StartError(probe, engine, target != SubtitleTargetLanguage.None);
-            bool runtimeUnavailable = !probe.PythonFound || healthError is not null || probe.MissingPackages.Count == 0 && probe.Error is not null &&
+            bool runtimeUnavailable = !probe.PythonFound || healthError is not null || !probe.HasPackageIssues && probe.Error is not null &&
                 !(!probe.CudaAvailable && probe.Error.StartsWith("Không có CUDA khả dụng; AI dùng CPU.", StringComparison.Ordinal));
             NeedsSetup = runtimeUnavailable || !asr || !translation;
             var missing = new List<string>();
