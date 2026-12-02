@@ -115,7 +115,7 @@ internal static class RecordingCaptureVerification
             start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(started && !start.IsEnabled, "CAP-50 panel renders and starts only once");
             var labels = Descendants(panel).OfType<TextBlock>().Select(x => x.Text).ToArray();
-            check(labels.Contains("Định dạng:") && !labels.Contains("Camera"), "CAP-50 format and audio/mouse options render without Camera");
+            check(labels.Contains("Định dạng:") && labels.Contains("Camera"), "CAP-50 format, audio/mouse and Camera options render");
             var window = new RecordingEditWindow(editor) { ShowActivated = false, Opacity = 0 };
             window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             try
