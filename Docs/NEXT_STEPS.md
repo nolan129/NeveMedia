@@ -106,3 +106,7 @@
 3. Anh kiem bang mat: Camera PiP bang webcam that (2 camera, 4 goc/3 co, fallback khi camera bi chiem); nut Dich khong key (NLLB local); thanh dieu khien player moi/icon; bang quay Ctrl+Shift+A.
 4. Con lai: ffmpeg essentials de giam portable (chua co ban essentials tren may), thu H.265 tren MKV/clip khac, test clipboard chap chon (nguyen nhan: nhieu tien trinh cung cham clipboard).
 5. Sau do: live theo tung ung dung, soft subtitle theo doan, glossary/LLM (M4), nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
+## Audio dot 5 (2026-12-02, dw/meter)
+1. Kiem ngoai sandbox: meter loa/mic/process+mic va endpoint khac mac dinh, peak/dBFS, silence, pause/resume/stop/cancel; GUI thanh dieu khien vung/cua so noi, CPU/pipe khi quay dai.
+2. AudioGap detector DUNG: can lo du lieu continuity/loi rieng nguon tu backend (PTS, discontinuity/underrun, trang thai capture). Khong dung gain=0/timeout callback hoac NAudio thu song song de suy doan. Xem contracts/README.md; duong warning UI da co test fake.
+3. Theo doi test cu FailedStartDisposesHostAndAllowsAnotherStart (timeout 20 s o luot dau khi chay cung loi, sau do nhom lifecycle 14/14). Chua quy nguyen nhan cho thay doi meter; khong tang watchdog de che loi.

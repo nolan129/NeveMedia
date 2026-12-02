@@ -45,7 +45,19 @@ Thiết bị mất/lỗi dựng hoặc khởi động được SRL báo/quá 8s 
 Retry chỉ trước CaptureStarted: dispose attempt lỗi, tua/xóa nội dung stream `.partial` do chính worker vừa CreateNew; không ghi đè artifact sẵn có.
 Không phát hiện mất hình giữa lúc quay hoặc lỗi native SRL không báo; không track/preview camera riêng. Xem thiết kế mục 2.7.
 
-Âm thanh: `mode: off/system/microphone/systemAndMicrophone/application/applicationAndMicrophone`; tùy chọn `systemDeviceId`, `microphoneDeviceId` lấy từ ProbeSources. Hai mode ứng dụng bắt buộc `processId` nguyên dương (Int32). Không chỉ định device ID thì chọn thiết bị mặc định lúc Start; ID không tồn tại làm lỗi, không âm thầm đổi sang thiết bị khác. Meter chưa cung cấp: `audioMeterAvailable: false`, `audioPeak: null`. `AudioGap` có schema cho sourceId/startUs/durationUs/reason; A2 chưa suy đoán gap từ callback PCM không có PTS.
+Âm thanh: `mode: off/system/microphone/systemAndMicrophone/application/applicationAndMicrophone`; tùy chọn `systemDeviceId`, `microphoneDeviceId` lấy từ ProbeSources. Hai mode ứng dụng bắt buộc `processId` nguyên dương (Int32). Không chỉ định device ID thì chọn thiết bị mặc định lúc Start; ID không tồn tại làm lỗi, không âm thầm đổi sang thiết bị khác. Meter native dùng sự kiện tùy chọn `AudioMeter` bên dưới; `audioPeak` cũ vẫn null.
+
+## AudioMeter / AudioGap (đợt 5, dw/meter)
+
+- Reflection trên DLL x64 **7.0.1** đã cài xác nhận `Recorder.OnAudioPacketRecorded`, `AudioDataRecordedEventArgs.AudioData`, `AudioPacketData.Sources`, `AudioPacketSource.Id/Gain/Data`; không có event mức âm lượng riêng hay event lỗi/discontinuity từng nguồn. `RecordableAudioCaptureDevice` kế thừa `CaptureAudioSource`.
+- Nguồn cùng phiên bản: [AudioManager.cpp v7.0.1](https://github.com/sskodje/ScreenRecorderLib/blob/v7.0.1/ScreenRecorderLibNative/AudioManager.cpp) (`MixAudioSamples`, `GrabAudioSamples`, `PadAudio`) và [Recorder.cpp v7.0.1](https://github.com/sskodje/ScreenRecorderLib/blob/v7.0.1/ScreenRecorderLib/Recorder.cpp) (`AudioDataChanged`). `Gain` là peak amplitude do native tính trên PCM16 từng nguồn, sau source volume/silence threshold của SRL; không phải RMS hay độ lớn âm học. Gain vẫn được cung cấp khi `IsAudioPacketPreviewEnabled=false`: không copy buffer PCM, không thu thêm bằng NAudio, không file audio riêng/dependency mới.
+- `WorkerReady.audioMeterAvailable=true` cho biết backend hỗ trợ telemetry; UI chỉ bật meter sau khi nhận giá trị thực. `AudioMeter {systemPeak: number|null, microphonePeak: number|null}` có schema riêng, peak clamp 0..1. `systemPeak` là nguồn process khi dùng mode ứng dụng. Map bằng `AudioSourceBase.ID` của chính nguồn được thêm vào recorder, không theo thứ tự callback, không tách giả từ master peak.
+- Native callback chỉ gộp max vào hai ô dưới lock ngắn, không ghi pipe/chờ UI. Vòng report gửi tối đa 1 meter/100 ms, chỉ trong `Recording`; Progress vẫn khoảng 500 ms. Một writer được await, không queue telemetry; pipe chậm thì peak tiếp tục được gộp. UI cũng chỉ giữ một bản cập nhật đang chờ dispatcher. Pause/finalize/cancel/dispose xóa peak; resume chờ mẫu mới. `off` không phát meter. Event mới tương thích v1: host cũ bỏ qua event lạ; không thêm trường vào snapshot cũ.
+- Peak 0 là silence đo được; null là nguồn không bật/không có giá trị trong kỳ gộp. UI thanh 0..100 tuyến tính và nhãn `20*log10(peak)` dBFS; peak 0 hiện `−∞`, null hiện `—`. Meter chỉ phục vụ quan sát, không can thiệp thu/volume.
+- **Định nghĩa AudioGap yêu cầu:** đoạn trong thời gian đang quay mà có bằng chứng nguồn thu mất thiết bị/luồng, discontinuity hoặc underrun; `sourceId` là nguồn lỗi, `startUs`/`durationUs` theo media clock không gồm pause, `reason` mô tả bằng chứng. Im lặng, gain=0, thiếu packet/nhảy timestamp đơn lẻ không phải bằng chứng gap. Không áp ngưỡng N ms suy đoán khi chưa có heartbeat đáng tin cậy.
+- **DỪNG phát hiện AudioGap native:** managed API 7.0.1 không lộ QPC/PTS, số mẫu gốc, `PaddedBytes`, trạng thái WASAPI/discontinuity hoặc lỗi riêng nguồn; native có thể pad zeros khi thiếu dữ liệu, trong khi loopback im lặng cũng có thể không có mẫu. Poll endpoint hoặc mở NAudio song song không chứng minh luồng SRL đang thu bị đứt/underrun. Không phát gap từ meter hay timeout callback. Cần sửa/đổi backend để cung cấp tín hiệu nguồn gốc trước khi triển khai detector; chưa nghiệm thu phần này.
+- Đường nhận `AudioGap` hiện có đã nối tới cảnh báo vàng qua `RecordingController.Notice`/`PlatformNotice`, không biến thành `Failed`, không pause/stop video. Test gửi sự kiện giả chỉ xác nhận đường hiển thị/cách ly trạng thái, không chứng minh native phát hiện gap.
+- Sandbox không có thiết bị audio/capture thật. Cần kiểm ngoài sandbox: system/mic/cả hai/process+mic, chọn endpoint khác mặc định, tiếng lớn/nhỏ/im lặng, peak/dB và pause/resume/stop/cancel, UI vùng/cửa sổ nổi; đo CPU và độ trễ pipe khi quay dài. Rút thiết bị/đứt luồng/underrun vẫn là phần detector đã dừng, không được báo là hoàn thành.
 
 ## F3 — REC-07 / REC-09 (2026-11-27)
 
@@ -72,7 +84,7 @@ Khung giữ tỷ lệ, không upscale, làm tròn xuống số chẵn. `customPr
 
 ## Events và vòng đời
 
-`WorkerReady`, `CaptureStarted`, `CapturePaused`, `CaptureResumed`, `CaptureStopped`, `ArtifactFinalizing`, `ArtifactReady`, `Progress`, `Warning`, `AudioGap`, `JobFailed` đều có schema payload riêng.
+`WorkerReady`, `CaptureStarted`, `CapturePaused`, `CaptureResumed`, `CaptureStopped`, `ArtifactFinalizing`, `ArtifactReady`, `Progress`, `Warning`, `AudioMeter`, `AudioGap`, `JobFailed` đều có schema payload riêng.
 
 - Snapshot: `state`, `durationUs`, `audioPeak` nullable, `finalize` nullable. Duration đang quay là ước tính monotonic không gồm pause; ArtifactReady dùng duration đã probe từ file.
 - ArtifactReady: `artifactId`, `path`, `durationUs`, `sizeBytes`, `fragmented`. Chỉ phát sau khi file mở đọc được và metadata MP4 hợp lệ.

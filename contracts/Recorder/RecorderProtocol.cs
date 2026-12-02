@@ -32,7 +32,7 @@ public static partial class RecorderProtocol
     };
     public static readonly HashSet<string> Commands = ["StartCapture", "PauseCapture", "ResumeCapture", "StopCapture", "CancelJob", "ProbeSources"];
     public static readonly HashSet<string> Events = ["WorkerReady", "CaptureStarted", "CapturePaused", "CaptureResumed", "CaptureStopped",
-        "ArtifactFinalizing", "ArtifactReady", "Progress", "Warning", "AudioGap", "JobFailed"];
+        "ArtifactFinalizing", "ArtifactReady", "Progress", "Warning", "AudioMeter", "AudioGap", "JobFailed"];
     [GeneratedRegex("^[0-7][0-9A-HJKMNP-TV-Z]{25}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UlidPattern();
     public static bool IsId(string? value) => value is not null && (Guid.TryParseExact(value, "D", out _) || UlidPattern().IsMatch(value));

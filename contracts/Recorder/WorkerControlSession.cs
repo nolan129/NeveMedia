@@ -4,9 +4,11 @@ namespace NeveMedia.Recorder.Protocol;
 
 public interface IRecorderBackend : IAsyncDisposable
 {
+    bool AudioMeterAvailable => false;
     RecorderSnapshot Snapshot { get; }
     IReadOnlyList<RecorderNotice> DrainNotices();
     IReadOnlyList<FinalizeTiming> DrainTimings() => [];
+    RecorderAudioMeter? TakeAudioMeter() => null;
     object ProbeSources();
     Task StartAsync(StartCaptureRequest request, CancellationToken cancellationToken);
     Task PauseAsync(CancellationToken cancellationToken);
@@ -58,7 +60,7 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
 
     public async Task RunAsync(string handshakeCorrelationId, CancellationToken ct)
     {
-        await EmitAsync("WorkerReady", new { state = "Idle", backend = "ScreenRecorderLib/7.0.1", audioMeterAvailable = false }, handshakeCorrelationId, ct);
+        await EmitAsync("WorkerReady", new { state = "Idle", backend = "ScreenRecorderLib/7.0.1", audioMeterAvailable = backend.AudioMeterAvailable }, handshakeCorrelationId, ct);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         Task commandsTask = Task.CompletedTask;
         Task progress = ReportAsync(lifetime);
@@ -143,7 +145,7 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
             switch (command.Type)
             {
                 case "ProbeSources":
-                    await ReplyAsync("WorkerReady", new { state, sources = backend.ProbeSources(), audioMeterAvailable = false });
+                    await ReplyAsync("WorkerReady", new { state, sources = backend.ProbeSources(), audioMeterAvailable = backend.AudioMeterAvailable });
                     break;
                 case "StartCapture":
                     Require(state == "Idle");
@@ -220,11 +222,21 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
     private async Task ReportAsync(CancellationTokenSource lifetime)
     {
         CancellationToken ct = lifetime.Token;
-        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        long lastProgress = Environment.TickCount64;
+        long lastMeter = 0;
         try
         {
             while (await timer.WaitForNextTickAsync(ct))
             {
+                // One awaited writer, no telemetry queue. A slow pipe coalesces native peaks.
+                if (state == "Recording" && Environment.TickCount64 - lastMeter >= 100 && backend.TakeAudioMeter() is { } meter)
+                {
+                    lastMeter = Environment.TickCount64;
+                    await EmitAsync("AudioMeter", meter, sessionId, ct);
+                }
+                if (Environment.TickCount64 - lastProgress < 500) continue;
+                lastProgress = Environment.TickCount64;
                 if (state is "Recording" or "Paused" or "Finalizing")
                 {
                     await EmitAsync("Progress", backend.Snapshot, sessionId, ct);

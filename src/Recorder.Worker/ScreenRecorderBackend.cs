@@ -23,6 +23,9 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     private string state = "Idle";
     private Exception? failure;
     private bool stopping;
+    private readonly AudioPeakAccumulator audioPeaks = new();
+    public bool AudioMeterAvailable => true;
+    public RecorderAudioMeter? TakeAudioMeter() => audioPeaks.Take();
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
     public RecorderSnapshot Snapshot
     {
@@ -153,6 +156,10 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             options.AudioOptions.AudioSources.Add(device);
         }
         output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        // Gain is supplied even with PCM preview disabled. Match native source IDs, not list order.
+        options.AudioOptions.IsAudioPacketPreviewEnabled = false;
+        audioPeaks.Configure(options.AudioOptions.AudioSources.FirstOrDefault(s => s is not CaptureAudioSource)?.ID,
+            options.AudioOptions.AudioSources.FirstOrDefault(s => s is CaptureAudioSource)?.ID);
         await CameraStartup.StartAsync(capture.Camera,
             () => NativeRecorder.GetSystemVideoCaptureDevices().Select(d => d.DeviceName).ToArray(),
             camera =>
@@ -179,11 +186,17 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         ct.ThrowIfCancellationRequested();
         var attempt = NativeRecorder.CreateRecorder(options);
         recorder = attempt;
+        attempt.OnAudioPacketRecorded += (_, e) =>
+        {
+            if (!ReferenceEquals(recorder, attempt) || e.AudioData?.Sources is not { } sources) return;
+            foreach (var source in sources) audioPeaks.Add(source.Id, source.Gain);
+        };
         attempt.OnStatusChanged += (_, e) =>
         {
             lock (clockLock)
             {
                 if (!ReferenceEquals(recorder, attempt)) return;
+                audioPeaks.SetActive(e.Status == RecorderStatus.Recording);
                 if (e.Status == RecorderStatus.Recording) { state = "Recording"; clock.Start(); recording.TrySetResult(); }
                 if (e.Status == RecorderStatus.Paused) { state = "Paused"; clock.Stop(); paused.TrySetResult(); }
                 if (e.Status == RecorderStatus.Finishing) { state = "Finalizing"; clock.Stop(); finishingStarted = Stopwatch.GetTimestamp(); }
@@ -193,12 +206,14 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         {
             if (!ReferenceEquals(recorder, attempt)) return;
             failure = new IOException(e.Error);
+            audioPeaks.SetActive(false);
             lock (clockLock) { clock.Stop(); state = "Failed"; }
             completion.TrySetException(failure); recording.TrySetException(failure); paused.TrySetException(failure);
         };
         attempt.OnRecordingComplete += (_, _) =>
         {
             if (!ReferenceEquals(recorder, attempt)) return;
+            audioPeaks.SetActive(false);
             if (finishingStarted != 0) diagnostics?.Record("nativeFinishing", finishingStarted);
             if (!stopping) failure = new IOException("Capture ended before StopCapture; recovery retained");
             completion.TrySetResult();
@@ -211,6 +226,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     {
         var abandoned = recorder;
         recorder = null; // Ignore late callbacks from the abandoned attempt.
+        audioPeaks.SetActive(false);
         abandoned?.Dispose();
         if (completion.Task.IsFaulted) _ = completion.Task.Exception;
         if (paused.Task.IsFaulted) _ = paused.Task.Exception;
@@ -229,6 +245,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     }
     private async Task FinishCaptureAsync(CancellationToken ct)
     {
+        audioPeaks.SetActive(false);
         if (recorder is null) return;
         EnsureDiagnostics();
         await diagnostics!.MeasureAsync("nativeFinalize", async () =>
@@ -263,6 +280,7 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
     }
     public ValueTask DisposeAsync()
     {
+        audioPeaks.SetActive(false);
         recorder?.Dispose(); output?.Dispose(); return ValueTask.CompletedTask;
     }
 

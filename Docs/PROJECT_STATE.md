@@ -114,3 +114,11 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Sua khi gop: kiem render CAP-50 cu khang dinh bang quay KHONG co 'Camera' -> doi thanh co Camera.
 - Test sau gop: build 0/0; Recorder 110; loi RecordingTests 26; Windows camera/capture 154; self-test exit 0; render-check 378 pass/0 fail. Chua chay toan bo bo test cua main sau dot 4.
 - Dot 5 (aihealth: kiem phien ban goi runtime AI muc app; meter: AudioMeter native + AudioGap; dpi: ra soat DPI/da man hinh): 3 Codex chet vi workspace het credit luc 20:47, chua ghi file nao. Hen giao lai 21:30 (reset OAM 21:28:58). Brief: %TEMP%\delegate\nevemedia-dot5, worktree NeveMedia.wt\{aihealth,meter,dpi}.
+## Dot 5 AudioMeter / AudioGap (2026-12-02, dw/meter)
+- AudioMeter: SRL 7.0.1 OnAudioPacketRecorded/Sources.Id/Gain da kiem reflection; lay peak rieng loa/process va mic, gop max, toi da 10 Hz qua event AudioMeter tuy chon. PCM preview tat, khong them NAudio/dependency, khong thu them audio.
+- UI: meter + dBFS o man Quay va thanh dieu khien vung/cua so noi; coalesce UI dispatcher, khong ghi storage theo meter. Pause/stop/cancel/dispose xoa peak; khong tu tao peak cho nguon khong co du lieu.
+- DUNG detector AudioGap native: managed API khong lo PTS/QPC/discontinuity/trang thai rieng nguon; native pad silence. Khong the phan biet silence voi dut luong/underrun bang Gain hay timeout callback. Chan doan, dinh nghia gap va nguon SRL v7.0.1 o contracts/README.md.
+- Duong nhan AudioGap -> canh bao vang da noi, test fake xac nhan video van Recording; khong co detector native phat su kien nay.
+- Kiem tra: solution build 0 loi/0 canh bao voi `-m:1 -nr:false -p:UseSharedCompilation=false -p:NuGetAudit=false`; Recorder 124/124, loi RecordingTests 26/26; Windows chi RecordingControllerLifecycleTests 14/14. Luu y: lan Windows dau 13/14 (test cu FailedStartDisposesHostAndAllowsAnotherStart timeout 20 s), chay lai rieng nhom 14/14. Khong NativeClipboardTests/ca Windows suite.
+- Build thuong ban dau bi CS2012 (shared compiler khong ghi duoc DLL) + NU1900 (khong truy cap api.nuget.org); co du phong tren xu ly compiler/audit mang trong sandbox offline, khong doi project config.
+- CHUA: capture/audio thiet bi that, GUI bang mat, CPU/pipe stress khi quay dai; AudioGap detector dung theo rang buoc, can backend lo continuity tin cay.

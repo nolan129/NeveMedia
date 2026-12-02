@@ -7,7 +7,7 @@ using DomainState = NeveMedia.Domain.RecordingState;
 
 namespace NeveMedia.Desktop.Services.Recording;
 
-public sealed class RecordingController : IRecordingController
+public sealed class RecordingController : IRecordingController, IRecordingAudioTelemetry
 {
     private readonly Dispatcher dispatcher;
     private readonly Func<bool> workerExists;
@@ -17,6 +17,11 @@ public sealed class RecordingController : IRecordingController
     private RecordingArtifact? result;
     private Task<RecordingArtifact?>? stop;
     private bool starting, disposed, userStop;
+    private object? audioSession;
+    private (object Session, NeveMedia.Recorder.Protocol.RecorderAudioMeter Meter)? pendingMeter;
+    private readonly object meterLock = new();
+    private bool meterDispatchPending;
+    public NeveMedia.Recorder.Protocol.RecorderAudioMeter? AudioMeter { get; private set; }
     public RecordingController() : this(Dispatcher.CurrentDispatcher) { }
     public RecordingController(Dispatcher dispatcher, Action<string>? notice = null, Action<RecordingArtifact>? automaticResult = null)
         : this(dispatcher, () => File.Exists(WorkerPath), () => new RecorderProcessHost(new(WorkerPath)),
@@ -57,9 +62,16 @@ public sealed class RecordingController : IRecordingController
         {
             if (service is not null) { Detach(service); await service.DisposeAsync(); }
             result = null; stop = null; userStop = false;
+            var meterSession = new object(); audioSession = meterSession;
+            AudioMeter = null; AudioMeterAvailable = false;
             var storage = await getStorage();
             service = new(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock, storage.Quota,
-                new RecorderBackend(request, await TakePreparedHostAsync(request, cancellationToken)), new RecordingOutputProbe(),
+                new RecorderBackend(request, await TakePreparedHostAsync(request, cancellationToken),
+                    meter => QueueMeter(meterSession, meter), gap => Dispatch(() =>
+                    {
+                        if (audioSession == meterSession && Snapshot.State is RecordingState.Recording or RecordingState.Paused)
+                            Notice?.Invoke(this, $"Gián đoạn âm thanh ({gap.SourceId}): {gap.Reason}. Video vẫn tiếp tục quay.");
+                    })), new RecordingOutputProbe(),
                 new RecordingDisk(), ProcessLivenessProbe.Current, readyRetention: storage.ReadyRetention);
             service.Changed += OnChanged; service.Completed += OnCompleted;
             long bytesPerSecond = checked(((long)request.VideoKbps + (request.SystemAudio || request.Microphone ? request.AudioKbps : 0)) * 1000 / 8);
@@ -139,7 +151,6 @@ public sealed class RecordingController : IRecordingController
     private void OnChanged(object? sender, RecordingUpdate update) => Dispatch(() =>
     {
         if (sender != service) return;
-        AudioMeterAvailable = update.AudioPeak is not null;
         var state = update.State switch
         {
             DomainState.Recording => RecordingState.Recording, DomainState.Paused => RecordingState.Paused,
@@ -147,11 +158,32 @@ public sealed class RecordingController : IRecordingController
             DomainState.Completed => RecordingState.Ready, DomainState.Failed or DomainState.Cancelled => RecordingState.Canceled,
             _ => RecordingState.Idle
         };
-        // Worker currently provides no separate source meters. Never manufacture a peak.
-        Snapshot = new(state, update.DurationUs, update.AudioPeak is { } peak ? peak * 100 : 0, 0);
+        if (state != RecordingState.Recording) AudioMeter = null;
+        AudioMeterAvailable = AudioMeter is { SystemPeak: not null } or { MicrophonePeak: not null };
+        Snapshot = new(state, update.DurationUs, (AudioMeter?.SystemPeak ?? 0) * 100, (AudioMeter?.MicrophonePeak ?? 0) * 100);
         Changed?.Invoke(this, Snapshot);
         if (update.Message is { } message) Notice?.Invoke(this, message);
     });
+    private void QueueMeter(object session, NeveMedia.Recorder.Protocol.RecorderAudioMeter meter)
+    {
+        lock (meterLock)
+        {
+            pendingMeter = (session, meter);
+            if (meterDispatchPending) return;
+            meterDispatchPending = true;
+        }
+        Dispatch(() =>
+        {
+            (object Session, NeveMedia.Recorder.Protocol.RecorderAudioMeter Meter)? latest;
+            lock (meterLock) { latest = pendingMeter; pendingMeter = null; meterDispatchPending = false; }
+            if (latest is not { } sample || sample.Session != audioSession || Snapshot.State != RecordingState.Recording) return;
+            AudioMeter = sample.Meter;
+            AudioMeterAvailable = AudioMeter.SystemPeak is not null || AudioMeter.MicrophonePeak is not null;
+            Snapshot = Snapshot with { SystemAudioLevel = (AudioMeter.SystemPeak ?? 0) * 100,
+                MicrophoneLevel = (AudioMeter.MicrophonePeak ?? 0) * 100 };
+            Changed?.Invoke(this, Snapshot);
+        });
+    }
     private void OnCompleted(object? sender, NeveMedia.Domain.MediaArtifact artifact) => Dispatch(() =>
     {
         if (sender != service) return;
@@ -168,6 +200,7 @@ public sealed class RecordingController : IRecordingController
     {
         if (disposed) return;
         disposed = true;
+        audioSession = null; AudioMeter = null; AudioMeterAvailable = false;
         if (prepared is { } warm) { prepared = null; Task.Run(async () => await warm.Host.DisposeAsync()).GetAwaiter().GetResult(); }
         // The application host normally awaits Stop. Disposal is the emergency recovery-preserving path.
         if (service is not null) { Detach(service); Task.Run(async () => await service.DisposeAsync()).GetAwaiter().GetResult(); }

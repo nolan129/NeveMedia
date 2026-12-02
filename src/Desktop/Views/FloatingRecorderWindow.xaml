@@ -5,12 +5,13 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                 <ui:SymbolIcon Symbol="Record24" Foreground="{StaticResource DangerBrush}" Margin="0,0,10,0" />
                 <TextBlock Text="{Binding Shell.Duration}" FontSize="18" FontFamily="Consolas" VerticalAlignment="Center" Margin="0,0,14,0" />
-                <StackPanel Width="35" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="{Binding AudioSources}"><ui:SymbolIcon Symbol="Speaker224" /><StackPanel AutomationProperties.AutomationId="FloatingAudioMeters" Visibility="{Binding Shell.AudioMeterAvailable, Converter={StaticResource BoolToVisibility}}"><ProgressBar Value="{Binding Shell.SystemAudioLevel, Mode=OneWay}" Maximum="100" Height="3" Margin="0,4,0,3" /><ProgressBar Value="{Binding Shell.MicrophoneLevel, Mode=OneWay}" Maximum="100" Height="3" /></StackPanel></StackPanel>
+                <StackPanel Width="35" VerticalAlignment="Center" Margin="0,0,12,0" ToolTip="{Binding AudioSources}"><ui:SymbolIcon Symbol="Speaker224" /><StackPanel AutomationProperties.AutomationId="FloatingAudioMeters" Visibility="{Binding Shell.AudioMeterAvailable, Converter={StaticResource BoolToVisibility}}"><ProgressBar Value="{Binding Shell.SystemAudioLevel, Mode=OneWay}" ToolTip="{Binding Shell.SystemAudioMeterLabel}" AutomationProperties.Name="{Binding Shell.SystemAudioMeterLabel}" Maximum="100" Height="3" Margin="0,4,0,3" /><ProgressBar Value="{Binding Shell.MicrophoneLevel, Mode=OneWay}" ToolTip="{Binding Shell.MicrophoneMeterLabel}" AutomationProperties.Name="{Binding Shell.MicrophoneMeterLabel}" Maximum="100" Height="3" /></StackPanel></StackPanel>
                 <ui:Button Command="{Binding Shell.PauseCommand}" ToolTip="{Binding Shell.PauseLabel}" AutomationProperties.Name="{Binding Shell.PauseLabel}" Margin="0,0,6,0"><ui:SymbolIcon Symbol="{Binding Shell.PauseIcon}" /></ui:Button>
                 <ui:Button Command="{Binding Shell.StopCommand}" ToolTip="{DynamicResource StopRecording}" AutomationProperties.Name="{DynamicResource StopRecording}" Appearance="Danger" Margin="0,0,6,0"><ui:SymbolIcon Symbol="Stop24" /></ui:Button>
                 <ui:Button Command="{Binding Shell.ShowMainCommand}" ToolTip="{DynamicResource ShowMain}" AutomationProperties.Name="{DynamicResource ShowMain}" Margin="0,0,6,0"><ui:SymbolIcon Symbol="FullScreenMaximize24" /></ui:Button>
                 <ui:Button Command="{Binding Shell.CancelCommand}" Content="{DynamicResource Cancel}" />
             </StackPanel>
+            <TextBlock Text="{Binding Shell.PlatformNotice}" ToolTip="{Binding Shell.PlatformNotice}" Foreground="Gold" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" Visibility="{Binding Shell.HasPlatformNotice, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
     </Border>
 </Window>

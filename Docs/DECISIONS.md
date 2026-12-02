@@ -46,3 +46,7 @@
 - Nut Dich: engine cloud co key -> cloud; thieu key hoac chon local -> NLLB-600M local qua worker AI (khong gui van ban di dau); fallback tu dong khi key bi go giua chung.
 - H.265 NVENC nham 98% muc tieu, noi suy tuyen tinh tu hai lan do, bat dau dung khi >=95% va <= muc tieu; toi da 3 lan thu. TargetMet van chi dung khi byte that <= muc tieu.
 - Moi worker song song chay trong git worktree rieng (NeveMedia.wt\<viec>, nhanh dw/<viec>); gop bang merge --no-ff; test UI/clipboard chay sau khi het worker.
+## ADR Audio dot 5 (2026-12-02, dw/meter)
+- Dung peak Gain tung source cua SRL 7.0.1 (da reflection DLL + doi chieu source cung tag), map bang AudioSourceBase.ID; tat PCM preview. Event AudioMeter v1 tuy chon, max 10 Hz, coalesce ca worker va UI, khong storage update/NAudio/thu audio rieng.
+- Dung detector AudioGap theo brief khi API khong du tin cay: managed packet khong co PTS/QPC/discontinuity/trang thai WASAPI rieng nguon; native pad zeros nen absence/gain=0 khong chung minh gap. Khong dung bo thu song song de khang dinh luong SRL bi dut. Can thay doi backend lo evidence truoc khi lam detector.
+- AudioGap nhan qua IPC chi di toi canh bao vang, khong Failed/pause/stop. Test fake chi xac nhan isolation; capture va audio that chua kiem trong sandbox. Chi tiet va dinh nghia gap: contracts/README.md.
