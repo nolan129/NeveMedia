@@ -118,6 +118,7 @@ internal static class RecordingCaptureVerification
             check(labels.Contains("Định dạng:") && labels.Contains("Camera"), "CAP-50 format, audio/mouse and Camera options render");
             var window = new RecordingEditWindow(editor) { ShowActivated = false, Opacity = 0 };
             window.Show(); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            check(DesktopVerification.HasWindowButtons(window), "recording edit window has minimize, maximize and close buttons");
             try
             {
                 foreach (var size in new[] { new Size(940, 680), new Size(740, 520) })

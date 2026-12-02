@@ -40,7 +40,9 @@ internal sealed class ScrollAnnotationWindow : Wpf.Ui.Controls.FluentWindow
         viewer = new ScrollViewer { Content = canvas, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.Black, Margin = new(0, 12, 0, 0), CanContentScroll = false };
         viewer.SizeChanged += (_, _) => Fit();
-        root.Children.Add(viewer); Content = root;
+        root.Children.Add(viewer);
+        var chrome = new Grid(); chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); chrome.RowDefinitions.Add(new RowDefinition());
+        chrome.Children.Add(new Wpf.Ui.Controls.TitleBar { Title = Title }); Grid.SetRow(root, 1); chrome.Children.Add(root); Content = chrome;
         toolbar.ToolChanged += () => { canvas.CommitText(); canvas.CancelGesture(); canvas.Surface.Focus(); };
         toolbar.Undo += Undo; toolbar.Save += () => _ = OutputAsync(true); toolbar.Copy += () => _ = OutputAsync(false); toolbar.Cancel += Close;
         PreviewKeyDown += Key;

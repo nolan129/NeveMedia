@@ -64,3 +64,7 @@
 - Vien khi quay chi gan voi man hinh co that (khop theo thiet bi); nguon mat thi dong vien, khong thay bang man hinh khac, khong dung recorder. Test cua vien khai man hinh gia qua RecordingBorderLayout.Displays.
 - Xem truoc camera: cong tac nam o phia Desktop (OverlayPreferences), khong dua vao hop dong worker; camera trong video van do SRL ghep.
 - Test timeout chap chon do tai may: khong tang watchdog; dieu tra tiep chi khi tai hien duoc.
+
+## ADR cua so (2026-12-03)
+- Quay tu bo cong cu = vung co dinh; khong theo cua so nguon, khong dung recorder khi cua so nguon dong. Giu nguyen theo yeu cau cua anh.
+- Quy uoc: moi cua so thuong (khong phai lop phu/ghim/thanh noi) phai co thu nho/phong to/dong; FluentWindow bat buoc kem ui:TitleBar; render-check kiem bang HasWindowButtons.

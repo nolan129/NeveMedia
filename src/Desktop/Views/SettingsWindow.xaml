@@ -13,6 +13,9 @@
         </Style>
     </ui:FluentWindow.Resources>
     <Grid Background="{StaticResource WindowBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <ui:TitleBar Grid.Row="0" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
+        <Grid Grid.Row="1">
             <TabControl x:Name="SettingsTabs" Margin="20" Style="{StaticResource SettingsTabsStyle}" SelectedIndex="{Binding SelectedTabIndex}">
                 <TabItem Header="{DynamicResource General}">
                     <Border Style="{StaticResource Card}">
@@ -138,5 +141,6 @@
                     </Border>
                 </TabItem>
             </TabControl>
+    </Grid>
     </Grid>
 </ui:FluentWindow>

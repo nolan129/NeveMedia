@@ -173,6 +173,8 @@ internal static class CaptureVerification
         Save(scrollPreview, Path.Combine(output, "scroll-preview.png"));
         check(Descendants(scrollPreview).OfType<TextBlock>().Any(t => t.Text == "Cao: 251 px"), "scroll preview shows physical height");
         var scrollEditor = new ScrollAnnotationWindow(scrollImage, new());
+        check(scrollEditor.ResizeMode == ResizeMode.CanResize && scrollEditor.Content is Panel { } scrollChrome &&
+            scrollChrome.Children.OfType<Wpf.Ui.Controls.TitleBar>().Any(b => b.ShowMinimize && b.ShowMaximize && b.ShowClose), "scroll editor window has minimize, maximize and close buttons");
         var scrollBody = (FrameworkElement)scrollEditor.Content; scrollEditor.Content = null;
         // Render an un-margined host so the content's outer margin does not crop its output buttons.
         var scrollContent = new Border { Child = scrollBody };

@@ -64,7 +64,7 @@ internal sealed class ShellWindows : IDisposable
             "result" => ("Kết quả sau khi quay", new ContentControl { Content = model.Result }),
             _ => throw new ArgumentOutOfRangeException(nameof(key))
         };
-        return new FluentWindow
+        var window = new FluentWindow
         {
             Title = title, Width = key == "player-subtitles" ? 620 : 1000, Height = 760,
             MinWidth = key == "player-subtitles" ? 480 : 820, MinHeight = 540,
@@ -76,6 +76,12 @@ internal sealed class ShellWindows : IDisposable
                 Background = (System.Windows.Media.Brush)owner.FindResource("WindowBrush"),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24) } }
         };
+        // FluentWindow draws no caption buttons by itself: add the title bar (minimize / maximize / close).
+        var body = (UIElement)window.Content; window.Content = null;
+        var chrome = new Grid(); chrome.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); chrome.RowDefinitions.Add(new RowDefinition());
+        chrome.Children.Add(new Wpf.Ui.Controls.TitleBar { Title = title }); Grid.SetRow(body, 1); chrome.Children.Add(body);
+        window.Content = chrome;
+        return window;
     }
     public void Dispose()
     {

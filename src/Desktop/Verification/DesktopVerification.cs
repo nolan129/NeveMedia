@@ -32,6 +32,16 @@ internal static class DesktopVerification
         public Task<PixelRect?> SelectRegion(CaptureSource monitor, CancellationToken token) => Task.FromResult(Region);
         public Task<bool> Countdown(int seconds, CaptureSource monitor, CancellationToken token) => Task.FromResult(Continue);
     }
+    /// <summary>Every normal window must show minimize / maximize / close (FluentWindow needs an explicit TitleBar).</summary>
+    internal static bool HasWindowButtons(Window window)
+    {
+        static IEnumerable<DependencyObject> Walk(DependencyObject root)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++) { var child = VisualTreeHelper.GetChild(root, i); yield return child; foreach (var d in Walk(child)) yield return d; }
+        }
+        return window.ResizeMode == ResizeMode.CanResize && Walk(window).OfType<Wpf.Ui.Controls.TitleBar>().Any(b => b.ShowMinimize && b.ShowMaximize && b.ShowClose && b.IsVisible);
+    }
     public static async Task Run(string output, bool render)
     {
         Directory.CreateDirectory(output);
@@ -187,6 +197,7 @@ internal static class DesktopVerification
                 tool.UpdateLayout(); await Task.Delay(250);
                 Save((Visual)tool.Content, new(tool.ActualWidth, tool.ActualHeight), Path.Combine(output, key + ".png"));
                 check(tool.IsVisible && tool.ActualWidth > 0, $"rendered tool {key}");
+                check(HasWindowButtons(tool), $"tool window {key} has minimize, maximize and close buttons");
             }
             SettingsWindow? settingsWindow = null;
             foreach (string tab in new[] { "general", "record", "capture", "player", "subtitles", "models", "storage", "hotkeys", "about", "live", "translation" })
@@ -201,6 +212,7 @@ internal static class DesktopVerification
                 if (tab == "record") check(Descendants(settingsTool).OfType<ComboBox>().Count() >= 6, "recording settings render all source and encoding controls");
                 Save((Visual)settingsTool.Content, new(settingsTool.ActualWidth, settingsTool.ActualHeight), Path.Combine(output, "settings-" + tab + ".png"));
                 check(settingsTool.FindName("CaptureSettingsHost") is ContentControl, "capture settings extension host exists " + tab);
+                check(HasWindowButtons(settingsTool), "settings window has minimize, maximize and close buttons " + tab);
             }
             var resultWindow = window.ToolWindows!.Windows["result"];
             var menu = Descendants(resultWindow).OfType<Wpf.Ui.Controls.DropDownButton>().First();
