@@ -79,6 +79,7 @@ internal sealed class DesktopHost : IDisposable
     private void BorderSettingChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.ShowRecordingBorder)) UpdateBorder();
+        if (e.PropertyName == nameof(SettingsViewModel.ShowCameraPreview)) cameraPreview.Sync(model);
     }
     private void UpdateBorder()
     {

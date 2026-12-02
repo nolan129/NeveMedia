@@ -154,6 +154,38 @@ public sealed class CameraPreferencesTests
         finally { Directory.Delete(root, true); }
     });
 
+    [Fact] public Task Camera_preview_setting_defaults_on_and_persists_independently_of_capture_options() => Headless(async () =>
+    {
+        string root = Path.Combine(Path.GetTempPath(), "camera-preview-settings-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
+        try
+        {
+            using var store = new SqliteArtifactStore(Path.Combine(root, "settings.sqlite")); await store.InitializeAsync();
+            using var fixture = new Fixture();
+            dynamic Settings() => LiveUiDesktop.New("ViewModels.SettingsViewModel", (object)fixture.Shell, null, null, null, store);
+            dynamic fresh = Settings(); await (Task)fresh.InitializeAsync();
+            Assert.True((bool)fresh.ShowCameraPreview);
+            const string captureOptions = "{\"Camera\":{\"Enabled\":true,\"DeviceId\":\"two\"}}";
+            await store.ExecuteAsync(s =>
+            {
+                s.SetSetting("recording.overlays.v1", "{\"ShowBorder\":false,\"Regions\":[]}");
+                s.SetSetting("recording.captureOptions", captureOptions); return Task.FromResult(true);
+            });
+            dynamic legacy = Settings(); await (Task)legacy.InitializeAsync();
+            Assert.True((bool)legacy.ShowCameraPreview); Assert.False((bool)legacy.ShowRecordingBorder);
+            var notifications = new List<string?>();
+            ((System.ComponentModel.INotifyPropertyChanged)legacy).PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
+            legacy.ShowCameraPreview = false; legacy.ShowCameraPreview = true; legacy.ShowCameraPreview = false;
+            await (Task)legacy.FlushAsync();
+            Assert.Contains("ShowCameraPreview", notifications);
+            dynamic reloaded = Settings(); await (Task)reloaded.InitializeAsync();
+            Assert.False((bool)reloaded.ShowCameraPreview); Assert.False((bool)reloaded.ShowRecordingBorder);
+            Assert.Equal(captureOptions, await store.ExecuteAsync(s => Task.FromResult(s.GetSetting("recording.captureOptions"))));
+            reloaded.ShowCameraPreview = true; await (Task)reloaded.FlushAsync();
+            dynamic enabled = Settings(); await (Task)enabled.InitializeAsync(); Assert.True((bool)enabled.ShowCameraPreview);
+        }
+        finally { Directory.Delete(root, true); }
+    });
+
     [Fact] public Task Legacy_preferences_leave_camera_off_and_invalid_camera_is_safe() => Headless(async () =>
     {
         string root = Path.Combine(Path.GetTempPath(), "camera-legacy-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
