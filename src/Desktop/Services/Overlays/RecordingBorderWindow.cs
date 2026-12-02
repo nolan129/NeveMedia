@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using NeveMedia.Desktop.Services.Capture;
 
 namespace NeveMedia.Desktop.Services;
 
@@ -18,6 +20,7 @@ internal sealed class RecordingBorderWindow : Window
     private readonly nint windowTarget;
     private readonly DispatcherTimer? follow;
     private PixelRect rect; private bool excluded; private bool closed;
+    private bool placeQueued;
     private readonly string recordingText;
     internal PixelRect Rectangle => rect;
     internal Color FrameColor => ((SolidColorBrush)frame.BorderBrush).Color;
@@ -38,19 +41,30 @@ internal sealed class RecordingBorderWindow : Window
             excluded = NativeMethods.SetWindowDisplayAffinity(h, 0x11) && NativeMethods.GetWindowDisplayAffinity(h, out uint a) && a == 0x11;
             Place();
         };
-        Loaded += (_, _) => Place();
+        Loaded += (_, _) => SafePlace();
         Closed += (_, _) => closed = true;
-        DpiChanged += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { if (!closed) Place(); }));
+        DpiChanged += (_, _) =>
+        {
+            if (closed || placeQueued) return;
+            placeQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => { placeQueued = false; SafePlace(); }));
+        };
         if (windowHandle != 0)
         {
             follow = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
             follow.Tick += (_, _) => Follow();
-            Loaded += (_, _) => follow.Start();
+            Loaded += (_, _) => { if (!closed) follow.Start(); };
             Closed += (_, _) => follow.Stop();
         }
     }
 
     public bool ExcludedFromCapture => excluded;
+
+    public new void Show()
+    {
+        using var scope = new CaptureNative.PhysicalDpiScope();
+        base.Show();
+    }
 
     public void SetPaused(bool value)
     {
@@ -60,25 +74,51 @@ internal sealed class RecordingBorderWindow : Window
         label.Text = value ? recordingText.Replace("Đang quay", "Tạm dừng") : recordingText;
     }
 
-    public void Update(PixelRect value) { rect = value; Place(); }
+    public void Update(PixelRect value) { if (closed) return; rect = value; SafePlace(); }
 
     private void Follow()
     {
-        if (!NativeMethods.GetWindowRect(windowTarget, out var r) || NativeMethods.IsIconic(windowTarget)) { Visibility = Visibility.Hidden; return; }
-        if (Visibility != Visibility.Visible) Visibility = Visibility.Visible;
-        var next = new PixelRect(r.Left, r.Top, Math.Max(2, r.Right - r.Left), Math.Max(2, r.Bottom - r.Top));
-        if (next != rect) Update(next);
+        if (closed) return;
+        try
+        {
+            using var scope = new CaptureNative.PhysicalDpiScope();
+            if (!NativeMethods.GetWindowRect(windowTarget, out var r) || NativeMethods.IsIconic(windowTarget)) { Visibility = Visibility.Hidden; return; }
+            var next = new PixelRect(r.Left, r.Top, Math.Max(2, r.Right - r.Left), Math.Max(2, r.Bottom - r.Top));
+            bool hidden = Visibility != Visibility.Visible;
+            if (next != rect) Update(next);
+            else if (hidden) SafePlace();
+            if (!closed && hidden) Visibility = Visibility.Visible;
+        }
+        catch (Exception error) { Fail(error); }
+    }
+
+    private void SafePlace()
+    {
+        if (closed) return;
+        try { Place(); }
+        catch (Exception error) { Fail(error); }
+    }
+
+    private void Fail(Exception error)
+    {
+        Trace.WriteLine("Recording border closed: " + error);
+        follow?.Stop();
+        try { Close(); }
+        catch (Exception cleanupError) { Trace.WriteLine("Recording border cleanup failed: " + cleanupError); }
     }
 
     private void Place()
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == 0) return;
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        int pad = excluded ? 0 : (int)Math.Ceiling(3 * scale);
-        frame.BorderThickness = new(excluded ? 3 : pad / scale);
+        var monitor = RecordingBorderLayout.Destination(rect, DesktopSnapshot.GetMonitors())
+            ?? throw new InvalidOperationException("Không tìm thấy màn hình chứa viền quay.");
+        var bounds = RecordingBorderLayout.FrameBounds(rect, excluded, monitor.DpiX / 96d, monitor.DpiY / 96d);
+        // Placement moves the HWND before reading WPF's DPI and reasserts these physical bounds.
+        CaptureWindowPlacement.Place(this, bounds);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        frame.BorderThickness = excluded ? new(3) : new((rect.X - bounds.X) / dpi.DpiScaleX, (rect.Y - bounds.Y) / dpi.DpiScaleY,
+            (bounds.Right - rect.Right) / dpi.DpiScaleX, (bounds.Bottom - rect.Bottom) / dpi.DpiScaleY);
         tag.Visibility = excluded ? Visibility.Visible : Visibility.Collapsed;
-        Width = (rect.Width + 2 * pad) / scale; Height = (rect.Height + 2 * pad) / scale;
-        NativeMethods.SetWindowPos(h, new(-1), rect.X - pad, rect.Y - pad, rect.Width + 2 * pad, rect.Height + 2 * pad, 0x0010 | 0x0040);
     }
 }

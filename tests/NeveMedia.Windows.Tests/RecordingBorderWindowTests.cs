@@ -10,17 +10,17 @@ public class RecordingBorderWindowTests
     public void Border_layout_and_pause_can_be_verified_without_showing_a_window(uint dpi) => OnSta(() =>
     {
         var rect = new PixelRect(-1600, -200, 640, 360);
-        var window = new RecordingBorderWindow(rect, "Đang quay · negative monitor", dpi: dpi);
+        var window = BorderCode.Window(rect, "Đang quay · negative monitor", dpi);
         try
         {
             Assert.Equal(rect.Width / RegionGeometry.ScaleOf(dpi), window.Width);
             Assert.Equal(rect.Height / RegionGeometry.ScaleOf(dpi), window.Height);
-            Assert.Equal(rect, window.Rectangle);
-            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), window.FrameColor);
-            window.SetPaused(true);
-            Assert.Equal(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23), window.FrameColor);
-            window.SetPaused(false);
-            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), window.FrameColor);
+            Assert.Equal(rect, BorderCode.Pixels(BorderCode.Get(window, "Rectangle")!));
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), BorderCode.Get(window, "FrameColor"));
+            BorderCode.Invoke(window, "SetPaused", true);
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xF5, 0xA6, 0x23), BorderCode.Get(window, "FrameColor"));
+            BorderCode.Invoke(window, "SetPaused", false);
+            Assert.Equal(System.Windows.Media.Color.FromRgb(0xE5, 0x39, 0x35), BorderCode.Get(window, "FrameColor"));
         }
         finally { window.Close(); }
         return 0;
@@ -39,12 +39,12 @@ public class RecordingBorderWindowTests
     {
         var (excluded, affinity, style) = OnSta(() =>
         {
-            var window = new RecordingBorderWindow(new PixelRect(100, 100, 640, 360), "Đang quay · test");
-            window.Show();
+            var window = BorderCode.Window(new PixelRect(100, 100, 640, 360), "Đang quay · test");
+            BorderCode.Invoke(window, "Show");
             nint h = new WindowInteropHelper(window).Handle;
             NativeMethods.GetWindowDisplayAffinity(h, out uint a);
             long ex = NativeMethods.GetWindowLongPtr(h, -20).ToInt64();
-            bool flag = window.ExcludedFromCapture; window.Close();
+            bool flag = (bool)BorderCode.Get(window, "ExcludedFromCapture")!; window.Close();
             return (flag, a, ex);
         });
         Assert.True(excluded); Assert.Equal(0x11u, affinity);
@@ -55,7 +55,9 @@ public class RecordingBorderWindowTests
 
     [Fact] public void Border_pause_and_update_do_not_throw() => OnSta(() =>
     {
-        var window = new RecordingBorderWindow(new PixelRect(0, 0, 200, 200), "Đang quay · x");
-        window.Show(); window.SetPaused(true); window.Update(new PixelRect(10, 10, 300, 300)); window.SetPaused(false); window.Close(); return 0;
+        var window = BorderCode.Window(new PixelRect(0, 0, 200, 200), "Đang quay · x");
+        BorderCode.Invoke(window, "Show"); BorderCode.Invoke(window, "SetPaused", true);
+        BorderCode.Invoke(window, "Update", BorderCode.Rect(new PixelRect(10, 10, 300, 300)));
+        BorderCode.Invoke(window, "SetPaused", false); window.Close(); return 0;
     });
 }
