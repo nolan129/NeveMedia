@@ -88,4 +88,12 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Kiem GUI that (Claude): quay vung 500x400 -> video 500x400 khop noi dung (sai khac 3.5); Sao chep MP4/GIF -> clipboard CF_HDROP dung file; GIF 500x400 12.5 fps;
   OCR trong app: 'Xin chao the gioi, phu de tieng Viet' + 'Hello OCR world 2026' dung, Sao chep dung (UI Automation doc duoc lop phu du bi an khoi anh chup).
 - Test: build 0/0; Tests 747 (9 skip), Windows 625 (1 skip), Recorder 86, ffmpeg that opt-in 20/20 (sua test burn-in khong chay lai duoc), self-test 181, render-check 325.
-- Con lai: C chup cuon, F cong cu chu thich dot 2 (but da quang, watermark, ghim, dich, QR, nut chup cuon) - Codex HOLD han muc tuan den 2026-12-05 02:26 (da hen gio 02:30).
+
+## Dot 3 (2026-12-02 chieu) - bo cong cu chup/quay day du
+- Xong + gop main: thanh dieu khien player 1 hang icon kieu YouTube (loa hover mo thanh am luong, click tat tieng; diem vao/ra/cat, toc do, toan man hinh + tooltip).
+- Xong + gop main: Chup cuon (hook lan chuot, ghep anh thuan loai header/footer, tran 30000 px, vien + xem truoc excluded, cua so chu thich anh dai).
+- Xong + gop main: chu thich dot 2 (but da quang, watermark - noi dung o Cai dat > Chup man hinh, ghim len man hinh, anh thanh van ban, dich, doc QR, nut chup cuon).
+- Kiem GUI that (Claude): chup cuon cua so thu 5 lan lan chuot -> anh 400x1000 khop anh goc tung pixel; QR doc dung 'https://example.com/nevemedia-qr' va Sao chep dung; Ghim mo cua so dung vi tri.
+- Test: build 0/0; Tests 747 (9 skip), Windows 677 (1 skip), Recorder 86, self-test 202, render-check 377.
+- Gioi han: Dich chi chay voi engine cloud Google/Gemini (can key, chua thu that); NLLB/Qwen chua co lenh dich van ban doc lap -> bang bao khong kha dung.
+- Su co moi truong: lsass ro ~43 GB lam Codex het bo nho (2 worker chet); khoi dong lai may la het.

@@ -83,10 +83,9 @@
 3. Live theo tung ung dung, gop cue ngan truoc dich, 'Kiem tra toan ven' model, xuat soft theo doan, glossary/LLM (M4).
 
 ## Shell player + bo cong cu chup/quay (2026-12-02)
-0. (2026-12-02 16:xx) Thanh dieu khien player 1 hang icon kieu YouTube: XONG + gop main. C/F giao Codex luc 15:52 nhung chet vi may het bo nho
-   (lsass ro ~43 GB, commit con ~1-2 GB) -> cho anh khoi dong lai may roi giao lai (worktree NeveMedia.wt\scroll, NeveMedia.wt\ocrui con trong, brief o %TEMP%\delegate\nevemedia-dot3\).
-1. Dot 2 con lai: C Chup cuon (brief %TEMP%\delegate\nevemedia-dot2\C-scroll.md), F chu thich dot 2 (F-ocr-tools.md, phan OCR da xong).
-   Codex HOLD (han muc tuan 81%) den 2026-12-05 02:26 +07:00; da hen gio 02:30 giao lai. Neu anh muon som hon: Claude tu lam.
+0. (2026-12-02) Bo cong cu chup/quay + thanh dieu khien player: XONG het cac dot (xem PROJECT_STATE 'Dot 3').
+1. Anh kiem bang mat toan bo: player, Cai dat, 4 che do chup/quay, cac nut chu thich; nhap key Google/Gemini neu muon dung nut Dich.
+   Viec co the lam tiep: dich van ban bang NLLB local cho nut Dich (khong can key), Camera trong bang quay.
 2. Claude kiem + gop tung nhanh, chay lai toan bo test khi khong con worker (tranh test UI chap chon), kiem GUI that (UIA + clipboard + so pixel).
 3. Anh kiem bang mat: menu player, cua so Cai dat, lop phu Ctrl+Shift+A (can tat Ctrl+Shift+A ben Feishu hoac doi phim trong Cai dat > Chup man hinh).
 4. Sau do: Camera trong bang quay (hoan), polish (bieu tuong, toc do hien '1' -> '1x').
