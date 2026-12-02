@@ -8,6 +8,9 @@ using NeveMedia.Desktop.Services;
 using NeveMedia.Desktop.Services.Capture;
 using NeveMedia.Desktop.Views.Capture;
 using NeveMedia.Infrastructure.Storage;
+using NeveMedia.Infrastructure.Ocr;
+using ZXing;
+using ZXing.Common;
 
 namespace NeveMedia.Desktop.Verification;
 
@@ -49,7 +52,7 @@ internal static class CaptureVerification
         {
             var preferences = await CapturePreferences.LoadAsync(store);
             check(preferences.Hotkey == "Ctrl+Shift+A" && preferences.OcrLanguage == "auto" && preferences.ImageFormat == "png" && preferences.Folder.EndsWith("NeveMedia", StringComparison.Ordinal), "capture settings defaults");
-            preferences = preferences with { Hotkey = "Ctrl+Alt+F1", OcrLanguage = "vi", SaveFolder = output, ImageFormat = "jpg" };
+            preferences = preferences with { Hotkey = "Ctrl+Alt+F1", OcrLanguage = "vi", SaveFolder = output, ImageFormat = "jpg", WatermarkText = "NeveMedia kiểm tra" };
             await preferences.SaveAsync(store);
             check(await CapturePreferences.LoadAsync(store) == preferences, "capture four settings persist atomically");
         }
@@ -106,11 +109,35 @@ internal static class CaptureVerification
         check(Enumerable.Range(20, 25).Any(y => Enumerable.Range(1, 28).Any(x => wrappedPixels[(y * 73 + x) * 4 + 2] > 150)),
             "capture exported text keeps editor wrap width");
 
+        var highlighted = new AnnotationDocument();
+        highlighted.Add(new(AnnotationTool.Highlighter, [new(10, 25), new(63, 25)], new(0xFFFFD542, 20)));
+        highlighted.WatermarkText = "NeveMedia";
+        check(renderer.Compose(highlighted).PixelWidth == 73, "CAP-23 highlighter and diagonal watermark compose in physical pixels");
+        check(PinnedImageLogic.Zoom(1, -120000) == 0.1 && PinnedImageLogic.Zoom(1, 120000) == 4, "CAP-23 pin zoom clamps 10 to 400 percent");
+        check(CaptureTranslationDirection.Source("Xin chào thế giới", "vi") == "vi" && CaptureTranslationDirection.Source("Hello world", "vi") == "en",
+            "CAP-23 translation detects text rather than treating vie+eng OCR tag as detected Vietnamese");
+        var qr = new BarcodeWriterPixelData { Format = BarcodeFormat.QR_CODE, Options = new EncodingOptions { Width = 128, Height = 128, Margin = 2 } }.Write("https://example.com/nevemedia");
+        check(QrCodeLogic.DecodePixels(qr.Pixels, qr.Width, qr.Height, 1) == "https://example.com/nevemedia" &&
+            QrCodeLogic.DecodePixels(qr.Pixels, qr.Width, qr.Height, 2) == "https://example.com/nevemedia", "CAP-23 ZXing QR original and enlarged 2x");
+        check(!QrCodeLogic.IsWebLink("file:///C:/Windows") && !QrCodeLogic.IsWebLink("javascript:alert(1)") && QrCodeLogic.IsWebLink("https://example.com"), "CAP-23 QR links restricted to http/https");
+        var ocrImage = OcrModeLogic.Crop(original, new(-73, 0, 73, 51), new(-63, 10, 20, 30));
+        using (var state = new OcrPanelState(new VerificationOcr()))
+        {
+            check(state.Busy && state.Status == "Đang nhận dạng…", "CAP-40 OCR panel begins recognizing");
+            await state.RunAsync(ocrImage, OcrLanguage.Auto);
+            check(!state.Busy && state.SourceText == "Xin chào thế giới" && state.Status == "", "CAP-40 OCR panel completes with source text");
+        }
+        using (var state = new OcrPanelState(new VerificationOcr(), new VerificationTranslation(), true))
+        {
+            await state.RunAsync(ocrImage, OcrLanguage.Auto);
+            check(state.SourceText == "Xin chào thế giới" && state.TranslatedText == "Hello world", "CAP-23 OCR translated through injected text service");
+        }
+
         if (!render) return;
         // Offscreen control rendering only: never take desktop screenshots or show a capture overlay during verification.
         var tools = new CaptureAnnotationToolbar();
-        check(tools.ToolButtonCount == 8 && tools.UpcomingButtonCount == 7, "capture toolbar phase-one and disabled phase-two tools");
-        foreach (var tool in new[] { AnnotationTool.None, AnnotationTool.Rectangle, AnnotationTool.Text, AnnotationTool.Mosaic })
+        check(tools.ToolButtonCount == 9 && tools.UpcomingButtonCount == 0, "CAP-23 toolbar phase-two tools enabled");
+        foreach (var tool in new[] { AnnotationTool.None, AnnotationTool.Rectangle, AnnotationTool.Text, AnnotationTool.Mosaic, AnnotationTool.Highlighter })
         {
             var toolbar = new CaptureAnnotationToolbar(); toolbar.Select(tool); toolbar.SetCanUndo(true);
             var size = new Size(720, 160); toolbar.Measure(size); toolbar.Arrange(new Rect(new Point(), toolbar.DesiredSize)); toolbar.UpdateLayout();
@@ -121,6 +148,52 @@ internal static class CaptureVerification
         Save(modes, Path.Combine(output, "capture-modes.png"));
         check(modes.ActualWidth is > 400 and < 720, "capture four-mode pill layout");
         await File.WriteAllBytesAsync(Path.Combine(output, "capture-composite.png"), png);
+        var context = new CaptureModeContext(new(-73, 0, 73, 51), new(new("verification", new(-73, 0, 73, 51), 96, 96), original), () => { });
+        var ocrHandler = new OcrModeHandler(new VerificationOcr(), () => new());
+        foreach (bool translate in new[] { false, true })
+        {
+            var panel = (translate ? ocrHandler.PresentTranslation(context, new VerificationTranslation()) : ocrHandler.Present(context)).Panel!;
+            await Task.Delay(100);
+            panel.Measure(new(430, 600)); panel.Arrange(new Rect(new Point(), panel.DesiredSize)); panel.UpdateLayout();
+            Save(panel, Path.Combine(output, translate ? "capture-translation.png" : "capture-ocr.png"));
+            check(Descendants(panel).OfType<TextBox>().Any(t => t.Text == "Xin chào thế giới"), "CAP-40 OCR panel rendered " + translate);
+            if (translate) check(Descendants(panel).OfType<TextBox>().Any(t => t.Text == "Hello world"), "CAP-23 translation panel has both source and translation");
+            ((IDisposable)panel).Dispose();
+        }
+        var qrImage = BitmapSource.Create(qr.Width, qr.Height, 96, 96, PixelFormats.Bgra32, null, qr.Pixels, qr.Width * 4); qrImage.Freeze();
+        using (var panel = new QrResultPanel(qrImage, () => { }))
+        {
+            await Task.Delay(100); panel.Measure(new(430, 500)); panel.Arrange(new Rect(new Point(), panel.DesiredSize)); panel.UpdateLayout();
+            Save(panel, Path.Combine(output, "capture-qr.png"));
+            check(Descendants(panel).OfType<Button>().Any(b => Equals(b.Content, "Mở liên kết") && b.Visibility == Visibility.Visible), "CAP-23 QR result panel renders safe web action");
+        }
+        await File.WriteAllBytesAsync(Path.Combine(output, "capture-watermark.png"), CaptureImageOutput.Encode(renderer.Compose(highlighted), "png"));
+        var pinnedBitmap = new TransformedBitmap(renderer.Compose(highlighted), new ScaleTransform(4, 4)); pinnedBitmap.Freeze();
+        var pin = new PinnedImageWindow(pinnedBitmap, new(-500, 100, pinnedBitmap.PixelWidth, pinnedBitmap.PixelHeight), new(), _ => { });
+        var secondPin = new PinnedImageWindow(pinnedBitmap, new(100, 100, pinnedBitmap.PixelWidth, pinnedBitmap.PixelHeight), new(), _ => { });
+        try
+        {
+            check(pin.Topmost && secondPin.Topmost && pin.WindowStyle == WindowStyle.None && !pin.ShowInTaskbar, "CAP-23 independent borderless topmost pins");
+            var content = (Border)pin.Content;
+            pin.Content = null;
+            var pinSurface = new Grid { Background = Brushes.Transparent }; pinSurface.Children.Add(content);
+            pinSurface.Measure(new(400, 300)); pinSurface.Arrange(new Rect(new Point(), pinSurface.DesiredSize)); pinSurface.UpdateLayout();
+            Save(pinSurface, Path.Combine(output, "capture-pinned.png"));
+            check(content.ContextMenu.Items.OfType<MenuItem>().Select(i => i.Header).SequenceEqual(new[] { "Sao chép", "Lưu…", "Đóng" }), "CAP-23 pin copy save close menu");
+        }
+        finally { pin.Close(); secondPin.Close(); }
+    }
+    private sealed class VerificationOcr : IOcrService
+    {
+        public bool IsLanguageReady(OcrLanguage language) => true;
+        public Task EnsureDataAsync(OcrLanguage language, IProgress<OcrProgress>? progress = null, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<OcrResult> RecognizeAsync(OcrImage image, OcrLanguage language, IProgress<OcrProgress>? progress = null, CancellationToken ct = default) =>
+            Task.FromResult(new OcrResult("Xin chào thế giới", "fake", "vi", 1, ["Xin chào thế giới"]));
+    }
+    private sealed class VerificationTranslation : ICaptureTranslationService
+    {
+        public string Description => "Engine kiểm tra · không gửi mạng";
+        public Task<string> TranslateAsync(string text, string source, string target, CancellationToken ct) => Task.FromResult("Hello world");
     }
     private static void Save(FrameworkElement element, string path)
     {

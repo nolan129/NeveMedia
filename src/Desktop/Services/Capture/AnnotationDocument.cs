@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 
 namespace NeveMedia.Desktop.Services.Capture;
 
-public enum AnnotationTool { None, Rectangle, Oval, Line, Arrow, Freehand, Text, NumberTag, Mosaic }
+public enum AnnotationTool { None, Rectangle, Oval, Line, Arrow, Freehand, Text, NumberTag, Mosaic, Highlighter }
 public readonly record struct AnnotationStyle(uint Argb = 0xFFFF4040, double Width = 3, double FontSize = 24, int MosaicSize = 12)
 {
     public AnnotationStyle() : this(0xFFFF4040, 3, 24, 12) { }
@@ -23,6 +23,7 @@ public sealed record AnnotationObject
 
 public sealed class AnnotationDocument
 {
+    public string? WatermarkText { get; set; }
     private readonly List<AnnotationObject> objects = [];
     private readonly Stack<AnnotationObject> undo = [];
     public IReadOnlyList<AnnotationObject> Objects { get; }
@@ -39,5 +40,5 @@ public sealed class AnnotationDocument
         if (!undo.TryPop(out var last)) return false;
         objects.Remove(last); return true;
     }
-    public void Clear() { objects.Clear(); undo.Clear(); }
+    public void Clear() { objects.Clear(); undo.Clear(); WatermarkText = null; }
 }

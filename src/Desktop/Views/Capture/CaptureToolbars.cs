@@ -73,6 +73,8 @@ internal sealed class CaptureAnnotationToolbar : Border
     private readonly Dictionary<AnnotationTool, Button> buttons = [];
     private readonly Button undo;
     private AnnotationStyle drawingStyle = new(0xFFFF4040, 3, 24, 12);
+    private AnnotationStyle normalStyle = new();
+    private AnnotationStyle highlighterStyle = new(0xFFFFD542, 20, 24, 12);
     public AnnotationTool Tool { get; private set; }
     public AnnotationStyle DrawingStyle => drawingStyle;
     internal event Action? ToolChanged;
@@ -81,6 +83,9 @@ internal sealed class CaptureAnnotationToolbar : Border
     internal event Action? Save;
     internal event Action? Cancel;
     internal event Action? Copy;
+    internal event Action<string>? ActionRequested;
+    private Button? watermark;
+    internal void SetWatermark(bool enabled) { if (watermark is not null) watermark.Background = enabled ? CaptureChrome.Selected : Brushes.Transparent; }
     internal int ToolButtonCount => buttons.Count;
     internal int UpcomingButtonCount { get; }
     internal CaptureAnnotationToolbar()
@@ -94,17 +99,18 @@ internal sealed class CaptureAnnotationToolbar : Border
         Add(AnnotationTool.Text, "Chữ", "M2,3 H18 M10,3 V18 M6,18 H14");
         Add(AnnotationTool.NumberTag, "Tag đánh số", "M2,10 A8,8 0 1 0 18,10 A8,8 0 1 0 2,10 M8,7 L10,5 V15 M7,15 H13");
         Divider(); Add(AnnotationTool.Mosaic, "Làm mờ", "M2,2 H18 V18 H2 Z M7,2 V18 M13,2 V18 M2,7 H18 M2,13 H18");
+        Add(AnnotationTool.Highlighter, "Bút dạ quang", "M2,18 H15 M5,13 L14,2 L18,6 L9,17 Z");
         foreach (var (label, path) in new[] {
-            ("Bút dạ quang", "M2,18 H15 M5,13 L14,2 L18,6 L9,17 Z"), ("Watermark", "M1,4 L5,17 L10,6 L15,17 L19,4"),
+            ("Watermark", "M1,4 L5,17 L10,6 L15,17 L19,4"),
             ("Ghim lên màn hình", "M5,2 H15 M7,2 V8 L3,12 H17 L13,8 V2 M10,12 V19"),
             ("Dịch", "M1,4 H11 M6,1 V4 M3,4 Q5,11 12,13 M9,4 Q8,11 1,13 M11,19 L15,9 L19,19 M13,15 H17"),
             ("Ảnh thành văn bản", "M1,7 V1 H7 M13,1 H19 V7 M19,13 V19 H13 M7,19 H1 V13 M6,6 H14 M10,6 V14"),
             ("Đọc mã QR", "M1,1 H7 V7 H1 Z M13,1 H19 V7 H13 Z M1,13 H7 V19 H1 Z M13,13 H16 V19 H19 V15"),
             ("Chụp cuộn", "M3,1 H17 V19 H3 Z M10,5 V15 M7,12 L10,15 L13,12") })
         {
-            var button = CaptureChrome.Button("Sắp có", CaptureChrome.Icon(path), () => { });
+            var button = CaptureChrome.Button(label == "Watermark" ? "Watermark — chữ lặp chéo" : label, CaptureChrome.Icon(path), () => ActionRequested?.Invoke(label));
             System.Windows.Automation.AutomationProperties.SetName(button, label);
-            button.IsEnabled = false; row.Children.Add(button); UpcomingButtonCount++;
+            row.Children.Add(button); if (label == "Watermark") watermark = button;
         }
         Divider();
         undo = CaptureChrome.Button("Hoàn tác (Ctrl+Z)", CaptureChrome.Icon("M8,3 L2,8 L8,13 M2,8 H12 Q19,8 18,17"), () => Undo?.Invoke()); row.Children.Add(undo);
@@ -123,6 +129,8 @@ internal sealed class CaptureAnnotationToolbar : Border
     internal void SetCanUndo(bool value) => undo.IsEnabled = value;
     internal void Select(AnnotationTool tool)
     {
+        if (Tool == AnnotationTool.Highlighter) highlighterStyle = drawingStyle; else normalStyle = drawingStyle;
+        drawingStyle = tool == AnnotationTool.Highlighter ? highlighterStyle : normalStyle;
         Tool = tool; foreach (var (value, button) in buttons) button.Background = value == tool ? CaptureChrome.Selected : Brushes.Transparent;
         RefreshOptions(); ToolChanged?.Invoke();
     }
@@ -140,7 +148,7 @@ internal sealed class CaptureAnnotationToolbar : Border
                 if (color == drawingStyle.Argb) button.Background = CaptureChrome.Selected; options.Children.Add(button);
             }
         }
-        var values = Tool switch { AnnotationTool.Text or AnnotationTool.NumberTag => new[] { 16, 24, 36 }, AnnotationTool.Mosaic => new[] { 8, 12, 20 }, _ => new[] { 2, 4, 6 } };
+        var values = Tool switch { AnnotationTool.Highlighter => new[] { 12, 20, 32 }, AnnotationTool.Text or AnnotationTool.NumberTag => new[] { 16, 24, 36 }, AnnotationTool.Mosaic => new[] { 8, 12, 20 }, _ => new[] { 2, 4, 6 } };
         foreach (int size in values)
         {
             var button = CaptureChrome.Button(Tool == AnnotationTool.Mosaic ? "Cỡ cọ" : Tool is AnnotationTool.Text or AnnotationTool.NumberTag ? "Cỡ chữ" : "Cỡ nét",

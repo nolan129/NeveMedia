@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Windows.Threading;
 using NeveMedia.Application;
 using NeveMedia.Desktop.ViewModels.Capture;
+using NeveMedia.Infrastructure.Ocr;
 
 namespace NeveMedia.Desktop.Services.Capture;
 
@@ -22,17 +23,20 @@ public sealed class CaptureService : IDisposable
     public string HotkeyText => Preferences.Hotkey;
     public CapturePreferences Preferences { get; private set; } = new();
     public CaptureSettingsViewModel Settings { get; }
+    public OcrModeHandler? OcrHandler { get; private set; }
+    public ICaptureTranslationService? TranslationService { get; set; }
     public TimeSpan? LastSnapshotTime { get; private set; }
     public event EventHandler? HotkeyTextChanged;
     public event EventHandler? PreferencesChanged;
 
-    public CaptureService(IArtifactStore store, Action<string>? notice = null)
+    public CaptureService(IArtifactStore store, Action<string>? notice = null, IOcrService? ocr = null)
     {
         this.store = store; Notice = notice; dispatcher = Dispatcher.CurrentDispatcher;
         hotkey = new(Open, Report);
         handlers = new ICaptureModeHandler[] { new ScreenshotModeHandler(), new UpcomingCaptureModeHandler(CaptureMode.Scrolling),
             new UpcomingCaptureModeHandler(CaptureMode.Recording), new UpcomingCaptureModeHandler(CaptureMode.Ocr) }.ToDictionary(x => x.Mode);
         Settings = new(this);
+        if (ocr is not null) RegisterModeHandler(new OcrModeHandler(ocr, () => Preferences));
     }
     public async Task InitializeAsync()
     {
@@ -58,6 +62,12 @@ public sealed class CaptureService : IDisposable
             throw new ArgumentException("Cài đặt chụp màn hình không hợp lệ; thư mục phải là đường dẫn đầy đủ.");
         Preferences = Preferences with { OcrLanguage = language, SaveFolder = folder, ImageFormat = format }; Save();
     }
+    public void SetWatermarkText(string value)
+    {
+        dispatcher.VerifyAccess(); ObjectDisposedException.ThrowIf(disposed, this);
+        if (value.Length > 160 || value.Any(char.IsControl)) throw new ArgumentException("Watermark tối đa 160 ký tự, trên một dòng.");
+        Preferences = Preferences with { WatermarkText = value }; Save();
+    }
     private void Save()
     {
         var snapshot = Preferences;
@@ -77,6 +87,7 @@ public sealed class CaptureService : IDisposable
         dispatcher.VerifyAccess();
         if (IsOpen) throw new InvalidOperationException("Đóng bộ công cụ trước khi thay chế độ.");
         handlers[handler.Mode] = handler;
+        if (handler is OcrModeHandler ocr) OcrHandler = ocr;
     }
     public void Open()
     {
@@ -94,7 +105,7 @@ public sealed class CaptureService : IDisposable
             LastSnapshotTime = snapshot.CaptureTime;
             Trace.WriteLine($"NeveMedia capture: {snapshot.CaptureTime.TotalMilliseconds:F1} ms");
             if (IsRecordingActive?.Invoke() == true) { Report("Đang quay"); return; }
-            session = new(snapshot, Preferences, handlers, Report);
+            session = new(snapshot, Preferences, handlers, Report) { TranslationService = TranslationService };
             session.Closed += SessionClosed;
             session.Show();
         }
