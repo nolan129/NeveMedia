@@ -97,11 +97,12 @@ public sealed record EncodingProfile(int MaxWidth, int MaxHeight, int Fps, int V
 }
 public sealed record StartCaptureRequest(string SessionDirectory, string PartialPath, string OutputPath, string ArtifactId,
     CaptureSource Source, CaptureAudio Audio, CapturePreset Preset = CapturePreset.QuickSend,
-    EncodingProfile? CustomProfile = null, bool IncludeCursor = true, bool IncludeClickEffect = false)
+    EncodingProfile? CustomProfile = null, bool IncludeCursor = true, bool IncludeClickEffect = false, CaptureCamera? Camera = null)
 {
     [JsonIgnore] public EncodingProfile Profile => CustomProfile ?? EncodingProfile.For(Preset);
     public void Validate()
     {
+        Camera?.Validate();
         if (!RecorderProtocol.IsId(ArtifactId) || Source is null || Audio is null ||
             !Enum.IsDefined(Source.Kind) || !Enum.IsDefined(Audio.Mode) || !Enum.IsDefined(Preset))
             throw new ProtocolException("InvalidPayload", "Invalid capture selection or artifact ID");

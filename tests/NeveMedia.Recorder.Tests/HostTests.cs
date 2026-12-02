@@ -29,6 +29,24 @@ public sealed class HostTests
     }
 
     [Fact]
+    public async Task Camera_start_warning_arrives_while_screen_capture_is_recording()
+    {
+        var backend = new FakeBackend { CameraWarning = true };
+        await using var host = Host(backend);
+        await host.StartAsync(ProtocolTests.Id(), ProtocolTests.Request() with { Camera = new(true, "unplugged") });
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        await foreach (var message in host.Events(timeout.Token))
+        {
+            if (message.Type != "Warning") continue;
+            Assert.Equal("CameraUnavailable", message.ReadPayload<RecorderNotice>().Code);
+            Assert.Equal("Recording", host.Snapshot.State);
+            Assert.Equal(1, backend.Starts);
+            return;
+        }
+        Assert.Fail("Expected startup camera warning before StopCapture.");
+    }
+
+    [Fact]
     public async Task Finalize_timings_arrive_before_artifact_ready()
     {
         var backend = new FakeBackend { ReportTimings = true };
@@ -210,18 +228,26 @@ public sealed class HostTests
         public int Starts, Stops;
         public TimeSpan StartDelay, StopDelay;
         public bool ReportTimings;
+        public bool CameraWarning;
+        private readonly System.Collections.Concurrent.ConcurrentQueue<RecorderNotice> notices = new();
         public int? PreflightBuild;
         public bool ProcessAlive = true;
         private readonly List<FinalizeTiming> timings = [];
         public IReadOnlyList<FinalizeTiming> DrainTimings() { var result = timings.ToArray(); timings.Clear(); return result; }
         public TaskCompletionSource StopEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public RecorderSnapshot Snapshot { get; private set; } = new("Idle");
-        public IReadOnlyList<RecorderNotice> DrainNotices() => [];
+        public IReadOnlyList<RecorderNotice> DrainNotices()
+        {
+            var result = new List<RecorderNotice>();
+            while (notices.TryDequeue(out var notice)) result.Add(notice);
+            return result;
+        }
         public object ProbeSources() => new { monitors = Array.Empty<string>() };
         public async Task StartAsync(StartCaptureRequest value, CancellationToken ct)
         {
             if (PreflightBuild is { } build) CapturePreflight.ValidateAudio(value.Audio, build, _ => ProcessAlive);
             Starts++; request = value; await Task.Delay(StartDelay, ct); Snapshot = new("Recording", 1_000_000);
+            if (CameraWarning) notices.Enqueue(new("CameraUnavailable", "Không bật được camera; vẫn quay màn hình."));
         }
         public Task PauseAsync(CancellationToken ct) { Snapshot = Snapshot with { State = "Paused" }; return Task.CompletedTask; }
         public Task ResumeAsync(CancellationToken ct) { Snapshot = Snapshot with { State = "Recording" }; return Task.CompletedTask; }

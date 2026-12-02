@@ -12,7 +12,7 @@ public sealed partial class RecordViewModel
     private IArtifactStore? captureStore;
     private bool restoringCapture;
     private sealed record Options(bool SystemAudio = true, bool Microphone = false, bool Cursor = true,
-        bool ClickEffect = true, string MicrophoneKey = "default");
+        bool ClickEffect = true, string MicrophoneKey = "default", NeveMedia.Recorder.Protocol.CaptureCamera? Camera = null);
     public sealed record MicrophoneChoice(int Index, string Label);
     public IReadOnlyList<MicrophoneChoice> MicrophoneChoices => new[] { new MicrophoneChoice(0, UiText.Get("DefaultDevice")) }
         .Concat(audioDevices.Select((d, i) => (d, i)).Where(x => sources is not Services.WorkerCaptureSourceProvider worker ||
@@ -37,6 +37,7 @@ public sealed partial class RecordViewModel
             CaptureFormat = saved.Format ?? "mp4";
             SystemAudio = settings.SystemAudio; Microphone = settings.Microphone; Cursor = settings.Cursor; ClickEffect = settings.ClickEffect;
             microphoneKey = settings.MicrophoneKey; RestoreMicrophoneDevice();
+            RestoreCamera(settings.Camera);
         }
         finally { restoringCapture = false; }
         captureStore = store; PropertyChanged += CaptureSettingChanged;
@@ -50,9 +51,10 @@ public sealed partial class RecordViewModel
     private void CaptureSettingChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (restoringCapture || captureStore is null || e.PropertyName is not
-            (nameof(SystemAudio) or nameof(Microphone) or nameof(Cursor) or nameof(ClickEffect) or nameof(MicrophoneDeviceIndex) or nameof(CaptureFormat))) return;
+            (nameof(SystemAudio) or nameof(Microphone) or nameof(Cursor) or nameof(ClickEffect) or nameof(MicrophoneDeviceIndex) or nameof(CaptureFormat)
+            or nameof(CameraEnabled) or nameof(CameraDeviceId) or nameof(CameraCornerIndex) or nameof(CameraSizeIndex))) return;
         if (e.PropertyName == nameof(MicrophoneDeviceIndex)) microphoneKey = DeviceKey(MicrophoneDeviceIndex, false);
-        var snapshot = JsonSerializer.Serialize(new Options(systemAudio, microphone, Cursor, ClickEffect, microphoneKey));
+        var snapshot = JsonSerializer.Serialize(new Options(systemAudio, microphone, Cursor, ClickEffect, microphoneKey, camera));
         string format = CaptureFormat; var store = captureStore;
         captureSettingsWrite = WriteCaptureSettings(captureSettingsWrite, store, snapshot, format);
     }

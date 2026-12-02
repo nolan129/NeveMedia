@@ -33,7 +33,7 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
             source, new(mode, request.ApplicationAudio ? null : Device(request.OutputDeviceKey), Device(request.MicrophoneDeviceKey),
                 request.ApplicationAudio ? request.ProcessId : null),
             CustomProfile: new(request.MaxWidth, request.MaxHeight, request.Fps, checked(request.VideoKbps * 1000), checked(request.AudioKbps * 1000)),
-            IncludeCursor: request.Cursor, IncludeClickEffect: request.Cursor && request.ClickEffect);
+            IncludeCursor: request.Cursor, IncludeClickEffect: request.Cursor && request.ClickEffect, Camera: request.Camera);
         start.Validate();
         if (request.Source.Kind == CaptureKind.Region)
         {

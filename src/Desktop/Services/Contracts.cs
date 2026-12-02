@@ -15,7 +15,8 @@ public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, Pi
 public sealed record RecordingRequest(string SessionId, CaptureSource Source, PixelRect? Region,
     int MaxWidth, int MaxHeight, int Fps, int VideoKbps, int AudioKbps,
     bool SystemAudio, bool Microphone, bool Cursor, string OutputDeviceKey, string MicrophoneDeviceKey,
-    bool ClickEffect = true, bool ApplicationAudio = false, int? ProcessId = null);
+    bool ClickEffect = true, bool ApplicationAudio = false, int? ProcessId = null,
+    NeveMedia.Recorder.Protocol.CaptureCamera? Camera = null);
 public sealed record RecordingArtifact(string Id, string Path, long DurationMicroseconds,
     long Bytes, int Width, int Height, bool IsSimulated);
 public sealed record RecordingSnapshot(RecordingState State, long DurationMicroseconds,
@@ -59,7 +60,9 @@ public interface ICaptureSourceProvider
 {
     IReadOnlyList<CaptureSource> GetScreens();
     IReadOnlyList<CaptureSource> GetWindows();
+    IReadOnlyList<CaptureCameraDevice> GetCameras() => [];
 }
+public sealed record CaptureCameraDevice(string Id, string Label);
 public interface IUserInteraction
 {
     bool Confirm(string messageKey);

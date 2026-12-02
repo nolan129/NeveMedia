@@ -17,6 +17,8 @@ public sealed class WorkerCaptureSourceProvider : ICaptureSourceProvider
     private HashSet<long> windows = [];
     public IReadOnlyList<CaptureAudioDevice> SystemDevices { get; private set; } = [];
     public IReadOnlyList<CaptureAudioDevice> MicrophoneDevices { get; private set; } = [];
+    private IReadOnlyList<CaptureCameraDevice> cameras = [];
+    public IReadOnlyList<CaptureCameraDevice> GetCameras() => cameras;
     public IReadOnlyList<CaptureAudioApplication> Applications { get; private set; } = [];
     public async Task RefreshAsync(CancellationToken ct = default)
     {
@@ -30,8 +32,12 @@ public sealed class WorkerCaptureSourceProvider : ICaptureSourceProvider
             var newWindows = sources.GetProperty("windows").EnumerateArray().Select(w => w.GetProperty("windowHandle").GetInt64()).ToHashSet();
             var system = Devices(sources.GetProperty("systemDevices"));
             var microphones = Devices(sources.GetProperty("microphoneDevices"));
+            var newCameras = sources.TryGetProperty("cameraDevices", out var cameraDevices)
+                ? cameraDevices.EnumerateArray().Select(d => new CaptureCameraDevice(d.GetProperty("deviceId").GetString()!,
+                    d.GetProperty("friendlyName").GetString()!)).ToArray() : [];
             var applications = ApplicationSourceInventory.FromProbe(sources.GetProperty("windows"), Environment.ProcessId);
             monitors = newMonitors; windows = newWindows; SystemDevices = system; MicrophoneDevices = microphones; Applications = applications;
+            cameras = newCameras;
         }
         finally { refresh.Release(); }
     }

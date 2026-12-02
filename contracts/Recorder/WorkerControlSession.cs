@@ -153,6 +153,7 @@ public sealed class WorkerControlSession(NdjsonConnection pipe, IRecorderBackend
                     await backend.StartAsync(request, timeout.Token);
                     state = "Recording";
                     await ReplyAsync("CaptureStarted", backend.Snapshot);
+                    foreach (var notice in backend.DrainNotices()) await ReplyAsync("Warning", notice);
                     break;
                 case "PauseCapture":
                     Require(state is "Recording" or "Paused");

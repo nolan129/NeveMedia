@@ -54,8 +54,19 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         monitors = NativeRecorder.GetDisplays().Select(d => new { d.DeviceName }),
         windows = NativeRecorder.GetWindows().Select(w => new { windowHandle = w.Handle.ToInt64(), w.Title, w.Pid }),
         systemDevices = NativeRecorder.GetSystemAudioLoopbackDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice }),
-        microphoneDevices = NativeRecorder.GetSystemAudioCaptureDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice })
+        microphoneDevices = NativeRecorder.GetSystemAudioCaptureDevices().Select(d => new { deviceId = d.DeviceName, d.FriendlyName, d.IsDefaultDevice }),
+        cameraDevices = ProbeCameras()
     };
+
+    private static object[] ProbeCameras()
+    {
+        try { return NativeRecorder.GetSystemVideoCaptureDevices().Select(d => (object)new { deviceId = d.DeviceName, d.FriendlyName }).ToArray(); }
+        catch (Exception error) when (error is not (OutOfMemoryException or AccessViolationException))
+        {
+            Console.Error.WriteLine("Camera inventory unavailable: " + error.Message);
+            return [];
+        }
+    }
 
     /// <summary>Runs during the countdown (worker is launched ahead of Start): loads native DLLs and enumerates devices once.</summary>
     public static void WarmUp()
@@ -141,31 +152,71 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
                 ?? throw new InvalidOperationException("Selected microphone is unavailable");
             options.AudioOptions.AudioSources.Add(device);
         }
-        T("options+audio devices"); recorder = NativeRecorder.CreateRecorder(options); T("CreateRecorder");
-        recorder.OnStatusChanged += (_, e) =>
+        output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
+        await CameraStartup.StartAsync(capture.Camera,
+            () => NativeRecorder.GetSystemVideoCaptureDevices().Select(d => d.DeviceName).ToArray(),
+            camera =>
+            {
+                options.OverlayOptions = new OverLayOptions();
+                if (camera is null) return;
+                var layout = CameraLayout.Fit(fit.Width, fit.Height, camera.Size);
+                options.OverlayOptions.Overlays.Add(new VideoCaptureOverlay(camera.DeviceId!)
+                {
+                    Size = new ScreenSize(layout.Width, layout.Height), Offset = new ScreenSize(layout.Margin, layout.Margin),
+                    AnchorPoint = camera.Corner switch
+                    {
+                        CameraCorner.TopLeft => Anchor.TopLeft, CameraCorner.TopRight => Anchor.TopRight,
+                        CameraCorner.BottomLeft => Anchor.BottomLeft, _ => Anchor.BottomRight
+                    },
+                    Stretch = StretchMode.Uniform
+                });
+            }, token => StartNativeAsync(options, token), ResetStartup, notices.Enqueue, ct);
+        T("status Recording");
+    }
+
+    private async Task StartNativeAsync(RecorderOptions options, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var attempt = NativeRecorder.CreateRecorder(options);
+        recorder = attempt;
+        attempt.OnStatusChanged += (_, e) =>
         {
             lock (clockLock)
             {
+                if (!ReferenceEquals(recorder, attempt)) return;
                 if (e.Status == RecorderStatus.Recording) { state = "Recording"; clock.Start(); recording.TrySetResult(); }
                 if (e.Status == RecorderStatus.Paused) { state = "Paused"; clock.Stop(); paused.TrySetResult(); }
                 if (e.Status == RecorderStatus.Finishing) { state = "Finalizing"; clock.Stop(); finishingStarted = Stopwatch.GetTimestamp(); }
             }
         };
-        recorder.OnRecordingFailed += (_, e) =>
+        attempt.OnRecordingFailed += (_, e) =>
         {
+            if (!ReferenceEquals(recorder, attempt)) return;
             failure = new IOException(e.Error);
             lock (clockLock) { clock.Stop(); state = "Failed"; }
             completion.TrySetException(failure); recording.TrySetException(failure); paused.TrySetException(failure);
         };
-        recorder.OnRecordingComplete += (_, _) =>
+        attempt.OnRecordingComplete += (_, _) =>
         {
+            if (!ReferenceEquals(recorder, attempt)) return;
             if (finishingStarted != 0) diagnostics?.Record("nativeFinishing", finishingStarted);
             if (!stopping) failure = new IOException("Capture ended before StopCapture; recovery retained");
             completion.TrySetResult();
         };
-        output = new FileStream(capture.PartialPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read);
-        T("stream opened"); recorder.Record(output); T("Record() returned");
-        await recording.Task.WaitAsync(ct); T("status Recording");
+        attempt.Record(output!);
+        await recording.Task.WaitAsync(ct);
+    }
+
+    private void ResetStartup()
+    {
+        var abandoned = recorder;
+        recorder = null; // Ignore late callbacks from the abandoned attempt.
+        abandoned?.Dispose();
+        if (completion.Task.IsFaulted) _ = completion.Task.Exception;
+        if (paused.Task.IsFaulted) _ = paused.Task.Exception;
+        completion = NewSignal(); recording = NewSignal(); paused = NewSignal();
+        lock (clockLock) { failure = null; state = "Idle"; clock.Reset(); finishingStarted = 0; }
+        output!.SetLength(0); output.Position = 0;
     }
 
     public async Task PauseAsync(CancellationToken ct)

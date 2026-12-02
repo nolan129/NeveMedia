@@ -46,7 +46,7 @@ public sealed class RecordingModeHandler(MainViewModel shell) : ICaptureModeHand
         void Toggle(Wpf.Ui.Controls.SymbolRegular symbol, string property, string tip)
         {
             var item = new CheckBox { Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = symbol, FontSize = 16, Foreground = Brushes.White },
-                ToolTip = tip, VerticalAlignment = VerticalAlignment.Center, Margin = new(5) };
+                ToolTip = tip, VerticalAlignment = VerticalAlignment.Center, Margin = new(5), MinWidth = 0 };
             System.Windows.Automation.AutomationProperties.SetName(item, tip);
             item.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, new Binding(property) { Source = record, Mode = BindingMode.TwoWay });
             if (property is nameof(record.SystemAudio) or nameof(record.Microphone))
@@ -55,7 +55,7 @@ public sealed class RecordingModeHandler(MainViewModel shell) : ICaptureModeHand
         }
         Toggle(Wpf.Ui.Controls.SymbolRegular.Speaker224, nameof(record.SystemAudio), "Loa");
         Toggle(Wpf.Ui.Controls.SymbolRegular.Mic24, nameof(record.Microphone), "Micro");
-        var devices = new Wpf.Ui.Controls.Button { Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ChevronDown24, FontSize = 14 }, ToolTip = "Thiết bị micro", Padding = new(5, 4, 5, 4), MinHeight = 26 };
+        var devices = new Wpf.Ui.Controls.Button { Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ChevronDown24, FontSize = 14 }, ToolTip = "Thiết bị micro", Padding = new(5, 4, 5, 4), MinHeight = 28, MinWidth = 28, Width = 28 };
         devices.Click += (_, _) =>
         {
             var choices = new ContextMenu { PlacementTarget = devices };
@@ -68,7 +68,7 @@ public sealed class RecordingModeHandler(MainViewModel shell) : ICaptureModeHand
         };
         switches.Children.Add(devices);
         Toggle(Wpf.Ui.Controls.SymbolRegular.CursorClick24, nameof(record.Cursor), "Hiệu ứng chuột");
-        var mouse = new Wpf.Ui.Controls.Button { Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ChevronDown24, FontSize = 14 }, ToolTip = "Tùy chọn con trỏ và hiệu ứng click", Padding = new(5, 4, 5, 4), MinHeight = 26 };
+        var mouse = new Wpf.Ui.Controls.Button { Content = new Wpf.Ui.Controls.SymbolIcon { Symbol = Wpf.Ui.Controls.SymbolRegular.ChevronDown24, FontSize = 14 }, ToolTip = "Tùy chọn con trỏ và hiệu ứng click", Padding = new(5, 4, 5, 4), MinHeight = 28, MinWidth = 28, Width = 28 };
         var menu = new ContextMenu();
         foreach (var (label, property) in new[] { ("Hiện con trỏ", nameof(record.Cursor)), ("Hiệu ứng click", nameof(record.ClickEffect)) })
         {
@@ -79,6 +79,7 @@ public sealed class RecordingModeHandler(MainViewModel shell) : ICaptureModeHand
         }
         mouse.Click += (_, _) => { menu.PlacementTarget = mouse; menu.IsOpen = true; }; switches.Children.Add(mouse);
         body.Children.Add(switches);
+        body.Children.Add(new Views.Capture.CameraOptionsView { DataContext = record });
         var border = new Border { Child = body, CornerRadius = new(12), Background = new SolidColorBrush(Color.FromRgb(31, 34, 40)) };
         TextBlock.SetForeground(border, Brushes.White); return border;
     }

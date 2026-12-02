@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure.Media\NeveMedia.Infrastructure.Media.csproj" />
     <Compile Include="..\..\src\Recorder.Worker\CapturePreflight.cs" Link="Production\CapturePreflight.cs" />
+    <Compile Include="..\..\src\Recorder.Worker\CameraStartup.cs" Link="Production\CameraStartup.cs" />
     <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Production\DesktopContracts.cs" />
     <Compile Include="..\..\src\Desktop\Services\Overlays\RegionGeometry.cs" Link="Production\RegionGeometry.cs" />
     <Compile Include="..\..\src\Desktop\Services\Recording\RecorderBackend.cs" Link="Production\RecorderBackend.cs" />

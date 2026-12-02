@@ -102,13 +102,22 @@ Phiên bản 1 (2026-12-02). Thay thế điều hướng 6 mục (D7). Tham chi�
 
 ### 2.6 Chế độ Quay màn hình (đợt 2)
 - CAP-50 Có vùng → bảng giữa vùng: nút lớn "Quay" (xanh); "Định dạng: ● MP4 ○ GIF"; công tắc biểu tượng: Loa, Micro (▾ thiết bị),
-  Hiệu ứng chuột (▾ con trỏ / hiệu ứng click). Không có Camera. Mặc định lấy từ Cài đặt > Quay màn hình; thay đổi ở đây được nhớ.
+  Hiệu ứng chuột (▾ con trỏ / hiệu ứng click), Camera (thiết bị/góc/cỡ, mục 2.7). Mặc định lấy từ Cài đặt > Quay màn hình; thay đổi ở đây được nhớ.
 - CAP-51 Bấm Quay → đóng lớp phủ ảnh tĩnh → (đếm ngược theo Cài đặt) → quay vùng qua pipeline hiện có (`CaptureKind.Region` trên màn hình
   chứa vùng, `RecordingController`). Trong khi quay: tối ngoài vùng (click-through, không ghi vào video), viền vùng, thanh dưới vùng:
   ⋮⋮ · Tạm dừng/Tiếp tục · "00:00:23 / 01:00:00" · nút đỏ "Dừng". Đủ 1 giờ → tự dừng.
 - CAP-52 Dừng → cửa sổ "Chỉnh sửa bản quay": xem lại (mpv), dòng thời gian có 2 tay nắm cắt đầu/đuôi, nút phát, "00:00:00 / 00:00:24",
   nút "Tải về", "Sao chép vào clipboard", "Mở trong player". Có cắt → ffmpeg tạo bản mới trước khi lưu/sao chép. GIF → ffmpeg chuyển
   (palettegen, ≤ 15 fps, rộng ≤ 960) trước khi lưu/sao chép. Sao chép = clipboard file (CF_HDROP) như cơ chế chia sẻ hiện có.
+
+### 2.7 Camera PiP (đợt 4, delta của Claude)
+- Công tắc Camera mặc định tắt; chọn thiết bị, 4 góc, cỡ Nhỏ/Vừa/Lớn (20/28/36% chiều rộng video, khung 4:3 giới hạn trong hình).
+  Dùng chung với Cài đặt > Quay màn hình; nhớ bật/tắt, ID thiết bị, góc và cỡ qua lần mở app. Không có camera → công tắc tắt, bị vô hiệu kèm chú thích/làm mới.
+- Worker kiểm tra lại `Recorder.GetSystemVideoCaptureDevices()` trước Start; ghép bằng `VideoCaptureOverlay.DeviceName`, `Size/Offset/AnchorPoint`.
+  Thiết bị mất, dựng overlay lỗi hoặc lần khởi động có camera báo lỗi/quá 8 giây → bỏ camera, thử màn hình một lần, phát `Warning(CameraUnavailable)` màu vàng.
+  Hủy từ người dùng không kích hoạt thử lại. Không preview UI, track camera riêng, hiệu ứng nền hoặc phụ đề.
+- Giới hạn chấp nhận: không phát hiện camera mất hình giữa lúc quay; lỗi camera mà SRL không báo ra API managed cũng không có cảnh báo.
+  Webcam/capture và vị trí PiP trên video thật cần Claude kiểm ngoài sandbox; test fake không thay nghiệm thu này.
 
 ## 3. Kiến trúc & quy ước
 - Mã chụp/quay mới ở `src/Desktop/Services/Capture/` (lớp phủ, nhận diện cửa sổ, kính lúp, chú thích, ghép ảnh, xuất ảnh) và ViewModel ở

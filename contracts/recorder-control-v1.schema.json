@@ -584,6 +584,16 @@
       ],
       "additionalProperties": false
     },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean", "default": false },
+        "deviceId": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "corner": { "type": "string", "enum": ["topLeft", "topRight", "bottomLeft", "bottomRight"], "default": "bottomRight" },
+        "size": { "type": "string", "enum": ["small", "medium", "large"], "default": "medium" }
+      },
+      "additionalProperties": false
+    },
     "start": {
       "type": "object",
       "properties": {
@@ -633,6 +643,9 @@
         "includeClickEffect": {
           "type": "boolean",
           "default": false
+        },
+        "camera": {
+          "anyOf": [{ "$ref": "#/$defs/camera" }, { "type": "null" }]
         }
       },
       "required": [
