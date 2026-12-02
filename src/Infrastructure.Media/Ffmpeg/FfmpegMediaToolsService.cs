@@ -76,6 +76,7 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
             {
                 string encoder = await encoders.SelectAsync(request.Codec, cancellationToken);
                 long? bps = budget?.VideoBps;
+                BitrateMeasurement? previousMeasurement = null;
                 Candidate? best = null;
                 int attempts = 0;
                 string? retryError = null;
@@ -102,7 +103,17 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
                     }
                     else DeleteOwned(candidate.Path);
                     if (budget is null || i == 2) break;
-                    if (candidate.Bytes > request.TargetBytes)
+                    if (encoder == "hevc_nvenc")
+                    {
+                        if (candidate.Bytes <= request.TargetBytes && candidate.Bytes >= request.TargetBytes!.Value * .95m) break;
+                        var measurement = new BitrateMeasurement(bps!.Value, candidate.Bytes);
+                        long refined = MediaEncodingPolicy.RefineHevcBitrate(measurement, previousMeasurement,
+                            request.TargetBytes!.Value, duration, budget.AudioBps, w, h, info.FramesPerSecond);
+                        if (refined == bps.Value) break;
+                        previousMeasurement = measurement;
+                        bps = refined;
+                    }
+                    else if (candidate.Bytes > request.TargetBytes)
                         bps = MediaEncodingPolicy.RetryBitrate(bps!.Value, request.TargetBytes!.Value, candidate.Bytes, duration, budget.AudioBps);
                     else if (candidate.Bytes < request.TargetBytes!.Value * .85m)
                     {
