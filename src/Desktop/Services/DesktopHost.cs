@@ -17,6 +17,7 @@ internal sealed class DesktopHost : IDisposable
     private FloatingRecorderWindow? floating;
     private Capture.RegionRecordingWindows? regionControls;
     private readonly RecordingBorderController border = new();
+    private readonly CameraPreviewController cameraPreview = new();
     private bool exiting, exitRequested;
     private readonly Func<bool, Task> stopLive;
     public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction, Func<bool, Task>? stopLive = null)
@@ -64,8 +65,9 @@ internal sealed class DesktopHost : IDisposable
     }
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(MainViewModel.State) or nameof(MainViewModel.IsStarting))) return;
+        if (e.PropertyName is not (nameof(MainViewModel.State) or nameof(MainViewModel.IsStarting) or nameof(MainViewModel.PlatformNotice))) return;
         UpdateBorder();
+        cameraPreview.Sync(model);
         tray.Text = UiText.Get(model.IsRecordingActive ? "TrayRecording" : "AppName");
         bool showBar = model.IsRecordingActive || model.IsStarting;
         if (showBar && model.IsCaptureRecording && regionControls is null) regionControls = new(model);
@@ -122,7 +124,7 @@ internal sealed class DesktopHost : IDisposable
         model.Settings.PropertyChanged -= BorderSettingChanged;
         model.ExitRequested -= Exit;
         model.Settings.FlushOverlayWrites();
-        hotkeys?.Dispose(); border.Dispose(); regionControls?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
+        hotkeys?.Dispose(); border.Dispose(); cameraPreview.Dispose(); regionControls?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }
 }
 

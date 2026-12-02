@@ -55,3 +55,7 @@
 - Anh tinh khong the tai su dung sau khi map monitor/bounds/DPI doi: huy phien chup/chup cuon va yeu cau chon lai. Poll 250 ms de thay ca DPI-only/change tren man khong co HWND; thao tac quan trong kiem dong bo. Controls/scrim quay dong khi map doi, khong tu stop/restart recorder; pin la anh doc lap nen giu va dua ve man con lai.
 - Manifest KHONG doi o dot nay: DPI van di qua PhysicalDpiScope (PMv2 theo luong) cho lop phu chup. De xuat khai dpiAwareness=PerMonitorV2 toan tien trinh (WPF App.g.cs khong goi WinForms ApplicationConfiguration.Initialize; chi can dpiAwareness vi app yeu cau Windows >= 10.0.19041, legacy dpiAware gay WFO0003) bi Claude go ra vi doi che do DPI cua ca player libmpv/Cai dat; chi them khi anh kiem GUI tren may nhieu DPI. Tham chieu: Microsoft application manifests.
 - Khong coi pure tests la nghiem thu HWND/GUI/WDA. Khong suppress NU1900 de dat 0/0; giu trang thai chua nghiem thu cho den khi build voi NuGet binh thuong va Claude kiem may that.
+
+## ADR xem truoc camera luc quay (2026-12-03)
+- Xem truoc tren man hinh la cua so rieng cua host (WinRT MediaCapture SharedReadOnly), KHONG phai noi dung ghi; WDA_EXCLUDEFROMCAPTURE de video chi co PiP do SRL ghep. Mo sau khi worker giu camera; loi chi mat xem truoc. Khong doi cach worker ghi camera.
+- Cua so Chinh sua ban quay dung ui:TitleBar (FluentWindow khong tu ve nut dong neu thieu TitleBar).

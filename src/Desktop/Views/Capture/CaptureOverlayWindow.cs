@@ -97,7 +97,7 @@ internal sealed class CaptureOverlayWindow : Window
         { if (!closing && session.EnsureCurrent()) { try { Place(); VerifyPixels(); } catch (Exception error) { session.Fail(error); } } }));
         SizeChanged += (_, _) => { surface.Width = ActualWidth; surface.Height = ActualHeight; PlacePanels(); Redraw(); };
         Closed += (_, _) => { if (!closing) session.Dispose(); };
-        modePosition = new(Screen.X + Screen.Width / 2, Screen.Y + Px(120, scaleY));
+        modePosition = new(Screen.X + Screen.Width / 2, Screen.Y);
     }
 
     private static int Px(double dip, double scale) => CaptureDpiLayout.Pixel(dip, scale);

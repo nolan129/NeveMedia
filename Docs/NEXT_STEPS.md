@@ -116,3 +116,7 @@
 3. Dang chon/chup cuon/quay thi doi scale/resolution/vi tri man hinh/rut man: chup phai dong va bao chon lai; controls/scrim quay dong trong ~250 ms, recorder tiep tuc, Ctrl+Alt+R van dung duoc. Thu doi layout trong hop thoai Luu va luc chuyen tu overlay sang chup cuon/quay.
 4. Ghim: anh giu kich thuoc pixel tai zoom 100%, dung vi tri tren man khac DPI; keo qua seam, zoom 10-400%, doi DPI/rut man thi van co the keo/dong. Kiem WPF suggested rectangle khong ghi de kich thuoc sau DpiChanged.
 5. Ra/sua `src/Desktop/Services/Overlays/RecordingBorderWindow.cs` trong scope tiep theo: rect monitor/region khong theo layout change; dot dpi nay chi doc file do. Desktop self-test/render-check chay ngoai sandbox (co bai Show overlay), ket qua tu dong hien tai khong thay GUI UAT.
+
+## Sau phan hoi 2026-12-03
+1. Anh thu lai: Ctrl+Shift+A (thanh che do sat mep tren), quay co bat Camera (thay hinh camera tren man hinh o goc da chon; video ra dung 1 PiP, khong bi 2 hinh), man 'Chinh sua ban quay' co nut dong.
+2. Neu muon: xem truoc camera theo cua so duoc keo; tuy chon an xem truoc camera trong Cai dat.

@@ -136,3 +136,11 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 
 - Test toan bo tren main sau dot 5 (khong con worker, 2026-12-02 21:5x): build 0/0; Tests 791 (9 skip); Recorder 124; Windows 726 (1 skip, gom ca NativeClipboardTests); Python 296 (runtime that); self-test exit 0; render-check 378 pass/0 fail.
 - CHUA kiem bang mat/may that: Camera (webcam), meter am thanh khi quay that, DPI nhieu man hinh khac DPI, RecordingBorderWindow chua sua rect khi layout doi.
+
+## Sua theo phan hoi cua anh (2026-12-03)
+- Thanh 4 che do (Ctrl+Shift+A) dan sat mep tren cung man hinh (truoc: cach 120 px).
+- Camera hien tren man hinh LUC DANG QUAY: cua so xem truoc nho (CameraPreviewWindow, Services/Overlays) o dung goc/co cua PiP trong video; xuyen chuot, khong kich hoat, WDA_EXCLUDEFROMCAPTURE (khong lot vao video; video van chi co PiP do recorder ghep). Mo camera bang WinRT MediaCapture SharedReadOnly SAU khi worker da giu camera; that bai chi la khong co xem truoc, khong anh huong ban quay. An khi tam dung -> van hien, khi dung/huy/worker fallback (PlatformNotice co 'camera') -> dong.
+- Cua so 'Chinh sua ban quay' co thanh tieu de WPF-UI (nut thu nho + dong) va Esc dong (Esc khi focus trong player libmpv khong toi WPF, dung nut X).
+- Kiem THAT tren may: webcam CyberTrack H3 mo chia se duoc, 5-6 khung vao cua so, cua so bi loai khoi anh quay; ghi ScreenRecorderLib co overlay camera song song voi xem truoc o TIEN TRINH KHAC 3/3 lan deu ghi thanh cong (mot lan loi 'Unspecified error' la do file dich da ton tai trong PoC, tai hien khi khong co xem truoc). Opt-in: NM_CAMERA_TESTS=1 voi --self-test/--render-check (CAM-PREVIEW).
+- Test: build 0/0; Tests 791 (9 skip); Recorder 124; Windows 726 (1 skip); self-test + render-check 386 pass/0 fail (co camera that).
+- Gioi han: xem truoc theo vung/man hinh luc bat dau quay; nguon cua so khong di theo khi cua so duoc keo; chua kiem bang mat toan bo luong quay trong app that (can anh thu).

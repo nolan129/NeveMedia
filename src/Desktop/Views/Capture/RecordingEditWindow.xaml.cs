@@ -22,6 +22,7 @@ public partial class RecordingEditWindow : Wpf.Ui.Controls.FluentWindow
             // Raise above other apps on opening; subsequent use follows normal owned-window behavior.
             _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, new Action(() => Topmost = false));
         };
+        PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && e.OriginalSource is not TextBox) { e.Handled = true; Close(); } };
         Timeline.SizeChanged += (_, _) => UpdateRange();
         model.PropertyChanged += Changed;
         Closing += (_, e) => { if (model.IsBusy) { e.Cancel = true; closingWhenIdle = true; model.CancelCommand.Execute(null); } };

@@ -3,7 +3,10 @@
         xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml" xmlns:player="clr-namespace:NeveMedia.Desktop.Services.Player"
         Title="Chỉnh sửa bản quay" Width="940" Height="680" MinWidth="740" MinHeight="520"
         WindowBackdropType="None" WindowStartupLocation="CenterOwner" Background="{DynamicResource WindowBrush}" Foreground="{DynamicResource ForegroundBrush}">
-    <Grid Margin="24" Background="{DynamicResource WindowBrush}">
+    <Grid Background="{DynamicResource WindowBrush}">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+        <ui:TitleBar x:Name="TitleBar" Grid.Row="0" Title="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" ShowMaximize="False"/>
+    <Grid Grid.Row="1" Margin="24" Background="{DynamicResource WindowBrush}">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <DockPanel Margin="0,0,0,16">
             <TextBlock Text="Chỉnh sửa bản quay" FontSize="23" FontWeight="SemiBold"/>
@@ -30,5 +33,6 @@
             <ui:Button Content="Tùy chọn khác…" Command="{Binding MoreCommand}" Background="Transparent" BorderThickness="0" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><ui:Button Content="Mở trong player" Command="{Binding OpenPlayerCommand}" Margin="8,0"/><ui:Button Content="Sao chép vào clipboard" Command="{Binding CopyCommand}" Margin="0,0,8,0"/><ui:Button Content="Tải về" Command="{Binding DownloadCommand}" Background="#3B82F6" Foreground="White" Padding="18,8"/></StackPanel>
         </DockPanel>
+    </Grid>
     </Grid>
 </ui:FluentWindow>

@@ -53,6 +53,7 @@ internal static class DesktopVerification
         LiveUiVerification.Run(Check);
         await CaptureVerification.Run(output, render, Check);
         await RecordingCaptureVerification.Run(output, render, Check);
+        await CameraPreviewVerification.Run(Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);
         if (!render) await PlayerTransportVerification.Run(output, false, Check);
