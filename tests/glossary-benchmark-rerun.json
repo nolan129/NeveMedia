@@ -1,0 +1,647 @@
+{
+  "rows": [
+    {
+      "engine": "nllb",
+      "language": "en",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 4.3,
+      "loadSeconds": 1.99,
+      "llmCalls": 0
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 3.7,
+      "loadSeconds": 1.99,
+      "llmCalls": 0
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.91,
+      "loadSeconds": 30.14,
+      "llmCalls": 20
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.75,
+      "loadSeconds": 30.14,
+      "llmCalls": 20
+    }
+  ],
+  "baselineRows": [],
+  "variants": [
+    {
+      "engine": "qwen",
+      "language": "en",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.91,
+      "loadSeconds": 30.14,
+      "llmCalls": 20,
+      "variant": "baseline-prompt-raw"
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.91,
+      "loadSeconds": 30.14,
+      "llmCalls": 20,
+      "variant": "baseline-prompt-canonical-target-case"
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.75,
+      "loadSeconds": 30.14,
+      "llmCalls": 20,
+      "variant": "baseline-prompt-raw"
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "sentences": 20,
+      "occurrences": 25,
+      "retained": 25,
+      "percent": 100.0,
+      "failures": 0,
+      "placeholderArtifacts": 0,
+      "fallbacks": 0,
+      "seconds": 11.75,
+      "loadSeconds": 30.14,
+      "llmCalls": 20,
+      "variant": "baseline-prompt-canonical-target-case"
+    }
+  ],
+  "comparisonRuns": [],
+  "measurement": "Same 20 sentences/25 occurrences and five entries per language. Raw and canonical outputs share identical inference calls; seconds include inference plus deterministic string processing, exclude model loading. Exact case-sensitive target occurrence count. No retries or inserted terms.",
+  "syntheticExamples": [
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Please open NeveMedia and check the settings.",
+      "output": "Vui lòng mở NeveMedia và kiểm tra cài đặt."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Aurora is the name of our new project.",
+      "output": "Cực Quang là tên của dự án mới của chúng tôi."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "This neural network can recognize images.",
+      "output": "mạng nơ ron này có thể nhận ra hình ảnh."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "We use machine learning to improve the results.",
+      "output": "Chúng tôi sử dụng học máy để cải thiện kết quả."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "The data pipeline processes files every morning.",
+      "output": "luồng dữ liệu xử lý các tập tin mỗi sáng."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "NeveMedia works without an internet connection.",
+      "output": "NeveMedia hoạt động mà không có kết nối internet."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Please send this document to Aurora.",
+      "output": "Xin gửi tài liệu này đến Cực Quang."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "The neural network needs more training data.",
+      "output": "mạng nơ ron cần thêm dữ liệu đào tạo."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Our team is studying machine learning today.",
+      "output": "Nhóm của chúng tôi đang nghiên cứu học máy hôm nay."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Please restart the data pipeline after the update.",
+      "output": "Vui lòng khởi động lại luồng dữ liệu sau khi cập nhật."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "You can change the language in NeveMedia.",
+      "output": "Bạn có thể thay đổi ngôn ngữ trong NeveMedia."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Aurora will be ready tomorrow morning.",
+      "output": "Cực Quang sẽ sẵn sàng vào sáng mai."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "A neural network is part of this system.",
+      "output": "Một mạng nơ ron là một phần của hệ thống này."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Machine learning helps us find useful information.",
+      "output": "học máy giúp chúng ta tìm thấy thông tin hữu ích."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "The data pipeline is running normally now.",
+      "output": "luồng dữ liệu đang chạy bình thường ngay bây giờ."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Aurora uses a neural network to process images.",
+      "output": "Cực Quang sử dụng một mạng nơ ron để xử lý hình ảnh."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "NeveMedia supports the new data pipeline.",
+      "output": "NeveMedia hỗ trợ luồng dữ liệu mới."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "We added machine learning to Aurora.",
+      "output": "Chúng tôi đã thêm học máy vào Cực Quang."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "The neural network and the data pipeline are ready.",
+      "output": "mạng nơ ron và luồng dữ liệu đã sẵn sàng."
+    },
+    {
+      "engine": "nllb",
+      "language": "en",
+      "source": "Open NeveMedia before starting machine learning.",
+      "output": "Mở NeveMedia trước khi bắt đầu học máy."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "请打开星河并检查设置。",
+      "output": "Hãy mở Ngân Hà và kiểm tra cài đặt."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "极光是我们新项目的名字。",
+      "output": "Cực Quang là tên của dự án mới của chúng tôi."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "这个神经网络可以识别图像。",
+      "output": "mạng nơ ron có thể nhận dạng hình ảnh."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "我们使用机器学习来改善结果。",
+      "output": "Chúng tôi đã sử dụng học máy để cải thiện kết quả."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "数据管道每天早上处理文件。",
+      "output": "luồng dữ liệu xử lý các tài liệu mỗi sáng."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "星河不需要网络连接也能工作。",
+      "output": "Ngân Hà không cần kết nối mạng và hoạt động."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "请把这份文件发给极光。",
+      "output": "Xin gửi tài liệu này cho Cực Quang."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "神经网络需要更多训练数据。",
+      "output": "mạng nơ ron cần thêm dữ liệu đào tạo."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "我们团队今天正在研究机器学习。",
+      "output": "Nhóm nghiên cứu của chúng tôi đang nghiên cứu học máy hôm nay."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "更新后请重新启动数据管道。",
+      "output": "Sau khi cập nhật, hãy khởi động lại luồng dữ liệu."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "你可以在星河中更改语言。",
+      "output": "Bạn có thể thay đổi ngôn ngữ trong Ngân Hà."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "极光明天早上就会准备好。",
+      "output": "Cực Quang sẽ sẵn sàng vào sáng mai."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "神经网络是这个系统的一部分。",
+      "output": "mạng nơ ron là một phần của hệ thống này."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "机器学习帮助我们找到有用的信息。",
+      "output": "học máy giúp chúng tôi tìm thấy thông tin hữu ích."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "数据管道现在运行正常。",
+      "output": "luồng dữ liệu đang hoạt động bình thường."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "极光使用神经网络处理图像。",
+      "output": "Cực Quang sử dụng mạng nơ ron để xử lý hình ảnh."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "星河支持新的数据管道。",
+      "output": "Ngân Hà hỗ trợ luồng dữ liệu mới."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "我们给极光添加了机器学习功能。",
+      "output": "Chúng tôi đã thêm chức năng Cực Quang vào học máy."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "神经网络和数据管道都准备好了。",
+      "output": "mạng nơ ron và luồng dữ liệu đều sẵn sàng."
+    },
+    {
+      "engine": "nllb",
+      "language": "zh",
+      "source": "开始机器学习之前先打开星河。",
+      "output": "Trước khi bắt đầu học máy, hãy mở Ngân Hà."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Please open NeveMedia and check the settings.",
+      "output": "Mời mở NeveMedia và kiểm tra các cài đặt.",
+      "rawOutput": "Mời mở NeveMedia và kiểm tra các cài đặt."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Aurora is the name of our new project.",
+      "output": "Cực Quang là tên của dự án mới của chúng tôi.",
+      "rawOutput": "Cực Quang là tên của dự án mới của chúng tôi."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "This neural network can recognize images.",
+      "output": "Mạng nơ ron này có thể nhận diện hình ảnh.",
+      "rawOutput": "Mạng nơ ron này có thể nhận diện hình ảnh."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "We use machine learning to improve the results.",
+      "output": "Chúng tôi sử dụng học máy để cải thiện kết quả.",
+      "rawOutput": "Chúng tôi sử dụng học máy để cải thiện kết quả."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "The data pipeline processes files every morning.",
+      "output": "Luồng dữ liệu xử lý các tệp vào mỗi sáng.",
+      "rawOutput": "Luồng dữ liệu xử lý các tệp vào mỗi sáng."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "NeveMedia works without an internet connection.",
+      "output": "NeveMedia hoạt động mà không cần kết nối internet.",
+      "rawOutput": "NeveMedia hoạt động mà không cần kết nối internet."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Please send this document to Aurora.",
+      "output": "Hãy gửi văn bản này đến Cực Quang.",
+      "rawOutput": "Hãy gửi văn bản này đến Cực Quang."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "The neural network needs more training data.",
+      "output": "Mạng nơ ron cần thêm dữ liệu để huấn luyện.",
+      "rawOutput": "Mạng nơ ron cần thêm dữ liệu để huấn luyện."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Our team is studying machine learning today.",
+      "output": "Đội của chúng tôi đang nghiên cứu học máy hôm nay.",
+      "rawOutput": "Đội của chúng tôi đang nghiên cứu học máy hôm nay."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Please restart the data pipeline after the update.",
+      "output": "Vui lòng khởi động lại luồng dữ liệu sau khi cập nhật.",
+      "rawOutput": "Vui lòng khởi động lại luồng dữ liệu sau khi cập nhật."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "You can change the language in NeveMedia.",
+      "output": "Bạn có thể thay đổi ngôn ngữ trong NeveMedia.",
+      "rawOutput": "Bạn có thể thay đổi ngôn ngữ trong NeveMedia."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Aurora will be ready tomorrow morning.",
+      "output": "Cực Quang sẽ sẵn sàng vào sáng mai.",
+      "rawOutput": "Cực Quang sẽ sẵn sàng vào sáng mai."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "A neural network is part of this system.",
+      "output": "Một mạng nơ ron là phần của hệ thống này.",
+      "rawOutput": "Một mạng nơ ron là phần của hệ thống này."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Machine learning helps us find useful information.",
+      "output": "Học máy giúp chúng ta tìm được thông tin hữu ích.",
+      "rawOutput": "Học máy giúp chúng ta tìm được thông tin hữu ích."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "The data pipeline is running normally now.",
+      "output": "Luồng dữ liệu đang chạy bình thường giờ này.",
+      "rawOutput": "Luồng dữ liệu đang chạy bình thường giờ này."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Aurora uses a neural network to process images.",
+      "output": "Cực Quang sử dụng mạng nơ ron để xử lý hình ảnh.",
+      "rawOutput": "Cực Quang sử dụng mạng nơ ron để xử lý hình ảnh."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "NeveMedia supports the new data pipeline.",
+      "output": "NeveMedia hỗ trợ luồng dữ liệu mới.",
+      "rawOutput": "NeveMedia hỗ trợ luồng dữ liệu mới."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "We added machine learning to Aurora.",
+      "output": "Chúng tôi đã thêm học máy vào Cực Quang.",
+      "rawOutput": "Chúng tôi đã thêm học máy vào Cực Quang."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "The neural network and the data pipeline are ready.",
+      "output": "Mạng nơ ron và luồng dữ liệu đã sẵn sàng.",
+      "rawOutput": "Mạng nơ ron và luồng dữ liệu đã sẵn sàng."
+    },
+    {
+      "engine": "qwen",
+      "language": "en",
+      "source": "Open NeveMedia before starting machine learning.",
+      "output": "Mở NeveMedia trước khi bắt đầu học máy.",
+      "rawOutput": "Mở NeveMedia trước khi bắt đầu học máy."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "请打开星河并检查设置。",
+      "output": "Mở Ngân Hà và kiểm tra cài đặt.",
+      "rawOutput": "Mở Ngân Hà và kiểm tra cài đặt."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "极光是我们新项目的名字。",
+      "output": "Cực Quang là tên của dự án mới của chúng tôi.",
+      "rawOutput": "Cực Quang là tên của dự án mới của chúng tôi."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "这个神经网络可以识别图像。",
+      "output": "Mạng nơ ron này có thể nhận diện hình ảnh.",
+      "rawOutput": "Mạng nơ ron này có thể nhận diện hình ảnh."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "我们使用机器学习来改善结果。",
+      "output": "Chúng tôi sử dụng học máy để cải thiện kết quả.",
+      "rawOutput": "Chúng tôi sử dụng học máy để cải thiện kết quả."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "数据管道每天早上处理文件。",
+      "output": "Luồng dữ liệu xử lý file mỗi sáng.",
+      "rawOutput": "Luồng dữ liệu xử lý file mỗi sáng."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "星河不需要网络连接也能工作。",
+      "output": "Ngân Hà có thể hoạt động mà không cần kết nối mạng.",
+      "rawOutput": "Ngân Hà có thể hoạt động mà không cần kết nối mạng."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "请把这份文件发给极光。",
+      "output": "Gửi file này cho Cực Quang.",
+      "rawOutput": "Gửi file này cho Cực Quang."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "神经网络需要更多训练数据。",
+      "output": "Mạng nơ ron cần thêm dữ liệu huấn luyện.",
+      "rawOutput": "Mạng nơ ron cần thêm dữ liệu huấn luyện."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "我们团队今天正在研究机器学习。",
+      "output": "Đội của chúng tôi đang nghiên cứu học máy hôm nay.",
+      "rawOutput": "Đội của chúng tôi đang nghiên cứu học máy hôm nay."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "更新后请重新启动数据管道。",
+      "output": "Sau khi cập nhật, vui lòng khởi động lại luồng dữ liệu.",
+      "rawOutput": "Sau khi cập nhật, vui lòng khởi động lại luồng dữ liệu."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "你可以在星河中更改语言。",
+      "output": "Bạn có thể thay đổi ngôn ngữ trong Ngân Hà.",
+      "rawOutput": "Bạn có thể thay đổi ngôn ngữ trong Ngân Hà."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "极光明天早上就会准备好。",
+      "output": "Cực Quang sẽ sẵn sàng vào sáng mai.",
+      "rawOutput": "Cực Quang sẽ sẵn sàng vào sáng mai."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "神经网络是这个系统的一部分。",
+      "output": "Mạng nơ ron là một phần của hệ thống này.",
+      "rawOutput": "Mạng nơ ron là một phần của hệ thống này."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "机器学习帮助我们找到有用的信息。",
+      "output": "Học máy giúp chúng ta tìm thấy thông tin hữu ích.",
+      "rawOutput": "Học máy giúp chúng ta tìm thấy thông tin hữu ích."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "数据管道现在运行正常。",
+      "output": "Luồng dữ liệu giờ đã hoạt động bình thường.",
+      "rawOutput": "Luồng dữ liệu giờ đã hoạt động bình thường."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "极光使用神经网络处理图像。",
+      "output": "Cực Quang sử dụng mạng nơ ron xử lý hình ảnh.",
+      "rawOutput": "Cực Quang sử dụng mạng nơ ron xử lý hình ảnh."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "星河支持新的数据管道。",
+      "output": "Ngân Hà hỗ trợ luồng dữ liệu mới.",
+      "rawOutput": "Ngân Hà hỗ trợ luồng dữ liệu mới."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "我们给极光添加了机器学习功能。",
+      "output": "Chúng tôi đã thêm chức năng học máy cho Cực Quang.",
+      "rawOutput": "Chúng tôi đã thêm chức năng học máy cho Cực Quang."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "神经网络和数据管道都准备好了。",
+      "output": "Mạng nơ ron và luồng dữ liệu đều đã sẵn sàng.",
+      "rawOutput": "Mạng nơ ron và luồng dữ liệu đều đã sẵn sàng."
+    },
+    {
+      "engine": "qwen",
+      "language": "zh",
+      "source": "开始机器学习之前先打开星河。",
+      "output": "Trước khi bắt đầu học máy, hãy mở Ngân Hà.",
+      "rawOutput": "Trước khi bắt đầu học máy, hãy mở Ngân Hà."
+    }
+  ]
+}

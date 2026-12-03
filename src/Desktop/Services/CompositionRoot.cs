@@ -132,7 +132,9 @@ internal sealed class CompositionRoot : IDisposable
             { Timeout = TimeSpan.FromSeconds(15) };
             var translationKeys = new DpapiTranslationKeyStore(Path.Combine(translationData, "translation-keys.json"));
             var translationUsage = new TranslationUsageMeter(Path.Combine(translationData, "translation-usage.json"));
-            ITextTranslator[] translators = [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage), new GeminiTranslator(translationHttp, translationKeys, translationUsage)];
+            var glossary = new GlossaryStore(storage.Store);
+            ITextTranslator[] translators = [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage, glossaryStore: glossary),
+                new GeminiTranslator(translationHttp, translationKeys, translationUsage, glossaryStore: glossary)];
             translationSettings = new(translationKeys, translationUsage, translators,
                 () => storage.Store.ExecuteAsync(s => Task.FromResult(new TranslationEngineChoice(
                     s.GetSetting("ai.engine.file") ?? TranslationEngineChoice.Default.FileEngine,
@@ -145,14 +147,15 @@ internal sealed class CompositionRoot : IDisposable
                         return Task.CompletedTask;
                     });
                     return true;
-                }));
+                })) { Glossary = new GlossaryViewModel(glossary) };
             model.Settings.ConfigureTranslation(translationSettings);
             SubtitleGateway.For(model).TranslationSettings = translationSettings;
             await translationSettings.InitializeAsync();
             var captureTranslation = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
             {
                 Keys = translationKeys,
-                EnglishTranslators = translators.Select(t => (ITextTranslator)new CaptureEnglishTranslator(t.EngineId, translationHttp, translationKeys, translationUsage)).ToArray()
+                EnglishTranslators = [new GoogleNmtTranslator(translationHttp, translationKeys, translationUsage, glossaryStore: glossary, translationTarget: "en"),
+                    new GeminiTranslator(translationHttp, translationKeys, translationUsage, glossaryStore: glossary, translationTarget: "en")]
             };
             capture.TranslationService = captureTranslation;
             void DispatchLive(Action action)
@@ -193,15 +196,15 @@ internal sealed class CompositionRoot : IDisposable
                 capture.TranslationService = new CaptureTranslationService(() => translationSettings.FileEngine, translators)
                 {
                     Keys = translationKeys, EnglishTranslators = captureTranslation.EnglishTranslators,
-                    Local = new TextTranslationService(aiModels, aiWorker)
+                    Local = new TextTranslationService(aiModels, aiWorker, glossary)
                 };
                 var aiProbe = new AiRuntimeProbe(aiWorker, aiLocator);
                 var subtitles = new SubtitleService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
-                    storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
+                    storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker, glossaryStore: glossary);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
                 liveCapture = LiveAudioServices.CreateCapture();
-                var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
+                var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys, glossaryStore: glossary);
                 var subtitleGateway = SubtitleGateway.For(model);
                 live = new(liveService, new LiveAudioDevices(), DispatchLive,
                     () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);

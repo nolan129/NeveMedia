@@ -80,3 +80,39 @@ Host types: `src/Application/Ai/LiveContracts.cs`. Worker is a pipe CLIENT of TW
 **Audio pipe**: host creates the server (ACL = current user, random name). Worker connects, writes the 64-hex token + `\n` first; host closes the pipe on stop (EOF = end of audio). Then host writes MTA1 blocks (48-byte LE header per spec 12.5: magic `MTA1`, version 1, headerBytes 48, sequence from 0, sourceId 1, generationId 1, startUs session time, sampleRate 16000, channels 1, format 1 = PCM16, sampleFrames, payloadBytes = frames*2) with <= 1 s of audio per block (host sends 100-500 ms). Worker must handle partial reads, EOF, oversize/invalid headers (-> `JobFailed{code:"AudioProtocol"}`) and sequence gaps (-> `Warning{code:"AudioGap"}`, utterance in progress is closed, a Gap cue is emitted).
 **Streaming ASR rules**: VAD gate (silence -> no cue, no ghost subtitle). While speech is active emit `partial` cues (same cue id for the whole utterance, `revision` +1, text changed only, at most every ~700 ms). Utterance ends at >= 500 ms silence or at 10 s -> `final` (revision +1) and, if the worker translates, translation runs for finals only (partials are never translated); translation failure -> status `translationPending` with null text (never invented). Cue times are session time from the block headers. Beam 1. Backlog = audio received - audio processed; > 8 s -> drop the OLDEST unprocessed audio to catch up, emit a `gap` cue for the dropped range (empty text), `LiveStatus{state:"degraded"}` and `Warning{code:"LiveBacklog"}`; never block the pipe reader (reading and inference on different threads, bounded queue).
 **Host rules**: capture queue bounded (drop-oldest, count drops -> Gap + status degraded); one live session at a time; file jobs fail fast with "AI đang bận phụ đề trực tiếp" while live runs and vice-versa; stop closes audio pipe, sends `StopLive`, releases the exclusive worker session; recorder never waits on live.
+
+## Optional glossary (v1, backward-compatible)
+
+`TranscribeFile`, `TranslateText` and `StartLive` accept an optional `glossary` array (absent/null/empty = existing behavior).
+Each entry is `{source, target, sourceLang?:"*", targetLang?:"*", caseSensitive?:false, wholeWord?:true}`.
+Source/target are nonblank, at most 80 Unicode characters; at most 2000 entries. Duplicate normalized source + language pair
+(case-insensitive identity) returns `InvalidGlossary`. Language codes are the application's ISO codes or `*`.
+Matching uses NFC text, longest non-overlapping source terms first, Unicode letter/number boundaries; adjoining Han characters
+do not create a false word-boundary exclusion. Source case sensitivity is configurable; targets retain their declared spelling.
+
+NLLB replaces each matched occurrence with a collision-free ASCII identifier before inference and restores the exact target
+afterward. Missing/duplicated/damaged identifiers discard that result: translate the ORIGINAL text once, then replace only
+surviving source terms with the declared targets. Never guess synonyms or append missing terms. Qwen receives only matching
+pairs as JSON data in its existing system prompt. Its output canonicalizes the case of already present target terms; this does
+not infer synonyms, change accents/punctuation, or insert terms. Both paths validate names/numbers against the source with
+explicit glossary substitutions. Missing required targets yield `GlossaryNotRetained` and keep the cue pending; text requests fail
+without returning a partial list. Cache identity includes the matched substitutions, so edits cannot reuse an old glossary result.
+Live applies this logic only during final-cue translation, with no added cloud requests or changes to ASR/partials/audio.
+
+For snapshots whose serialized array exceeds 128 KiB, the exclusive host session stages bounded chunks:
+`SetGlossary{entries:[...],reset:boolean}` -> `GlossarySet{count}`. Each chunk has at most 64 entries; the first sets reset=true,
+subsequent chunks append, with validation of the entire accumulated list. The following translation command uses
+`glossaryRef:true` to reference that local session snapshot. Without `glossaryRef:true`, a previous staged snapshot is NEVER used.
+This preserves the existing 256 KiB envelope even for 2000 long Unicode entries. Small/disabled glossaries need no staging command.
+Existing commands without these optional fields continue to work; older hosts ignore the additional events/fields.
+
+Content-free counters (`occurrences`, `retained`, `fallbacks`) are returned in `JobDone.glossaryStats` and, when glossary is present,
+`TextTranslated.glossaryStats`; live emits optional `GlossaryStats{liveId,...counters}` on completion. No subtitle/glossary text is logged.
+The host persists one lazily loaded JSON setting `ai.translation.glossary` via `IArtifactStore`; missing/corrupt JSON is an empty,
+enabled glossary. Cloud stays in the host: Google uses HTML-encoded segments with `<span translate="no" class="notranslate">`
+around matched TARGET terms; Gemini receives only matching pairs in its prompt and canonicalizes already present target case.
+Unmatched entries never leave the device. No key retains existing NLLB fallback with the same local glossary snapshot.
+
+Opt-in installed-model benchmark: `NM_AI_TESTS=1`, run `tests/benchmark_glossary.py` from `workers/ai` with `--nllb <installed path>`
+`--qwen <installed path>` `--out <report.json>`. It downloads nothing. The fixed corpus has 20 sentences/25 occurrences and five
+terms for EACH of en→vi and zh→vi; raw/canonical variants share identical inference calls and use exact case-sensitive target counts.

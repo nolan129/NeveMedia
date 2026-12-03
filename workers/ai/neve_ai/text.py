@@ -4,6 +4,7 @@ import json
 
 from .errors import WorkerError, check_cancel
 from .mt import nllb_language
+from .glossary import translate, validate_entries
 
 
 def source_language(text):
@@ -30,12 +31,16 @@ def translate_text(request, translator, cancel):
     if translator is None:
         raise WorkerError("ModelsNotLoaded", "Cần nạp model dịch NLLB-600M local trước khi dịch văn bản.")
     translations = []
+    glossary = validate_entries(request.get("glossary"))
+    glossary_stats = {}
     for text in texts:
         check_cancel(cancel)
-        translations.append(translator.translate(text, source_language(text) if source == "auto" else source,
-                                                 target, [], cancel))
+        translations.append(translate(translator, text, source_language(text) if source == "auto" else source,
+                                      target, [], cancel, glossary, glossary_stats))
     check_cancel(cancel)
     result = dict(translations=translations)
+    if glossary:
+        result["glossaryStats"] = glossary_stats
     if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > 240 * 1024:
         raise WorkerError("TranslationTooLong", "Bản dịch vượt giới hạn phản hồi; hãy chia nhỏ văn bản.")
     return result

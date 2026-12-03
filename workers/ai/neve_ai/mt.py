@@ -139,13 +139,16 @@ class QwenTranslator:
             raise WorkerError("TranslationEmpty", "Model không trả bản dịch hợp lệ.")
         return text
 
-    def translate(self, text, source, target, context, cancel):
+    def translate(self, text, source, target, context, cancel, glossary=None):
         check_cancel(cancel)
         if source not in self.LANGUAGE_NAMES or target != "vi":
             raise WorkerError("UnsupportedLanguage", "Ngôn ngữ dịch chưa được hỗ trợ.")
         # Cue text is data in a separate user message; no preceding cues enter the prompt.
         messages = [dict(role="system", content=self.SYSTEM_PROMPT.format(language=self.LANGUAGE_NAMES[source])),
                     dict(role="user", content=text)]
+        if glossary:
+            from .glossary import prompt_entries
+            messages[0]["content"] += prompt_entries(glossary)
         prompt = self.tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         tokens = self.tokenizer.convert_ids_to_tokens(self.tokenizer.encode(prompt, add_special_tokens=False))
         max_length = 160 if len(self.tokenizer.encode(text, add_special_tokens=False)) > 64 else 96

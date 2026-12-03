@@ -2,7 +2,7 @@ using NeveMedia.Application.Ai;
 
 namespace NeveMedia.Infrastructure.Ai;
 
-public sealed class TextTranslationService(IModelManager models, IAiWorkerClient worker) : ITextTranslationService
+public sealed class TextTranslationService(IModelManager models, IAiWorkerClient worker, IGlossaryStore? glossaryStore = null) : ITextTranslationService
 {
     public Task<IReadOnlyList<string>> TranslateAsync(IReadOnlyList<string> texts, string sourceLanguage,
         string targetLanguage, CancellationToken cancellationToken = default)
@@ -25,13 +25,16 @@ public sealed class TextTranslationService(IModelManager models, IAiWorkerClient
             "Chưa cài model dịch NLLB-600M local. Mở Cài đặt > Model & Tài nguyên để cài NLLB (không cần API key).");
         return await worker.RunExclusiveAsync(async (session, token) =>
         {
+            var glossary = glossaryStore is null ? GlossaryDocument.Empty : await glossaryStore.LoadAsync(token);
             await session.CommandAsync("LoadTextTranslator", new
             {
                 translator = new { id = model.Descriptor.Id, path = model.Path, kind = "nllb", device = "cpu", computeType = "int8" }
             }, cancellationToken: token);
+            var glossaryPayload = await WorkerGlossary.PrepareAsync(session, glossary, token);
             var reply = await session.CommandAsync("TranslateText", new
             {
-                jobId = Guid.NewGuid().ToString(), texts, sourceLanguage = source, targetLanguage = target
+                jobId = Guid.NewGuid().ToString(), texts, sourceLanguage = source, targetLanguage = target,
+                glossary = glossaryPayload.Entries, glossaryRef = glossaryPayload.Reference
             }, cancellationToken: token);
             if (reply.Type == "JobCancelled") throw new OperationCanceledException(token);
             var result = reply.Read<TextResult>();

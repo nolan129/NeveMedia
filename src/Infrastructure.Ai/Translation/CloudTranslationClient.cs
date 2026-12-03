@@ -55,11 +55,11 @@ internal sealed class CloudTranslationClient(HttpClient http, ITranslationKeySto
         }
     }
 
-    public static void ValidateInput(string text, string source, string target)
+    public static void ValidateInput(string text, string source, string target, string allowedTarget = "vi")
     {
-        if (target != "vi" || string.IsNullOrWhiteSpace(source) || source.Length > 12 ||
+        if (target != allowedTarget || string.IsNullOrWhiteSpace(source) || source.Length > 12 ||
             !source.All(c => char.IsAsciiLetter(c) || c == '-'))
-            throw new TranslationException("UnsupportedLanguage", "Engine dịch chỉ hỗ trợ ngôn ngữ đích tiếng Việt (vi).");
+            throw new TranslationException("UnsupportedLanguage", allowedTarget == "vi" ? "Engine dịch chỉ hỗ trợ ngôn ngữ đích tiếng Việt (vi)." : "Ngôn ngữ đích không được hỗ trợ.");
         if (string.IsNullOrWhiteSpace(text)) throw BadResponse();
     }
 
