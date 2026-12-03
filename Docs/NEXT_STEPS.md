@@ -25,3 +25,8 @@ Cap nhat: 2026-12-03. Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet 
 Phu de truc tiep theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04). SYS-03 da co implementation; dieu kien phat hanh o muc 2.
 Xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04), cap nhat app (SYS-03). Phu de live theo ung dung dang cho noi composition/nghiem thu o muc 2.
 Phu de truc tiep theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + them model thay the, cap nhat app (SYS-03). SYS-04 da trien khai tren dw/queue, con nghiem thu nhu muc 2; cat khong thuoc batch.
+
+## Cap nhat 2026-12-03 (M4)
+1. Dang cho Codex reset (13:10:57): glossary + soft subtitle theo doan -> kiem + gop (da hen 13:15).
+2. Dong goi portable voi ffmpeg essentials (packaging/Build-Portable.ps1 -FfmpegSource <bin essentials>) + chay lai ACCEPTANCE tu dong sau khi ma chot.
+3. Anh: cap khoa cong khai phat hanh (SYS-03) khi muon dung cap nhat app; kiem tay: hang doi hang loat, live theo ung dung (ung dung that), cua so moi co du 3 nut.
