@@ -42,8 +42,9 @@ try {
         if ($LASTEXITCODE -eq 0) { throw "Release $tag already exists on $Repo." }
     }
 
-    $buildArgs = @('-Version', $Version, '-OutDir', $OutDir)
-    if ($FfmpegSource) { $buildArgs += @('-FfmpegSource', $FfmpegSource) }
+    # Named-parameter splatting needs a hashtable (an array would be passed positionally).
+    $buildArgs = @{ Version = $Version; OutDir = $OutDir }
+    if ($FfmpegSource) { $buildArgs.FfmpegSource = $FfmpegSource }
     & (Join-Path $PSScriptRoot 'Build-Installer.ps1') @buildArgs
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
     $installer = Join-Path $OutDir "NeveMedia-Setup-$Version.exe"
