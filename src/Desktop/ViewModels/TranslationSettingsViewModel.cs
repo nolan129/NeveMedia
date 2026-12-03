@@ -36,6 +36,7 @@ public sealed class TranslationSettingsViewModel : ObservableObject, IDisposable
     }
     public CloudTranslationEngineViewModel Google { get; }
     public CloudTranslationEngineViewModel Gemini { get; }
+    public GlossaryViewModel? Glossary { get; init; }
     public string Status => status;
     public string LiveStatus => LiveEngine switch
     {
@@ -90,7 +91,11 @@ public sealed class TranslationSettingsViewModel : ObservableObject, IDisposable
         foreach (var property in new[] { nameof(FileEngineIndex), nameof(LiveEngineIndex), nameof(LiveStatus), nameof(Status) }) Changed(property);
     }
     private void KeyStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Changed(nameof(LiveStatus));
-    public Task FlushAsync() => pending;
+    public async Task FlushAsync()
+    {
+        await pending;
+        if (Glossary is not null) await Glossary.FlushAsync();
+    }
     public void Dispose()
     {
         Google.PropertyChanged -= KeyStateChanged; Gemini.PropertyChanged -= KeyStateChanged;

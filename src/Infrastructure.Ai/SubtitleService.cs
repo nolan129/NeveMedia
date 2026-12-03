@@ -17,7 +17,7 @@ public sealed record SubtitleServiceOptions
 /// <summary>Offline optional AI jobs. Source leases and output reservations are independent of recorder/playback.</summary>
 public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager leases, JobAdmissionService admission,
     ICacheRoots roots, IClock clock, QuotaPolicy quota, ProcessIdentity owner, IAiRuntimeProbe runtime, IModelManager models,
-    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null) : ISubtitleService, ISubtitleEditService
+    IAiWorkerClient worker, IAiDiskSpace? disk = null, SubtitleServiceOptions? options = null, IGlossaryStore? glossaryStore = null) : ISubtitleService, ISubtitleEditService
 {
     private readonly IAiDiskSpace disk = disk ?? new AiDiskSpace();
     private readonly SubtitleServiceOptions options = options ?? new();
@@ -82,6 +82,7 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
             if (profiles.Length == 0) throw new AiWorkerException("ModelMissing", "Chưa cài model nhận diện phù hợp; cần Whisper small hoặc large-v3-turbo.");
             await worker.RunExclusiveAsync(async (session, ct) =>
             {
+                var glossary = glossaryStore is null ? GlossaryDocument.Empty : await glossaryStore.LoadAsync(ct);
                 Exception? previous = null;
                 foreach (var profile in profiles)
                 {
@@ -97,11 +98,13 @@ public sealed class SubtitleService(IArtifactStore store, IArtifactLeaseManager 
                                 kind = qwen ? "qwen" : "nllb", device = qwen && capability.CudaAvailable ? "cuda" : "cpu",
                                 computeType = qwen && capability.CudaAvailable ? "int8_float16" : "int8" }
                         }, cancellationToken: ct);
+                        var glossaryPayload = await WorkerGlossary.PrepareAsync(session, glossary, ct);
                         transcribing = true;
                         var result = await session.CommandAsync("TranscribeFile", new
                         {
                             jobId, path = source.Path, sourceLanguage = request.SourceLanguage, targetLanguage = request.TargetLanguage,
-                            startUs = request.StartUs, endUs = request.EndUs, vad = true, beamSize = 1
+                            startUs = request.StartUs, endUs = request.EndUs, vad = true, beamSize = 1,
+                            glossary = glossaryPayload.Entries, glossaryRef = glossaryPayload.Reference
                         }, Accept, cancellationToken: ct);
                         if (result.Type == "JobCancelled") throw new OperationCanceledException("Worker đã hủy job.", ct);
                         return true;

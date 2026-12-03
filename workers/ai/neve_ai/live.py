@@ -19,6 +19,7 @@ from .asr import AudioChunk
 from .errors import Cancelled, WorkerError, check_cancel, failure
 from .job import validate_request
 from .mt import validate_translation
+from .glossary import translate, validate_entries
 
 HEADER = struct.Struct("<4sHHQIIqIHHII")
 RATE = 16000
@@ -26,6 +27,7 @@ MAX_BACKLOG = 8 * RATE
 
 
 def validate_start(request):
+    validate_entries(request.get("glossary"))
     live_id = request.get("liveId")
     if not isinstance(live_id, str) or not live_id.strip():
         raise WorkerError("InvalidRequest", "Thiếu liveId.")
@@ -133,6 +135,8 @@ class LiveSession:
     def __init__(self, request, stream, asr, translator, emit, *, vad=None,
                  samples=pcm_samples, clock=time.monotonic, on_done=None):
         self.request, self.stream, self.asr, self.translator = request, stream, asr, translator
+        self.glossary = validate_entries(request.get("glossary"))
+        self.glossary_stats = {}
         self.emit, self.vad, self.samples, self.clock = emit, vad, samples, clock
         self.on_done = on_done
         self.cancel, self.done = threading.Event(), threading.Event()
@@ -271,8 +275,8 @@ class LiveSession:
                 try:
                     if self.translator is None:
                         raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
-                    translated = validate_translation(text, self.translator.translate(
-                        text, self.language, self.request["targetLanguage"], list(self.context), self.cancel))
+                    translated = translate(self.translator, text, self.language, self.request["targetLanguage"],
+                                           list(self.context), self.cancel, self.glossary, self.glossary_stats)
                 except Cancelled:
                     raise
                 except Exception as exc:

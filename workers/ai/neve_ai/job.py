@@ -9,6 +9,7 @@ from .asr import AudioChunk, CueRules, Segment, decode_chunks
 from .cuemerge import ShortCueMerger
 from .errors import Cancelled, WorkerError, check_cancel, failure
 from .mt import validate_translation
+from .glossary import translate, validate_entries
 
 
 class AsrEngine(Protocol):
@@ -22,6 +23,7 @@ class TranslationEngine(Protocol):
 
 
 def validate_request(request):
+    validate_entries(request.get("glossary"))
     if not isinstance(request.get("jobId"), str) or not request["jobId"]:
         raise WorkerError("InvalidRequest", "Thiếu jobId.")
     if not isinstance(request.get("path"), str) or not request["path"]:
@@ -57,6 +59,7 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                 and bool(request.get("targetLanguage")))
     pending = []
     merger = ShortCueMerger(enabled=request.get("mergeShortCues", True))
+    glossary, glossary_stats = [], {}
 
     def progress(stage, position=None):
         nonlocal last_progress, processed
@@ -89,9 +92,8 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                 if translator is None:
                     raise WorkerError("TranslatorMissing", "Chưa nạp model dịch; giữ câu gốc.")
                 progress("translate")
-                translated = translator.translate(cue["sourceText"], cue["sourceLanguage"],
-                                                  request["targetLanguage"], list(context), cancel)
-                cue["translatedText"] = validate_translation(cue["sourceText"], translated)
+                cue["translatedText"] = translate(translator, cue["sourceText"], cue["sourceLanguage"],
+                                                  request["targetLanguage"], list(context), cancel, glossary, glossary_stats)
             except Cancelled:
                 # Preserve the final ASR cue even if cancellation interrupts MT.
                 cue["status"] = "translationPending"
@@ -110,6 +112,7 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
 
     try:
         validate_request(request)
+        glossary = validate_entries(request.get("glossary"))
         check_cancel(cancel)
         if asr is None:
             raise WorkerError("ModelsNotLoaded", "Cần nạp model ASR trước khi tạo phụ đề.")
@@ -153,10 +156,9 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
                     # The shared cache bypasses inference for equal languages; Qwen still only supports target vi.
                     if request["targetLanguage"] != "vi":
                         raise WorkerError("UnsupportedLanguage", "Ngôn ngữ dịch chưa được hỗ trợ.")
-                    translated = translator.translate(cue["sourceText"], cue["sourceLanguage"],
-                                                      request["targetLanguage"], [], cancel)
+                    translated = translate(translator, cue["sourceText"], cue["sourceLanguage"],
+                                           request["targetLanguage"], [], cancel, glossary, glossary_stats)
                     check_cancel(cancel)
-                    translated = validate_translation(cue["sourceText"], translated)
                 except Cancelled:
                     raise
                 except Exception as exc:
@@ -170,6 +172,7 @@ def run_job(request, asr: AsrEngine, translator: TranslationEngine | None, emit,
             check_cancel(cancel)
         seconds = max(0, clock() - started)
         emit("JobDone", dict(jobId=job_id, cueCount=cue_count, detectedLanguage=detected,
+                             glossaryStats=glossary_stats,
                              seconds=seconds, realtimeFactor=seconds / (processed / 1_000_000) if processed else 0.0))
     except Cancelled:
         for cue in merger.flush():

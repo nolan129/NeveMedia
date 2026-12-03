@@ -16,7 +16,7 @@ public sealed record LiveSubtitleOptions
 /// <summary>One admitted live session. Audio callbacks only enqueue; cloud translation never runs on the control reader.</summary>
 public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager models, IAiWorkerClient worker,
     ILiveAudioCapture capture, ITextTranslator[] cloud, ITranslationKeyStore keys,
-    TimeProvider? timeProvider = null, LiveSubtitleOptions? options = null) : ILiveSubtitleService
+    TimeProvider? timeProvider = null, LiveSubtitleOptions? options = null, IGlossaryStore? glossaryStore = null) : ILiveSubtitleService
 {
     private readonly TimeProvider time = timeProvider ?? TimeProvider.System;
     private readonly LiveSubtitleOptions options = options ?? new();
@@ -176,8 +176,11 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
             try
             {
                 sentStart = true;
+                var glossary = glossaryStore is null ? GlossaryDocument.Empty : await glossaryStore.LoadAsync(connect.Token);
+                var glossaryPayload = await WorkerGlossary.PrepareAsync(session, glossary, connect.Token);
                 var reply = await session.CommandAsync("StartLive", new { liveId = r.Id, sourceLanguage = request.SourceLanguage,
-                    targetLanguage = offline ? "vi" : null, audioPipe = new { name = pipe.Name, token = pipe.Token } },
+                    targetLanguage = offline ? "vi" : null, audioPipe = new { name = pipe.Name, token = pipe.Token },
+                    glossary = glossaryPayload.Entries, glossaryRef = glossaryPayload.Reference },
                     m => Accept(r, m), cancellationToken: connect.Token);
                 if (reply.Type != "LiveStarted" || reply.Payload.GetProperty("liveId").GetString() != r.Id)
                     throw new AiWorkerException("InvalidLive", "Worker trả sai phiên phụ đề trực tiếp.");

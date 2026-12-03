@@ -20,6 +20,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Desktop\ViewModels\ObservableObject.cs" Link="Desktop\ObservableObject.cs" />
+    <Compile Include="..\..\src\Desktop\ViewModels\GlossaryViewModel.cs" Link="Desktop\GlossaryViewModel.cs" />
     <Compile Include="..\..\src\Desktop\ViewModels\UpdateViewModel.cs" Link="Desktop\UpdateViewModel.cs" />
     <Compile Include="..\..\src\Desktop\Services\Recording\*.cs" Link="Desktop\Recording\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Desktop\Services\Contracts.cs" Link="Desktop\Contracts.cs" />

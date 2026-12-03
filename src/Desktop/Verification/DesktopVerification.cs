@@ -58,6 +58,7 @@ internal static class DesktopVerification
         using MainViewModel model = new(recorder, sharing, new FakeCaptureSourceProvider(), interaction, overlays);
         await OverlayVerification.Run(output, model, render, Check);
         await TranslationUiVerification.Run(Check);
+        if (render) await GlossaryUiVerification.RenderAsync(output, model, Check);
         await CueEditorVerification.Run(Check);
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);

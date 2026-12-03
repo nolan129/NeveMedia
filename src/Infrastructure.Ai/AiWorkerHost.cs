@@ -304,6 +304,7 @@ public sealed class AiWorkerHost : IAiWorkerClient, IAsyncDisposable
         ("LoadTextTranslator", "ModelsLoaded") or ("TranslateText", "TextTranslated" or "JobCancelled") => true,
         ("StartLive", "LiveStarted") or ("StopLive", "LiveStopped") => true,
         ("Warmup", "WarmedUp" or "UnknownCommand") => true,
+        ("SetGlossary", "GlossarySet") => true,
         _ => false
     };
     private void Fail(Exception error)

@@ -20,7 +20,7 @@ from .errors import WorkerError, failure
 MAX_FRAME = 256 * 1024
 EMPTY_ID = str(uuid.UUID(int=0))
 COMMANDS = {"ProbeRuntime", "DownloadModel", "LoadModels", "UnloadModels", "TranscribeFile", "CancelJob", "Shutdown",
-            "StartLive", "StopLive", "Warmup", "LoadTextTranslator", "TranslateText"}
+            "StartLive", "StopLive", "Warmup", "LoadTextTranslator", "TranslateText", "SetGlossary"}
 
 
 class ProtocolError(ValueError):
@@ -151,7 +151,20 @@ def dispatch(kind, payload, models, emit, cancel):
     from .job import run_job
     from .models import download_model
     from .runtime import probe_runtime
-    if kind == "ProbeRuntime":
+    from .glossary import validate_entries
+    if payload.get("glossaryRef") is True:
+        if not hasattr(models, "glossary"):
+            raise WorkerError("InvalidGlossary", "Chưa gửi danh sách thuật ngữ.")
+        payload = dict(payload, glossary=models.glossary)
+    if kind == "SetGlossary":
+        if type(payload.get("reset")) is not bool:
+            raise WorkerError("InvalidGlossary", "Thiếu tùy chọn reset thuật ngữ.")
+        entries = payload.get("entries")
+        if not isinstance(entries, list) or len(entries) > 64:
+            raise WorkerError("InvalidGlossary", "Mỗi khối có tối đa 64 thuật ngữ.")
+        models.glossary = validate_entries(([] if payload["reset"] else getattr(models, "glossary", [])) + entries)
+        emit("GlossarySet", dict(count=len(models.glossary)))
+    elif kind == "ProbeRuntime":
         emit("RuntimeInfo", probe_runtime())
     elif kind == "DownloadModel":
         download_model(payload, emit, cancel)
@@ -206,6 +219,10 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
                 if kind in ("LoadModels", "LoadTextTranslator"):
                     warmup.done.wait()
                 if kind == "StartLive":
+                    if payload.get("glossaryRef") is True:
+                        if not hasattr(models, "glossary"):
+                            raise WorkerError("InvalidGlossary", "Chưa gửi danh sách thuật ngữ.")
+                        payload = dict(payload, glossary=models.glossary)
                     validate_start(payload)
                     if live is not None and not live.done.is_set():
                         raise WorkerError("LiveBusy", "AI đang bận phụ đề trực tiếp.")
@@ -226,6 +243,8 @@ def _engine_main(connection, model_factory=None, pipe_factory=None, live_factory
                         live_id = payload["liveId"]
                         def completed(count, live_id=live_id):
                             with send_lock:
+                                if getattr(live, "glossary_stats", None):
+                                    emit("GlossaryStats", dict(liveId=live_id, **live.glossary_stats))
                                 emit("LiveStopped", dict(liveId=live_id, cueCount=count))
                                 emit("_Complete", {})
                         live = (live_factory or LiveSession)(payload, audio, models.asr, models.translator,
