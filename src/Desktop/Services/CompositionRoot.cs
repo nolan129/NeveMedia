@@ -200,11 +200,12 @@ internal sealed class CompositionRoot : IDisposable
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
-                liveCapture = new WasapiLiveAudioCapture();
+                liveCapture = LiveAudioServices.CreateCapture();
                 var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
                 var subtitleGateway = SubtitleGateway.For(model);
-                live = new(liveService, new WasapiLiveAudioDevices(), DispatchLive,
+                live = new(liveService, new LiveAudioDevices(), DispatchLive,
                     () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);
+                live.SourcePreferences = new LiveSourcePreferences(storage.Store);
                 subtitleGateway.Live = live;
                 subtitleGateway.AdditionalAiBusy = () => AiActivityGate.For(aiWorker).IsBusy;
                 subtitleGateway.RecordedJobs.ReserveAi = () => AiActivityGate.For(aiWorker).TryEnter(false);

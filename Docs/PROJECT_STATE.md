@@ -168,3 +168,43 @@ Cập nhật: 2026-11-27 00:xx (sau đợt D)
 - Test cuoi (khong mang that): `dotnet test tests/NeveMedia.Tests/NeveMedia.Tests.csproj --no-build --no-restore --filter FullyQualifiedName~Update --logger "trx;LogFileName=update-final.trx"` -> **37/37 pass**, 0 skip. Tuong tu Windows.Tests -> **8/8 pass** (4 test ViewModel moi + 4 test cu khop filter). TRX trong tung TestResults (ignored). Khong NativeClipboardTests/ca Windows suite/self-test/render-check.
 - `pwsh -NoProfile -NonInteractive -File tests/Update-Scripts.Smoke.ps1` -> **16/16 checks pass**: Make ky Unicode -> production C# verify; timeout khi parent song; cho parent thoat; apply; nested file overwrite; giu 1 backup; giu user-saved; rollback invalid executable; tu choi xoa .bak cua nguoi dung. Dung whoami.exe doi ten lam app gia, chi trong TEMP. Bang chung: `%TEMP%/NeveMedia-UpdateSmoke-57a5825dad874a4eb439bfab9e7ace85/` (apply-result.log, manifest, fake payloads); private key da xoa. PowerShell 7 khoi dong treo telemetry trong sandbox -> chay lai voi `POWERSHELL_TELEMETRY_OPTOUT=1` trong process, khong sua config may.
 - CHUA: GUI/UAT app that/restart single-instance that; release key; build 0/0 co mang NuGet. Rollback chi bao phu loi helper/startup exit loi trong 2 s, khong bao dam suc khoe toan app hay migration. Semble bi auto-approval tu choi, da doc file truc tiep.
+## Dot 7 dw/liveapp (2026-12-03): live theo ung dung - CHUA noi composition, CHUA nghiem thu
+- Da viet process loopback raw (ActivateAudioInterfaceAsync, INCLUDE_TARGET_PROCESS_TREE, >=20348), adapter dung lai PcmNormalizer, router system/app/micro + tuy chon micro mac dinh, mixer PCM16 mono/16 kHz huu han, giu nguyen MTA1 va khoa AiActivityGate. Process dong -> dung ca nguon/worker, notice vang `Ung dung da dong` (UI co dau), khong tu fallback. Source cu tu choi request Application; khong dua enum moi vao nhanh micro cu.
+- UI: nguon Ung dung bi vo hieu khi OS khong ho tro; list cua so/session audio active, ten + title + PID, loai NeveMedia, Lam moi; khong tu chon PID, refresh loai lua chon da mat. Setting `ai.live.sourceKind` chi nho loai nguon, khong nho PID/deviceId. Loi startup giu thong bao nguon cu the ke ca router huy startup sau fault.
+- CHUA BAT tinh nang trong app: `CompositionRoot.cs` van tao WasapiLiveAudioCapture/WasapiLiveAudioDevices, chua gan SourcePreferences. File nay nam ngoai allowlist brief, da hoi mo rong pham vi va chua co tra loi; khong tu sua. Can dung 3 thay doi sau, cac using can thiet da co san:
+
+```diff
+-                liveCapture = new WasapiLiveAudioCapture();
++                liveCapture = LiveAudioServices.CreateCapture();
+                 var liveService = new LiveSubtitleService(aiProbe, aiModels, aiWorker, liveCapture, translators, translationKeys);
+                 var subtitleGateway = SubtitleGateway.For(model);
+-                live = new(liveService, new WasapiLiveAudioDevices(), DispatchLive,
++                live = new(liveService, new LiveAudioDevices(), DispatchLive,
+                     () => Task.FromResult(aiLocator.Locate().Error), subtitleGateway.OpenModels, subtitleGateway.OpenTranslation);
++                live.SourcePreferences = new LiveSourcePreferences(storage.Store);
+```
+
+### File da sua/tao
+- `src/Application/Ai/LiveContracts.cs`: them Application, request micro, capability/preference contract va overload capture fail-closed.
+- `src/Infrastructure.Ai/Live/ProcessLoopbackSource.cs`: P/Invoke/COM, luong MTA, timeout, poll process, cleanup va callback muon.
+- `src/Infrastructure.Ai/Live/LiveAudioCaptureRouter.cs`: chon chinh xac factory nguon, rollback/huy/stop tat ca input, khong fallback.
+- `src/Infrastructure.Ai/Live/LivePcmMixer.cs`: can sample, grace 300 ms, clip, bo dem gioi han.
+- `src/Infrastructure.Ai/Live/LiveSubtitleService.cs`: chuyen day du lua chon capture, validate PID, giu thong bao nguon; gate/worker protocol khong doi.
+- `src/Desktop/Services/Ai/ProcessLiveAudioCapture.cs`: raw stereo 44.1 kHz -> PcmNormalizer hien co.
+- `src/Desktop/Services/Ai/LiveAudioDevices.cs`: liet ke process cua so/audio session va endpoint.
+- `src/Desktop/Services/Ai/LiveAudioServices.cs`: factory de composition noi live.
+- `src/Desktop/Services/Ai/LiveSourcePreferences.cs`: setting loai nguon qua IArtifactStore hien co.
+- `src/Desktop/ViewModels/LiveSubtitleViewModel.cs`: capability, chon PID ro rang, refresh, micro, nho loai, xoa PID khi app dong.
+- `src/Desktop/Views/LiveSubtitleView.xaml`: nguon/ghi chu OS, list app, micro checkbox; khong tao cua so moi.
+- `src/Desktop/Verification/LiveUiVerification.cs` + `DesktopVerification.cs`: them render-check view live bang nguon gia, 820/1000 px x supported/unsupported, xuat log rieng + 4 PNG.
+- `tests/NeveMedia.Tests/LiveAudioSourceTests.cs`: routing/rollback/stop/unsupported/mixer/fail-closed voi fake.
+- `tests/NeveMedia.Tests/LiveSubtitleServiceTests.cs` + `LiveTestSupport.cs`: forward request, loi activation/thoat luc start, EOF/StopLive/release gate.
+- `tests/NeveMedia.Windows.Tests/LiveApplicationTests.cs` + csproj: resample, fault, VM/PID/capability/settings, COM ABI va callback GUID; them project reference Ai, khong them NuGet.
+- `Docs/PROJECT_STATE.md`, `NEXT_STEPS.md`, `DECISIONS.md`: trang thai, phan noi con thieu va checklist may that.
+
+### Kiem chung va gioi han
+- Build thuong loi quyen ghi obj khi shared compiler + NU1900; `dotnet build NeveMedia.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false` tren code cuoi: 0 error, 10 warning (tat ca NU1900 do khong truy cap api.nuget.org). CHUA DAT 0/0. Da tung restore cache voi NuGetAudit=false va build 0/0, nhung ket qua do KHONG tinh nghiem thu theo ADR DPI; da restore lai NuGetAudit=true, khong them suppress/config vao repo.
+- Lenh test: `dotnet test tests/NeveMedia.Tests/NeveMedia.Tests.csproj --no-build --no-restore --filter "FullyQualifiedName~Live|FullyQualifiedName~Ai" -m:1 -nr:false`; tuong tu cho `tests/NeveMedia.Windows.Tests/NeveMedia.Windows.Tests.csproj`. Ket qua code cuoi: Tests 422 pass/2 skip opt-in/0 fail (424 total, 1m56s); Windows 141 pass/0 skip/0 fail (55s). Chi nhom Live/Ai, khong NativeClipboardTests/khong ca bo Windows. PowerShell moi bi ket ca Get-Date, da dung cmd.exe cho lenh build/test cuoi; khong doi filter/timeout de che loi. `git diff --check` pass.
+- `NeveMedia.Desktop.exe --render-check`: phan live 13 checks PASS, 4 PNG da xem (820/1000, OS ho tro/khong ho tro), `src/Desktop/artifacts/live-application-checks.log`; sau do toan runner DUNG o PlayerNativeVerification vi thieu `libmpv-2.dll` trong worktree. Khong sua/skip player de lam xanh. HasWindowButtons khong ap dung vi khong tao cua so moi.
+- P/Invoke CHUA duoc kich hoat voi audio that trong sandbox. COM ABI/GUID + fake PCM/worker/VM chi xac nhan logic. Claude can chay 2 app phat tieng khac nhau de xac nhan khong lot PCM; app+micro; quyen bi chan; process dong khi startup/dang nghe/im lang; stop/restart lap lai va job file sau live; cap nhat build 0/0/render-check tren may co NuGet/libmpv.
+- Khong sua Recorder.Worker/contracts/Recorder/workers/ai/Services/Capture/packaging/hang doi/nen; khong doi MTA1, ASR, overlay hay phu de khi quay. Khong commit/push/merge; worktree van dw/liveapp.

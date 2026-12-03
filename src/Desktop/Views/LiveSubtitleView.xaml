@@ -9,11 +9,19 @@
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Border Style="{StaticResource Card}"><StackPanel>
                 <TextBlock Text="Nguồn âm thanh" Style="{StaticResource Label}"/>
-                <ComboBox ItemsSource="{Binding SourceKinds}" SelectedIndex="{Binding SourceKindIndex}" Margin="0,4,0,10" AutomationProperties.Name="Nguồn âm thanh trực tiếp"/>
-                <TextBlock Text="Thiết bị" Style="{StaticResource Label}"/>
+                <ComboBox ItemsSource="{Binding SourceKinds}" DisplayMemberPath="Name" SelectedIndex="{Binding SourceKindIndex}" Margin="0,4,0,10" AutomationProperties.Name="Nguồn âm thanh trực tiếp">
+                    <ComboBox.ItemContainerStyle><Style TargetType="ComboBoxItem">
+                        <Setter Property="IsEnabled" Value="{Binding IsEnabled}"/>
+                        <Setter Property="ToolTip" Value="{Binding Hint}"/>
+                        <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+                    </Style></ComboBox.ItemContainerStyle>
+                </ComboBox>
+                <TextBlock Text="{Binding SourceHint}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <TextBlock Text="{Binding DeviceLabel}" Style="{StaticResource Label}"/>
                 <DockPanel Margin="0,4,0,10"><Button DockPanel.Dock="Right" Content="Làm mới" Command="{Binding RefreshCommand}" Padding="8,4" Margin="8,0,0,0"/>
                     <ComboBox ItemsSource="{Binding Devices}" SelectedItem="{Binding SelectedDevice}" DisplayMemberPath="Name" AutomationProperties.Name="Thiết bị âm thanh trực tiếp"/>
                 </DockPanel>
+                <CheckBox Content="Kết hợp micro mặc định" IsChecked="{Binding IncludeMicrophone}" IsEnabled="{Binding CanIncludeMicrophone}" Margin="0,0,0,10"/>
                 <TextBlock Text="Ngôn ngữ nguồn" Style="{StaticResource Label}"/>
                 <ComboBox ItemsSource="{Binding Sources}" SelectedIndex="{Binding SourceIndex}" Margin="0,4,0,10" AutomationProperties.Name="Ngôn ngữ nguồn trực tiếp"/>
                 <TextBlock Text="Đích" Style="{StaticResource Label}"/>

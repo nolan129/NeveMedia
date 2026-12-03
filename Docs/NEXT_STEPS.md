@@ -14,6 +14,7 @@ Cap nhat: 2026-12-03. Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet 
 
 ## 2. Bi chan / can dieu kien
 - SYS-03 (dw/update): can khoa cong khai phat hanh P-256 SPKI PEM tai `src/Desktop/Services/Update/ReleasePublicKey.cs` (hien rong -> tu choi verify/tai/cai). Sau khi co khoa: build lai, chay lai build 0/0 voi NuGet truy cap duoc va kiem GUI portable that (Cai dat > Gioi thieu, busy/idle, restart). Code + test/script da co; bang chung o PROJECT_STATE muc SYS-03.
+- Live theo ung dung (dw/liveapp): capture/adapter/UI/tests da viet, CHUA noi vao app. Cho phep sua 3 cho trong `src/Desktop/Services/CompositionRoot.cs` (ngoai allowlist brief): `liveCapture = LiveAudioServices.CreateCapture();`, doi `new WasapiLiveAudioDevices()` thanh `new LiveAudioDevices()`, them `live.SourcePreferences = new LiveSourcePreferences(storage.Store);` truoc `await live.RefreshAsync()`. Khong doi cho nao khac cua composition. Chi sau do moi kiem may that: hai app phat audio rieng -> chi nghe app dich + tien trinh con; app+micro; app dong giua startup/dang nghe/im lang -> thong bao vang + dung, job file vao lai duoc; refresh loai PID cu; khoi dong lai chi nho loai nguon. Build audit mac dinh van NU1900 (NuGet bi chan), render-check toan app thieu libmpv-2.dll; can Claude chay lai truoc nghiem thu. Chi tiet o PROJECT_STATE muc dw/liveapp.
 - AudioGap native: ScreenRecorderLib 7.0.1 khong du tin hieu phan biet im lang va dut luong. Duong canh bao da noi san; can nguon tin hieu tin cay hoac doi thu vien quay.
 - Dong goi portable: tai ffmpeg essentials roi chay `packaging/Build-Portable.ps1 -FfmpegSource <thu muc>` (goi mau hien 352 MB voi ffmpeg full), sau do chay lai ACCEPTANCE.
 - Nut Dich voi Google/Gemini: chua thu that (can key cua anh).
@@ -21,3 +22,4 @@ Cap nhat: 2026-12-03. Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet 
 
 ## 3. Viec lon de sau (M4)
 Phu de truc tiep theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04). SYS-03 da co implementation; dieu kien phat hanh o muc 2.
+Xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04), cap nhat app (SYS-03). Phu de live theo ung dung dang cho noi composition/nghiem thu o muc 2.

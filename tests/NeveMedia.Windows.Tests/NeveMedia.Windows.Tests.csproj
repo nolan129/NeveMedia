@@ -35,6 +35,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure.Windows\NeveMedia.Infrastructure.Windows.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure.Ai\NeveMedia.Infrastructure.Ai.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure.Ocr\NeveMedia.Infrastructure.Ocr.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure.Media\NeveMedia.Infrastructure.Media.csproj" />
     <ProjectReference Include="..\..\src\Application\NeveMedia.Application.csproj" />

@@ -32,6 +32,9 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private bool hasKey, keyChecked;
     private IReadOnlyList<LiveAudioDevice> allDevices = [];
     private LiveDeviceChoice? device;
+    private bool includeMicrophone, preferencesLoaded, sourceChosen;
+    private Task saveSource = Task.CompletedTask;
+    public ILiveSourcePreferences? SourcePreferences { private get; set; }
     public LiveSubtitleViewModel(ILiveSubtitleService service, ILiveAudioDevices devices, Action<Action> dispatch,
         Func<Task<string?>> availability, Action openModels, Action openTranslation)
         : this(service, devices, dispatch, availability, openModels, openTranslation, TimeProvider.System) { }
@@ -40,6 +43,8 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     {
         time = timeProvider;
         this.service = service; this.devices = devices; this.dispatch = dispatch; this.availability = availability;
+        SourceKinds = [new("Hệ thống"), new("Micro"), new("Ứng dụng…", devices.SupportsApplicationAudio,
+            devices.SupportsApplicationAudio ? "Chỉ nghe ứng dụng đã chọn và các tiến trình con." : "Cần Windows build 20348 trở lên.")];
         StartCommand = new(StartAsync, Fail, () => CanStart);
         StopCommand = new(StopAsync, Fail, () => CanStop);
         RefreshCommand = new(RefreshAsync, Fail, () => CanEdit && !refreshing);
@@ -49,17 +54,34 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     }
     public ObservableCollection<LiveTranscriptRow> Cues { get; } = [];
     public ObservableCollection<LiveDeviceChoice> Devices { get; } = [];
-    public string[] SourceKinds { get; } = ["Âm thanh hệ thống", "Micro"];
+    public LiveSourceChoice[] SourceKinds { get; }
     public string[] Sources { get; } = ["Tự nhận", "Tiếng Anh", "Tiếng Trung", "Tiếng Việt", "Tiếng Nhật", "Tiếng Hàn"];
     public string[] Targets { get; } = ["Tiếng Việt", "Chỉ chép chữ"];
     public string[] Profiles { get; } = ["Cân bằng · turbo / GPU", "Nhẹ · small / GPU hoặc CPU", "CPU · small int8"];
-    public int SourceKindIndex { get => sourceKindIndex; set { if (CanEdit && value is 0 or 1 && Set(ref sourceKindIndex, value)) RebuildDevices(); } }
+    public int SourceKindIndex
+    {
+        get => sourceKindIndex;
+        set
+        {
+            if (!CanEdit || value is < 0 or > 2 || !SourceKinds[value].IsEnabled || !Set(ref sourceKindIndex, value)) return;
+            sourceChosen = true; device = null;
+            if (!CanIncludeMicrophone) { includeMicrophone = false; Changed(nameof(IncludeMicrophone)); }
+            RebuildDevices();
+            if (SourcePreferences is { } preferences)
+                saveSource = SaveSourceAsync(saveSource, preferences, (LiveAudioSourceKind)value);
+        }
+    }
+    public bool CanIncludeMicrophone => sourceKindIndex != 1;
+    public bool IncludeMicrophone { get => includeMicrophone; set { if (CanEdit && CanIncludeMicrophone) Set(ref includeMicrophone, value); } }
+    public string DeviceLabel => sourceKindIndex == 2 ? "Ứng dụng cần nghe" : "Thiết bị";
+    public string SourceHint => sourceKindIndex == 2 ? "Chỉ thu ứng dụng này và tiến trình con; ứng dụng đóng sẽ dừng live. Không chuyển sang hệ thống." :
+        !devices.SupportsApplicationAudio ? "Thu âm ứng dụng cần Windows build 20348 trở lên." : "";
     public int SourceIndex { get => sourceIndex; set { if (CanEdit && value is >= 0 and <= 5) Set(ref sourceIndex, value); } }
     public int TargetIndex { get => targetIndex; set { if (CanEdit && value is 0 or 1 && Set(ref targetIndex, value)) Changed(nameof(PrivacyWarning)); } }
     public int ProfileIndex { get => profileIndex; set { if (CanEdit && value is >= 0 and <= 2) Set(ref profileIndex, value); } }
-    public LiveDeviceChoice? SelectedDevice { get => device; set { if (CanEdit) Set(ref device, value); } }
+    public LiveDeviceChoice? SelectedDevice { get => device; set { if (CanEdit && Set(ref device, value)) Notify(); } }
     public bool CanEdit => !closed && !running && !Transitioning;
-    public bool CanStart => CanEdit && !refreshing && unavailableReason.Length == 0;
+    public bool CanStart => CanEdit && !refreshing && UnavailableReason.Length == 0;
     public bool CanStop => !closed && !stopping && (starting || running && !Transitioning);
     public bool IsRunning => running;
     public bool IsTransitioning => Transitioning;
@@ -67,8 +89,9 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public string ServiceNotice => (starting ? string.Join(" · ", new[] { startupStep, notice }.Where(s => s.Length != 0)) : notice) +
         (starting && StartupSeconds > 60 ? " · Khởi động lâu bất thường; kiểm tra Cài đặt > Model & Tài nguyên" : "");
     private long StartupSeconds => (long)Math.Max(0, time.GetElapsedTime(startupStamp).TotalSeconds);
-    public string StartLabel => unavailableReason.Length == 0 ? "Bắt đầu · Ctrl+Alt+L" : "Bắt đầu chưa khả dụng";
-    public string UnavailableReason => unavailableReason;
+    public string StartLabel => UnavailableReason.Length == 0 ? "Bắt đầu · Ctrl+Alt+L" : "Bắt đầu chưa khả dụng";
+    public string UnavailableReason => unavailableReason.Length != 0 ? unavailableReason :
+        sourceKindIndex == 2 && (device?.Id is null || !Devices.Contains(device)) ? "Hãy làm mới và chọn ứng dụng cần nghe." : "";
     public bool NeedsModels => (unavailableReason + status + ServiceNotice).Contains("model", StringComparison.OrdinalIgnoreCase) ||
         (unavailableReason + status + ServiceNotice).Contains("runtime", StringComparison.OrdinalIgnoreCase) ||
         (unavailableReason + status + ServiceNotice).Contains("Python", StringComparison.OrdinalIgnoreCase);
@@ -136,6 +159,12 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         {
             var reason = await Task.Run(availability);
             var found = await Task.Run(devices.List);
+            if (!preferencesLoaded && SourcePreferences is { } preferences)
+            {
+                var saved = await Task.Run(preferences.LoadAsync);
+                if (!sourceChosen && Enum.IsDefined(saved) && SourceKinds[(int)saved].IsEnabled) sourceKindIndex = (int)saved;
+                preferencesLoaded = true; Changed(nameof(SourceKindIndex));
+            }
             if (closed) return;
             unavailableReason = reason ?? ""; allDevices = found; RebuildDevices();
         }
@@ -145,10 +174,18 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private void RebuildDevices()
     {
         string? selected = device?.Id;
-        Devices.Clear(); Devices.Add(new(null, "Mặc định hệ thống"));
+        Devices.Clear();
+        if (sourceKindIndex != 2) Devices.Add(new(null, "Mặc định hệ thống"));
         foreach (var item in allDevices.Where(d => (int)d.Kind == sourceKindIndex))
             Devices.Add(new(item.Id, item.Name + (item.IsDefault ? " · mặc định" : "")));
-        device = Devices.FirstOrDefault(d => d.Id == selected) ?? Devices[0]; Changed(nameof(SelectedDevice));
+        device = Devices.FirstOrDefault(d => d.Id == selected) ?? (sourceKindIndex == 2 ? null : Devices.FirstOrDefault());
+        Changed(nameof(SelectedDevice)); Changed(nameof(DeviceLabel)); Changed(nameof(SourceHint)); Changed(nameof(CanIncludeMicrophone)); Notify();
+    }
+    private async Task SaveSourceAsync(Task previous, ILiveSourcePreferences preferences, LiveAudioSourceKind source)
+    {
+        await previous.ConfigureAwait(false);
+        try { await preferences.SaveAsync(source).ConfigureAwait(false); }
+        catch (Exception) { dispatch(() => { if (!closed) { notice = "Không lưu được lựa chọn nguồn âm thanh."; Notify(); } }); }
     }
     public async Task StartAsync()
     {
@@ -158,7 +195,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         var token = startup.Token;
         var request = new LiveSubtitleRequest((LiveAudioSourceKind)sourceKindIndex, device?.Id,
             new[] { "auto", "en", "zh", "vi", "ja", "ko" }[sourceIndex], targetIndex == 0 ? "vi" : null,
-            engine, new[] { "balanced", "light", "cpu" }[profileIndex]);
+            engine, new[] { "balanced", "light", "cpu" }[profileIndex], includeMicrophone);
         try
         {
             serviceOperation = Task.Run(() => service.StartAsync(request, token));
@@ -239,6 +276,8 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         if (stopping && value.State == "starting") return;
         serviceTransition = value.State is "starting" or "stopping";
         failed = value.State == "failed";
+        if (value.State == "failed" && value.Message == "Ứng dụng đã đóng" && sourceKindIndex == 2)
+        { device = null; Changed(nameof(SelectedDevice)); }
         if (!string.IsNullOrWhiteSpace(value.Message))
         {
             if (value.State == "starting" && value.Message.StartsWith("Đang ", StringComparison.Ordinal)) startupStep = value.Message;
@@ -282,6 +321,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
             catch (Exception) { /* Start errors are already surfaced by the UI; still release the session. */ }
             await service.StopAsync().ConfigureAwait(false);
             await prepareOperation.ConfigureAwait(false);
+            await saveSource.ConfigureAwait(false);
             preparation.Dispose();
             startup?.Dispose();
         });
@@ -290,3 +330,4 @@ public sealed class LiveSubtitleViewModel : ObservableObject
 }
 
 public sealed record LiveDeviceChoice(string? Id, string Name);
+public sealed record LiveSourceChoice(string Name, bool IsEnabled = true, string Hint = "");
