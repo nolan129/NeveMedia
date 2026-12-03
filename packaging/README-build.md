@@ -66,3 +66,10 @@ trong hai file, script cảnh báo rồi quay lại tìm ffmpeg trên máy như 
 Script kiểm các thành phần bắt buộc ở trên (exe, Recorder worker, libmpv, Tools\ffmpeg,
 `workers\ai\neve_ai\*.py`, `requirements*.txt` có jinja2, DLL OCR/NAudio). Thiếu mục nào thì in danh
 sách thiếu và thoát với mã lỗi 1 (không tạo zip).
+
+## Release signing key (app updates, SYS-03)
+1. Generate the key pair once, with the private key OUTSIDE this repo: `pwsh packaging/Make-UpdateKey.ps1 -PrivateKeyPath D:\Secrets\nevemedia-release.pem`.
+   The private key file is locked to your Windows user; keep a backup somewhere safe. Whoever holds it can publish updates every installed app accepts.
+2. Paste the printed public key (SPKI PEM) into `src/Desktop/Services/Update/ReleasePublicKey.cs` (`Pem`) and rebuild. While `Pem` is empty the app rejects every manifest (fail closed).
+3. To publish a version: build the portable zip, then `pwsh packaging/Make-UpdateManifest.ps1 -PackagePath <zip> -PackageUrl <https url of the zip> -Version <x.y.z> -PrivateKeyPath <private key> -OutputPath <manifest.json>`;
+   host the zip and manifest.json at any https URL and put the manifest URL in Settings > About > update source.
