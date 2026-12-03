@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.1 (2026-12-03)
+- Sua: logo thanh tieu de bi cat (PART_Icon cua WPF-UI cao co dinh 16px -> logo 16x16); chup man hinh nhan cua so NeveMedia (DesktopSnapshot chi bo lop phu tool-window/WDA_EXCLUDEFROMCAPTURE cua app); lop phu chup anh tinh khong con WDA_EXCLUDEFROMCAPTURE nen hien trong Win+Shift+S (lop phu quay/cuon van loai khoi anh); bo thong bao 'Hoan don ban tam'.
+- Test: loi 920, recorder 124, Windows 859, render-check 493 (them 2 check logo + nhan dien cua so), self-test OK. Release v1.0.1: 2 asset, SHA-256/chu ky khop, manifest bi sua deu bi tu choi.
+- Chua thu E2E 1.0.0 -> 1.0.1 (app chi cho 1 ban chay moi phien Windows va app chinh cua chu du an dang mo; kiem tra khoi dong bi gioi han 1 gio/lan). Co so: duong cap nhat da thu that 0.9.0 -> 1.0.0.
 ## Phat hanh v1.0.0 (2026-12-03) - DA PHAT HANH
 - Open source MIT tai https://github.com/nolan129/NeveMedia (public); lich su 114 commit da doi tac gia sang email an cua GitHub (nhanh backup/pre-publish giu ban cu, chi o may nay).
 - Release v1.0.0: NeveMedia-Setup-1.0.0.exe (178 MB, Inno Setup, chon thu muc cai) + update-manifest.json (ky ECDSA P-256). Da kiem: tai an danh, SHA-256/size khop, chu ky khop khoa trong app, manifest bi sua (size/sha/url/version/notes/chu ky) deu bi tu choi.
