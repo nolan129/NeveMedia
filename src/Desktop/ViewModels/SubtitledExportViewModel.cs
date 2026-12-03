@@ -21,7 +21,7 @@ public sealed class SubtitledExportViewModel : CueEditorObservable
     private MediaJobResult? result;
     private bool busy, sharing;
     private int kindIndex, textIndex, fontSize = 5, margin = 6, heightIndex, codecIndex, qualityIndex = 1, containerIndex;
-    private bool box = true, selectedRange;
+    private bool box = true, selectedRange, exactSoftCut;
     private string status = "Bản xuất luôn là file mới; video nguồn được giữ nguyên.";
     private double progress;
     private long generation;
@@ -49,13 +49,19 @@ public sealed class SubtitledExportViewModel : CueEditorObservable
     public bool CanEdit => !IsBusy;
     public bool IsBurnIn => KindIndex == 0;
     public bool HasTranslation => snapshot.Cues.Any(c => !string.IsNullOrWhiteSpace(c.TranslatedText));
-    public bool CanSelectRange => IsBurnIn && HasRange;
+    public bool CanSelectRange => HasRange;
+    public bool ShowSoftCutOptions => !IsBurnIn && UseSelectedRange;
+    public bool ExactSoftCut { get => exactSoftCut; set { if (!IsBusy) { exactSoftCut = value; Refresh(); } } }
+    public bool FastSoftCut { get => !exactSoftCut; set { if (value && !IsBusy) { exactSoftCut = false; Refresh(); } } }
     public bool HasOutput => result is { Succeeded: true };
     public MediaJobResult? Result => result;
     public string SavedInfo => $"Dùng bản phụ đề đã lưu mới nhất ({snapshot.Cues.Count} cue). " +
         (snapshot.HasUnsavedChanges ? "Editor có thay đổi chưa lưu: khi xuất sẽ hỏi xác nhận dùng bản đã lưu; bản nháp được giữ nguyên." : "Thay đổi trong editor phải được lưu để xuất.");
     public string Warning => !IsBurnIn && ContainerIndex == 0 ? "MP4: track phụ đề chỉ hiện ở một số trình phát; dùng MKV hoặc burn-in nếu cần chắc chắn" : "";
-    public string SoftRangeHint => IsBurnIn ? "" : "Nhúng track giữ nguyên hình và xuất cả video. Muốn xuất đoạn đang chọn, chọn burn-in.";
+    public string SoftRangeHint => IsBurnIn ? "" : !UseSelectedRange
+        ? "Nhúng track giữ nguyên hình và xuất cả video. Có thể giới hạn theo đoạn đang chọn."
+        : ExactSoftCut ? "Mã hóa lại đoạn bằng H.264 chất lượng cân bằng; phụ đề được cắt và dịch về đầu đoạn đã chọn."
+        : "Không mã hóa lại hình; đầu/cuối có thể lệch vài giây theo keyframe. Phụ đề được điều chỉnh theo mốc cắt thực tế.";
     public string BlockReason => snapshot.Cues.Count == 0 ? "Chưa có cue phụ đề đã lưu để xuất video." :
         TextIndex is < 0 or > 2 || TextIndex != 0 && !HasTranslation ? "Chưa có bản dịch; hãy chọn nội dung Gốc." :
         KindIndex is < 0 or > 1 || ContainerIndex is < 0 or > 1 ? "Kiểu xuất hoặc container không hợp lệ." :
@@ -63,7 +69,7 @@ public sealed class SubtitledExportViewModel : CueEditorObservable
             ? "Cỡ chữ phải từ 3–8%, lề dưới từ 0–30%; kiểm tra tùy chọn burn-in." :
         UseSelectedRange && (!CanSelectRange || Range!.Value.End > snapshot.DurationUs) ? "Không có khoảng thời gian hợp lệ để xuất." : "";
     public bool CanExport => !IsBusy && BlockReason.Length == 0;
-    public int KindIndex { get => kindIndex; set { if (IsBusy) return; kindIndex = value; if (!IsBurnIn) { containerIndex = 1; selectedRange = false; } Refresh(); } }
+    public int KindIndex { get => kindIndex; set { if (IsBusy) return; kindIndex = value; if (!IsBurnIn) containerIndex = 1; Refresh(); } }
     public int TextIndex { get => textIndex; set { if (!IsBusy) { textIndex = value; Refresh(); } } }
     public int FontSizePercent { get => fontSize; set { if (!IsBusy) { fontSize = value; Refresh(); } } }
     public int MarginBottomPercent { get => margin; set { if (!IsBusy) { margin = value; Refresh(); } } }
@@ -95,7 +101,9 @@ public sealed class SubtitledExportViewModel : CueEditorObservable
     public SoftSubtitleRequest CreateSoftRequest()
     {
         EnsureOptions();
-        return new(snapshot.SourceArtifactId, snapshot.Cues.ToArray(), (SubtitleTextMode)TextIndex, (ContainerChoice)ContainerIndex);
+        return new(snapshot.SourceArtifactId, snapshot.Cues.ToArray(), (SubtitleTextMode)TextIndex, (ContainerChoice)ContainerIndex,
+            StartUs: UseSelectedRange ? Range!.Value.Start : null, EndUs: UseSelectedRange ? Range!.Value.End : null,
+            Exact: ExactSoftCut);
     }
     private void EnsureOptions() { if (BlockReason.Length > 0) throw new ArgumentException(BlockReason); }
     public async Task RunAsync()

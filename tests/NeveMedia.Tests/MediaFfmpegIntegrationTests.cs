@@ -98,6 +98,55 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(f.Source.Id, (await f.Storage.Get(result.OutputArtifactId!)).ParentId);
     }
 
+    // The synthetic clip (no NM_FFMPEG_SOURCE) is 12 s with a keyframe every 2 s, so a fast cut from 5 s must snap to 4 s.
+    [FfmpegIntegrationTheory]
+    [InlineData(ContainerChoice.Mkv, false)] [InlineData(ContainerChoice.Mp4, false)]
+    [InlineData(ContainerChoice.Mkv, true)] [InlineData(ContainerChoice.Mp4, true)]
+    public async Task SoftSubtitle_real_clip_segment_remaps_cues_to_the_actual_cut(ContainerChoice container, bool exact)
+    {
+        using var f = await RealMediaFixture.CreateAsync(); long sourceBytes = new FileInfo(f.Source.Path).Length;
+        NeveMedia.Application.Ai.SubtitleCue Cue(string id, long start, long end, string text) =>
+            new(id, start, end, text, null, "en", 1, NeveMedia.Application.Ai.SubtitleCueStatus.Final);
+        var cues = new[] { Cue("a", 500_000, 5_000_000, "first cue"), Cue("b", 5_500_000, 9_000_000, "second cue"), Cue("c", 10_000_000, 11_000_000, "outside cue") };
+        var result = await f.Service.AddSoftSubtitleAsync(new(f.Source.Id, cues, SubtitleTextMode.Source, container,
+            StartUs: 5_000_000, EndUs: 9_000_000, Exact: exact));
+        Assert.True(result.Succeeded, result.Error); Assert.NotEqual(f.Source.Path, result.OutputPath);
+        await f.DecodeAsync(result.OutputPath!);
+        var info = await f.ReadInfoAsync(result.OutputPath!);
+        Assert.Contains(info.Streams, s => s.Type == "subtitle"); Assert.Contains(info.Streams, s => s.Type == "video");
+        Assert.Equal(sourceBytes, new FileInfo(f.Source.Path).Length);
+        var track = SrtCues(await f.ReadSubtitleSrtAsync(result.OutputPath!));
+        output.WriteLine($"exact={exact} {container} duration={info.DurationUs / 1e6:N2}s cues=" + string.Join(" | ", track.Select(c => $"{c.Start / 1e6:N2}-{c.End / 1e6:N2} {c.Text}")) + " note=" + result.Error);
+        Assert.DoesNotContain(track, c => c.Text.Contains("outside"));
+        if (exact)
+        {
+            // 5 s..9 s re-encoded: cue "a" ends exactly at the start, so only "b" remains, 0.5..4.0 s.
+            Assert.InRange(info.DurationUs, 3_800_000, 4_300_000);
+            var only = Assert.Single(track); Assert.Equal("second cue", only.Text);
+            Assert.InRange(only.Start, 400_000, 650_000); Assert.InRange(only.End, 3_850_000, 4_150_000);
+        }
+        else
+        {
+            // Fast cut starts at the keyframe at 4 s: duration ~5 s, "a" 0..1 s, "b" 1.5..5 s relative to the real start.
+            Assert.InRange(info.DurationUs, 4_700_000, 5_400_000);
+            Assert.Equal(2, track.Count);
+            Assert.InRange(track[0].Start, 0, 150_000); Assert.InRange(track[0].End, 850_000, 1_150_000);
+            Assert.InRange(track[1].Start, 1_350_000, 1_650_000); Assert.InRange(track[1].End, 4_800_000, 5_200_000);
+            Assert.Contains("keyframe", result.Error ?? "", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static List<(long Start, long End, string Text)> SrtCues(string srt)
+    {
+        var list = new List<(long, long, string)>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(srt,
+            @"(\d+):(\d\d):(\d\d)[,.](\d{3}) --> (\d+):(\d\d):(\d\d)[,.](\d{3})\r?\n(.*?)(?:\r?\n\r?\n|\r?\n?$)", System.Text.RegularExpressions.RegexOptions.Singleline))
+        {
+            long At(int i) => (((long.Parse(m.Groups[i].Value) * 60 + long.Parse(m.Groups[i + 1].Value)) * 60 + long.Parse(m.Groups[i + 2].Value)) * 1000 + long.Parse(m.Groups[i + 3].Value)) * 1000;
+            list.Add((At(1), At(5), m.Groups[9].Value.Trim()));
+        }
+        return list;
+    }
     [FfmpegIntegrationFact]
     public async Task BurnIn_real_clip_renders_vietnamese_and_cjk_into_frames()
     {
@@ -206,6 +255,7 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
             return long.Parse(json.RootElement.GetProperty("format").GetProperty("size").GetString()!);
         }
         public async Task DecodeAsync(string path) => await RunAsync(Tool("FfmpegPath"), ["-hide_banner", "-nostdin", "-v", "error", "-xerror", "-i", path, "-f", "null", "-"]);
+        public async Task<string> ReadSubtitleSrtAsync(string path) => await RunAsync(Tool("FfmpegPath"), ["-hide_banner", "-nostdin", "-v", "error", "-i", path, "-map", "0:s:0", "-f", "srt", "-"]);
         public void Dispose() => Storage.Dispose();
     }
 }

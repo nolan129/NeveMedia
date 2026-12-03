@@ -12,7 +12,7 @@ public enum SubtitleTextMode { Source, Translation, Bilingual }
 
 /// <summary>MP4 mov_text subtitles are not displayed by every player. Always creates a new derived artifact.</summary>
 public sealed record SoftSubtitleRequest(string SourceArtifactId, IReadOnlyList<SubtitleCue> Cues, SubtitleTextMode Text,
-    ContainerChoice Container, string Language = "vie");
+    ContainerChoice Container, string Language = "vie", long? StartUs = null, long? EndUs = null, bool Exact = false);
 public sealed record BurnInStyle(string FontName = "Segoe UI", int FontSizePercentOfHeight = 5,
     string PrimaryColor = "FFFFFF", bool OutlineBox = true, int MarginBottomPercent = 6);
 public sealed record BurnInRequest(string SourceArtifactId, IReadOnlyList<SubtitleCue> Cues, SubtitleTextMode Text,
