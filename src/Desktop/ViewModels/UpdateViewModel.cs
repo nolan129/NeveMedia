@@ -7,99 +7,137 @@ namespace NeveMedia.Desktop.ViewModels;
 public sealed class UpdateViewModel : ObservableObject, IDisposable
 {
     private readonly IUpdateService service;
-    private readonly Func<string, Task> save;
+    private readonly Func<UpdatePreferences, Task> save;
     private readonly Func<string, CancellationToken, Task> apply;
     private readonly Func<string?> busyReason;
+    private readonly Func<DateTimeOffset> now;
     private CancellationTokenSource? operation;
-    private string sourceUrl = "", status = "Để trống URL để tắt cập nhật. Chỉ kiểm tra khi bạn bấm nút.", blockedReason = "";
+    private UpdatePreferences preferences = new();
+    private Task saving = Task.CompletedTask;
+    private Exception? saveError;
+    private string status = "Kiểm tra phiên bản mới trên GitHub Releases.", blockedReason = "";
     private UpdateRelease? release;
     private bool working, downloaded, disposed;
     private double progress;
-    public UpdateViewModel(IUpdateService service, Func<string, Task> save, Func<string, CancellationToken, Task> apply, Func<string?> busyReason)
+    public UpdateViewModel(IUpdateService service, Func<UpdatePreferences, Task> save,
+        Func<string, CancellationToken, Task> apply, Func<string?> busyReason, Action? openGitHub = null, Func<DateTimeOffset>? now = null)
     {
         this.service = service; this.save = save; this.apply = apply; this.busyReason = busyReason;
-        CheckCommand = new(Check, Error, () => CanEdit && !string.IsNullOrWhiteSpace(SourceUrl));
-        DownloadCommand = new(Download, Error, () => CanEdit && release is not null && !downloaded);
-        InstallCommand = new(Install, Error, () => CanInstall);
+        this.now = now ?? (() => DateTimeOffset.UtcNow);
+        CheckCommand = new(async () => { await CheckAsync(); }, Error, () => CanEdit);
+        UpdateCommand = new(Update, Error, () => CanInstall);
         CancelCommand = new(_ => operation?.Cancel(), _ => IsWorking);
+        OpenGitHubCommand = new(_ => { try { openGitHub?.Invoke(); } catch (Exception ex) { Error(ex); } });
     }
-    public string SourceUrl
-    {
-        get => sourceUrl;
-        set { if (Set(ref sourceUrl, value)) { release = null; downloaded = false; Notify(); } }
-    }
+    public UpdatePreferences Preferences => preferences;
+    public UpdateRelease? Release => release;
     public string CurrentVersion => service.CurrentVersion;
+    public string VersionChange => $"{CurrentVersion} → {release?.Version}";
     public string Status { get => status; private set => Set(ref status, value); }
-    public string ReleaseInfo => release is null ? "Chưa có bản cập nhật đã xác minh." : $"Phiên bản {release.Version} · {release.Size / 1048576d:0.0} MB\n{release.Notes}";
+    public string ReleaseInfo => release is null ? "Chưa có bản cập nhật." : $"Phiên bản {release.Version}\n{release.Notes}";
+    public string ReleaseNotes => release?.Notes ?? "";
     public double Progress { get => progress; private set => Set(ref progress, value); }
     public bool IsWorking => working;
     public bool CanEdit => !working && !disposed;
     public string BlockedReason => blockedReason;
-    public bool CanInstall => CanEdit && downloaded && string.IsNullOrEmpty(blockedReason);
+    public bool CanInstall => CanEdit && release?.IsVerified == true && string.IsNullOrEmpty(blockedReason);
+    public bool CheckOnStartup
+    {
+        get => preferences.CheckOnStartup;
+        set
+        {
+            if (value == preferences.CheckOnStartup) return;
+            preferences = preferences with { CheckOnStartup = value }; Changed(); QueueSave();
+        }
+    }
+    public bool SkipThisVersion
+    {
+        get => release is not null && preferences.SkippedVersion == release.Version;
+        set
+        {
+            if (release is null || value == SkipThisVersion) return;
+            preferences = preferences with { SkippedVersion = value ? release.Version : null }; Changed(); QueueSave();
+        }
+    }
     public AsyncCommand CheckCommand { get; }
-    public AsyncCommand DownloadCommand { get; }
-    public AsyncCommand InstallCommand { get; }
+    public AsyncCommand UpdateCommand { get; }
     public RelayCommand CancelCommand { get; }
-    public void Initialize(string url) { SourceUrl = url; RefreshActivity(); }
+    public RelayCommand OpenGitHubCommand { get; }
+    public void Initialize(UpdatePreferences value) { preferences = value; Changed(nameof(CheckOnStartup)); RefreshActivity(); }
     public void RefreshActivity()
     {
         string reason = busyReason() ?? "";
-        if (reason != blockedReason) { blockedReason = reason; Changed(nameof(BlockedReason)); Changed(nameof(CanInstall)); System.Windows.Input.CommandManager.InvalidateRequerySuggested(); }
+        if (reason != blockedReason) { blockedReason = reason; Changed(nameof(BlockedReason)); Notify(); }
     }
-    private async Task Check() => await Run(async ct =>
+    private void QueueSave()
     {
-        release = null; downloaded = false; Progress = 0; Notify();
-        NeveMedia.Infrastructure.Storage.Update.UpdateManifestVerifier.Https(SourceUrl.Trim());
-        await save(SourceUrl.Trim());
-        Status = "Đang kiểm tra phiên bản và chữ ký…";
-        release = await service.CheckAsync(SourceUrl.Trim(), ct);
-        Status = release is null ? "Bạn đang dùng phiên bản mới nhất." : "Chữ ký hợp lệ. Bạn có thể tải bản cập nhật.";
-    });
-    public async Task SaveSourceAsync()
+        var snapshot = preferences;
+        saving = PersistAfter(saving, snapshot);
+    }
+    private async Task PersistAfter(Task previous, UpdatePreferences snapshot)
     {
-        if (disposed || working) return;
-        try
+        await previous;
+        try { await save(snapshot); saveError = null; }
+        catch (Exception ex) { saveError = ex; Error(ex); }
+    }
+    public async Task FlushAsync()
+    {
+        await saving;
+        if (saveError is not null) throw new IOException("Không lưu được cài đặt cập nhật. Hãy kiểm tra quyền ghi và dung lượng ổ đĩa.", saveError);
+    }
+    public async Task<bool> CheckAsync(bool automatic = false)
+    {
+        if (!CanEdit) return false;
+        return await Run(async ct =>
         {
-            string url = SourceUrl.Trim();
-            if (url.Length > 0) NeveMedia.Infrastructure.Storage.Update.UpdateManifestVerifier.Https(url);
-            await save(url);
-            if (url.Length == 0) Status = "Đã tắt nguồn cập nhật.";
-        }
-        catch (Exception error) { Error(error); }
+            release = null; downloaded = false; Progress = 0; Notify();
+            preferences = preferences with { LastCheckedAt = now() }; QueueSave(); await FlushAsync();
+            if (!automatic) Status = "Đang kiểm tra phiên bản và chữ ký…";
+            release = await service.CheckAsync(ct);
+            Status = service.CheckStatus;
+        }, automatic);
     }
-    private async Task Download() => await Run(async ct =>
+    private async Task Update() => await Run(async ct =>
     {
-        if (release is null) return;
-        Status = "Đang tải và xác minh gói cập nhật…";
-        await service.DownloadAsync(release, new Progress<UpdateProgress>(p => { if (working && !disposed) Progress = p.Percent; }), ct);
-        downloaded = true; Status = "Đã xác minh gói. Có thể cài đặt khi các tác vụ khác kết thúc.";
-    });
-    private async Task Install() => await Run(async ct =>
-    {
+        if (release is null || !release.IsVerified) return;
         if (busyReason() is { } reason) throw new InvalidOperationException(reason);
-        Status = "Đang chuẩn bị cập nhật và kiểm tra tác vụ cần bảo vệ…";
-        string path = await service.PrepareApplyAsync(ct);
+        if (!downloaded)
+        {
+            Status = "Đang tải và xác minh bộ cài…";
+            await service.DownloadAsync(release, new Progress<UpdateProgress>(p => { if (working && !disposed) Progress = p.Percent; }), ct);
+            downloaded = true;
+        }
+        Status = "Đang kiểm tra bộ cài và tác vụ cần bảo vệ…";
+        await using var installer = await service.OpenInstallerAsync(ct);
         ct.ThrowIfCancellationRequested();
         if (busyReason() is { } finalReason) throw new InvalidOperationException(finalReason);
-        await apply(path, ct);
+        await FlushAsync();
+        await apply(installer.Name, ct);
+        Status = "Đã mở bộ cài. Đang đóng ứng dụng…";
     });
-    private async Task Run(Func<CancellationToken, Task> action)
+    private async Task<bool> Run(Func<CancellationToken, Task> action, bool silent = false)
     {
         working = true; operation = new(); Notify();
-        try { await action(operation.Token); }
-        catch (OperationCanceledException) { Status = operation.IsCancellationRequested ? "Đã hủy cập nhật." : "Kết nối cập nhật quá thời gian chờ. Hãy thử lại."; }
+        try { await action(operation.Token); return true; }
+        catch (OperationCanceledException)
+        {
+            if (!silent) Status = operation.IsCancellationRequested ? "Đã hủy cập nhật." : "Kết nối cập nhật quá thời gian chờ. Hãy thử lại.";
+            return false;
+        }
+        catch (Exception ex) { if (!silent) Error(ex); return false; }
         finally { operation.Dispose(); operation = null; working = false; RefreshActivity(); Notify(); }
     }
     private void Error(Exception error) => Status = error switch
     {
-        HttpRequestException => "Không kết nối được nguồn cập nhật. Hãy kiểm tra URL và kết nối mạng. " + error.Message,
-        UnauthorizedAccessException => "Không có quyền ghi thư mục cập nhật hoặc thư mục app. Hãy chuyển bản portable đến thư mục bạn có quyền ghi.",
+        HttpRequestException => "Không kết nối được GitHub Releases. Hãy kiểm tra kết nối mạng. " + error.Message,
+        UnauthorizedAccessException => "Không có quyền đọc/ghi thư mục cập nhật trong LocalAppData.",
         IOException => "Không đọc/ghi được dữ liệu cập nhật. " + error.Message,
         _ => "Không cập nhật được: " + error.Message
     };
     private void Notify()
     {
-        foreach (string p in new[] { nameof(IsWorking), nameof(CanEdit), nameof(CanInstall), nameof(ReleaseInfo) }) Changed(p);
+        foreach (string p in new[] { nameof(IsWorking), nameof(CanEdit), nameof(CanInstall), nameof(Release), nameof(ReleaseInfo),
+            nameof(ReleaseNotes), nameof(VersionChange), nameof(SkipThisVersion) }) Changed(p);
         System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public void Dispose() { disposed = true; operation?.Cancel(); }

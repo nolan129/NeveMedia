@@ -140,19 +140,19 @@
                             <StackPanel DataContext="{Binding Update}" Margin="0,24,0,0">
                                 <TextBlock Text="Cập nhật ứng dụng" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Text="{Binding CurrentVersion, StringFormat=Phiên bản hiện tại: {0}}" Margin="0,0,0,16"/>
-                                <TextBlock Text="URL manifest cập nhật (HTTPS)" Style="{StaticResource Label}"/>
-                                <TextBox Text="{Binding SourceUrl, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanEdit}" LostFocus="UpdateSourceLostFocus" AutomationProperties.Name="URL nguồn cập nhật"/>
-                                <TextBlock Text="Để trống để tắt. Chỉ kết nối khi bạn bấm Kiểm tra hoặc Tải." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                                <CheckBox Content="Kiểm tra cập nhật khi mở app" IsChecked="{Binding CheckOnStartup}" Margin="0,0,0,12"/>
                                 <WrapPanel>
                                     <ui:Button Content="Kiểm tra cập nhật" Command="{Binding CheckCommand}" Margin="0,0,8,8"/>
-                                    <ui:Button Content="Tải bản cập nhật" Command="{Binding DownloadCommand}" Margin="0,0,8,8"/>
+                                    <ui:Button Content="Cập nhật ngay" Command="{Binding UpdateCommand}" Margin="0,0,8,8"/>
                                     <ui:Button Content="Hủy" Command="{Binding CancelCommand}" Margin="0,0,0,8"/>
                                 </WrapPanel>
-                                <TextBlock Text="{Binding ReleaseInfo}" TextWrapping="Wrap" Margin="0,8,0,12"/>
+                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" Margin="0,8,0,12">
+                                    <TextBlock Text="{Binding ReleaseInfo}" TextWrapping="Wrap"/>
+                                </ScrollViewer>
                                 <ProgressBar Minimum="0" Maximum="100" Value="{Binding Progress, Mode=OneWay}" Height="6" AutomationProperties.Name="Tiến độ tải cập nhật"/>
                                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,12,0,8" AutomationProperties.LiveSetting="Polite"/>
                                 <TextBlock Text="{Binding BlockedReason}" TextWrapping="Wrap" Style="{StaticResource Muted}" Margin="0,0,0,12"/>
-                                <ui:Button Content="Cài đặt và khởi động lại" Command="{Binding InstallCommand}"/>
+                                <ui:Button Content="Xem trên GitHub" Command="{Binding OpenGitHubCommand}"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

@@ -1,30 +1,42 @@
-# Manifest cập nhật portable — SYS-03
+# Manifest cập nhật Windows — SYS-03
 
-Schema v1 dùng **ECDSA P-256 / SHA-256**, chữ ký 64 byte IEEE P1363 (r || s), base64.
-.NET 10 BCL không cung cấp API Ed25519; không thêm NuGet và không tự triển khai thuật toán.
-Không trộn thuật toán: `schema = nevemedia.update.ecdsa-p256.v1` xác định rõ thuật toán.
+Nguồn cố định: GET https://api.github.com/repos/nolan129/NeveMedia/releases/latest.
+Chỉ nhận release ổn định, tag v<SemVer>, hai asset update-manifest.json và
+NeveMedia-Setup-<version>.exe. Version manifest phải khớp chính xác tag (bỏ v) và mới
+hơn bản đang chạy. URL package phải khớp asset của tag trong
+https://github.com/nolan129/NeveMedia/releases/download/.
+Chuyển hướng tải chỉ HTTPS trong GitHub Releases hoặc *.githubusercontent.com, tối đa 5 lần.
+Không token/cookie/dữ liệu người dùng. API headers: Accept application/vnd.github+json,
+X-GitHub-Api-Version 2022-11-28, User-Agent NeveMedia-Updater/<version>.
 
+Schema v1 giữ **ECDSA P-256 / SHA-256**, chữ ký 64 byte IEEE P1363 (r || s), base64.
+schema = nevemedia.update.ecdsa-p256.v1. Không thêm NuGet.
 Chuẩn hóa phần thân trước khi ký/xác minh:
 
-- JSON UTF-8, không BOM/whitespace; bỏ duy nhất trường `signature` ở gốc.
-- Sắp xếp khóa object bằng ordinal, cả gốc và từng package; giữ nguyên thứ tự array.
-- `Utf8JsonWriter` mặc định của System.Text.Json (bao gồm cách escape Unicode/HTML); số nguyên Int64 thập phân, không exponent.
-- Không normalize Unicode; không cho trường trùng tên, trường lạ, null/boolean. `minimumVersion` vắng mặt thì bỏ hẳn.
-- Ngày phát hành UTC chính xác `yyyy-MM-ddTHH:mm:ssZ`; version theo SemVer 2, build metadata không ảnh hưởng so sánh.
+- JSON UTF-8, không BOM/whitespace; bỏ duy nhất trường signature ở gốc.
+- Sắp xếp khóa object ordinal, cả gốc và từng package; giữ nguyên thứ tự array.
+- Utf8JsonWriter mặc định của System.Text.Json (escape Unicode/HTML); số Int64 thập phân.
+- Không normalize Unicode; không cho trường trùng/lạ, null/boolean.
+- minimumVersion và packages[].kind vắng mặt thì bỏ hẳn; kind nếu có phải là installer.
+- Ngày UTC yyyy-MM-ddTHH:mm:ssZ; SemVer 2, build metadata không ảnh hưởng so sánh.
 
-Manifest tối đa 256 KiB, zip tối đa 1 GiB, giải nén tối đa 2 GiB/30000 entry; quota Updates 4 GiB,
-giữ tối thiểu 1 GiB trống. Nếu hết quota, người dùng dọn các lần tải cũ trong Updates khi không tải/cài.
-Zip phải chứa nội dung portable trực tiếp ở gốc, gồm `NeveMedia.Desktop.exe`, `Apply-Update.ps1`.
-Không gói thêm thư mục bọc bên ngoài. Không chứa symlink/junction/đường dẫn đặc biệt Windows.
+Manifest tối đa 256 KiB; bộ cài tối đa 1 GiB; quota Updates 4 GiB, dự phòng ổ đĩa 1 GiB.
+Tải vào %LOCALAPPDATA%/NeveMedia/Updates/<version>/<attempt>/; kiểm size/SHA-256 trước khi
+chạy và kiểm lại với file khóa ghi khi bàn giao. Từ chối reparse/link.
+Không giải nén hay sửa thư mục cài đặt. Inno Setup chịu trách nhiệm nâng cấp và chạy lại.
+Tham số: /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1.
+Kiểm tác vụ bận trước bàn giao; lỗi launch giữ app chạy; gọi đường Thoát hiện có sau launch.
+Dọn staging từ 7 ngày hoặc version cũ hơn, bảo vệ installer đang chạy bằng marker PID.
 
-Khóa tin cậy: đặt **khóa công khai SPKI PEM** do chủ dự án cung cấp tại
-`src/Desktop/Services/Update/ReleasePublicKey.cs`, build lại app rồi mới phát hành.
-Hiện giá trị rỗng: xác minh luôn từ chối, không thể tải/cài; không dùng khóa mẫu cho bản phát hành.
-Khóa riêng PEM PKCS#8/SEC1 chỉ nằm ngoài repo, chủ dự án giữ; không lưu trong setting hoặc tải từ manifest.
-Chủ dự án tự tạo/giữ cặp khóa một lần bằng ECDsa.Create(ECCurve.NamedCurves.nistP256), xuất riêng
-ExportPkcs8PrivateKeyPem() và ExportSubjectPublicKeyInfoPem(). Không đổi khóa mỗi bản phát hành.
+Khóa công khai SPKI PEM do chủ dự án cung cấp ở src/Desktop/Services/Update/ReleasePublicKey.cs.
+Pem rỗng: vẫn kiểm tra release, báo "Bản này chưa cấu hình khóa phát hành", chặn tải/cài.
+Không sinh khóa phát hành; test dùng khóa ngẫu nhiên. Khóa riêng chỉ đọc từ PrivateKeyPath.
+Tạo manifest bằng packaging/Make-UpdateManifest.ps1 -InstallerPath <exe> -Version <SemVer>
+-PrivateKeyPath <PEM bên ngoài repo> -OutputPath <update-manifest.json> [-Repo nolan129/NeveMedia].
+Đăng cả manifest và exe lên cùng release v<version>.
 
-Lỗi helper ghi `apply-result.log` trong staging, hiện thông báo và thử mở lại bản cũ khi rollback.
-Rollback bao phủ lỗi copy/rename/khởi chạy và exit lỗi trong 2 giây đầu; không chứng minh sức khỏe toàn app
-hoặc đảo migration dữ liệu. Giữ `.bak` có marker sở hữu; không tự xóa `.bak` của người dùng.
-Mặc định URL rỗng, không auto-check; mạng chỉ GET với UA chung, redirect HTTPS tối đa 5 lần.
+Setting update.github.preferences.v1 lưu CheckOnStartup (mặc định true), LastCheckedAt UTC,
+SkippedVersion. Setting URL cũ được bỏ qua khi đọc, không còn UI URL.
+Mở app: một lần mỗi session, cách lần kiểm trước ít nhất 1 giờ; kiểm thủ công bỏ giới hạn.
+Cờ dòng lệnh đặc biệt tắt startup check; bận hoặc chưa có cửa sổ chính thì hoãn.
+Timeout kiểm toàn bộ <=15 giây; lỗi mạng tự động im lặng; không có kiểm nền định kỳ.

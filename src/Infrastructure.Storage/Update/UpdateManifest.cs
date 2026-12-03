@@ -5,7 +5,7 @@ using NeveMedia.Application.Update;
 
 namespace NeveMedia.Infrastructure.Storage.Update;
 
-public sealed record UpdatePackage(string Arch, string Url, string Sha256, long Size);
+public sealed record UpdatePackage(string Arch, string Url, string Sha256, long Size, string? Kind = null);
 public sealed record UpdateManifest(string Schema, string Version, string ReleasedAt, string Notes,
     UpdatePackage[] Packages, string Signature, string? MinimumVersion = null);
 
@@ -63,25 +63,34 @@ public static class UpdateManifestVerifier
             byte[] body = CanonicalBody(json);
             var m = JsonSerializer.Deserialize<UpdateManifest>(json, Options) ?? throw new InvalidDataException("Manifest rỗng.");
             if (m.Schema != Schema) throw new InvalidDataException("Không hỗ trợ schema hoặc thuật toán chữ ký của manifest.");
-            if (string.IsNullOrWhiteSpace(publicKeyPem)) throw new InvalidDataException("Bản app chưa có khóa công khai phát hành. Chủ dự án cần nhúng khóa trước khi dùng cập nhật.");
+            if (string.IsNullOrWhiteSpace(publicKeyPem)) throw new InvalidDataException("Bản này chưa cấu hình khóa phát hành");
             using var key = ECDsa.Create(); key.ImportFromPem(publicKeyPem);
             if (key.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value ||
                 !key.VerifyData(body, Convert.FromBase64String(m.Signature), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation))
                 throw new InvalidDataException("Chữ ký cập nhật không hợp lệ. Không tải gói.");
             var current = UpdateVersion.Parse(currentVersion);
-            if (UpdateVersion.Parse(m.Version).CompareTo(current) < 0) throw new InvalidDataException("Từ chối hạ cấp xuống phiên bản cũ hơn.");
+            if (UpdateVersion.Parse(m.Version).CompareTo(current) <= 0) throw new InvalidDataException("Từ chối cập nhật xuống phiên bản cũ hơn hoặc bằng bản đang chạy.");
             if (m.MinimumVersion is not null && current.CompareTo(UpdateVersion.Parse(m.MinimumVersion)) < 0)
                 throw new InvalidDataException($"Cần cập nhật từ phiên bản {m.MinimumVersion} trở lên.");
             if (!DateTimeOffset.TryParseExact(m.ReleasedAt, "yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out _) || m.Notes is null || m.Notes.Length > 4000 || m.Packages is not { Length: > 0 and <= 8 })
                 throw new InvalidDataException("Ngày phát hành, ghi chú hoặc danh sách gói không hợp lệ.");
-            if (m.Packages.Any(p => p is null || p.Arch != "win-x64" || p.Size is <= 0 or > PackageLimit ||
+            if (m.Packages.Any(p => p is null || p.Arch != "win-x64" || p.Kind is not (null or "installer") || p.Size is <= 0 or > PackageLimit ||
                 p.Sha256 is null || p.Sha256.Length != 64 || !p.Sha256.All(char.IsAsciiHexDigit)) || m.Packages.Length != 1)
                 throw new InvalidDataException("Gói cập nhật không hợp lệ hoặc vượt giới hạn 1 GB.");
-            foreach (var p in m.Packages) Https(p.Url);
+            foreach (var p in m.Packages) ReleaseAssetUrl(p.Url);
             return m;
         }
         catch (Exception ex) when (ex is JsonException or FormatException or CryptographicException or ArgumentException or InvalidOperationException or OverflowException)
         { throw new InvalidDataException("Manifest hoặc chữ ký cập nhật bị hỏng. Không tải gói.", ex); }
+    }
+    public static Uri ReleaseAssetUrl(string value)
+    {
+        var uri = Https(value);
+        if (!value.StartsWith(GitHubUpdateSource.DownloadPrefix, StringComparison.Ordinal) ||
+            !uri.AbsoluteUri.StartsWith(GitHubUpdateSource.DownloadPrefix, StringComparison.Ordinal) || !uri.IsDefaultPort ||
+            uri.Query.Length != 0 || value.Contains('\\'))
+            throw new InvalidDataException("Gói cập nhật phải thuộc GitHub Releases của nolan129/NeveMedia.");
+        return uri;
     }
 }

@@ -52,7 +52,7 @@ internal sealed class CompositionRoot : IDisposable
         {
             if (args.Contains("--self-test") || args.Contains("--render-check"))
             {
-                await DesktopVerification.Run(output, args.Contains("--render-check"));
+                await DesktopVerification.Run(output, args.Contains("--render-check"), args.Contains("--update-only"));
                 System.Windows.Application.Current.Shutdown(0); return;
             }
             instance = new();
@@ -237,6 +237,7 @@ internal sealed class CompositionRoot : IDisposable
             System.Windows.Application.Current.MainWindow = window;
             host = new(window, model, interaction, StopLiveForWindow);
             window.Show();
+            updater.OnMainWindowShown(window, args);
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();
             if (pendingPath is not null) model.OpenMedia(pendingPath);
@@ -260,6 +261,7 @@ internal sealed class CompositionRoot : IDisposable
     }
     private async Task StopLiveForWindow(bool exit)
     {
+        if (exit && updater is not null) await updater.Model.FlushAsync();
         if (exit && model is not null)
         {
             if (capture is not null) await capture.FlushAsync();

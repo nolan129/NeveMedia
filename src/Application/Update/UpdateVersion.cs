@@ -9,6 +9,12 @@ public sealed class UpdateVersion : IComparable<UpdateVersion>
     private readonly BigInteger[] core;
     private readonly string[] prerelease;
     private UpdateVersion(BigInteger[] core, string[] prerelease) { this.core = core; this.prerelease = prerelease; }
+    public static string FromInformationalVersion(string? value)
+    {
+        string version = (value ?? "").Split('+')[0];
+        try { Parse(version); return version; }
+        catch (InvalidDataException) { return "0.0.0"; }
+    }
     public static UpdateVersion Parse(string value)
     {
         var match = Pattern.Match(value is { Length: <= 128 } ? value : "");
