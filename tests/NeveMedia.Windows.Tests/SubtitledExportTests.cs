@@ -72,14 +72,29 @@ public class SubtitledExportTests
         Assert.Equal(ContainerChoice.Mkv, engine.Soft.Container); Assert.Null(engine.Burn);
     }
     [Fact]
-    public async Task Soft_mp4_has_exact_compatibility_warning_and_never_passes_a_trim_range()
+    public async Task Soft_mp4_has_exact_compatibility_warning_and_exports_the_whole_video_by_default()
     {
         var engine = new Engine(); dynamic vm = Create(engine, start: 1_000_000, end: 4_000_000);
-        vm.UseSelectedRange = true; vm.KindIndex = 1; vm.ContainerIndex = 0;
-        Assert.False((bool)vm.UseSelectedRange); Assert.False((bool)vm.CanSelectRange);
+        vm.KindIndex = 1; vm.ContainerIndex = 0;
+        Assert.False((bool)vm.UseSelectedRange); Assert.True((bool)vm.CanSelectRange);
         Assert.Equal("MP4: track phụ đề chỉ hiện ở một số trình phát; dùng MKV hoặc burn-in nếu cần chắc chắn", (string)vm.Warning);
         Assert.Contains("cả video", (string)vm.SoftRangeHint);
         await (Task)vm.RunAsync(); Assert.Equal(ContainerChoice.Mp4, engine.Soft!.Container);
+        Assert.Null(engine.Soft.StartUs); Assert.Null(engine.Soft.EndUs); Assert.False(engine.Soft.Exact);
+    }
+    [Fact]
+    public async Task Soft_export_passes_the_selected_range_with_fast_or_exact_cut()
+    {
+        var engine = new Engine(); dynamic vm = Create(engine, start: 1_234_567, end: 4_567_890);
+        vm.KindIndex = 1; Assert.False((bool)vm.ShowSoftCutOptions);
+        vm.UseSelectedRange = true; Assert.True((bool)vm.CanSelectRange); Assert.True((bool)vm.ShowSoftCutOptions); Assert.True((bool)vm.FastSoftCut);
+        string fastHint = (string)vm.SoftRangeHint;
+        await (Task)vm.RunAsync();
+        Assert.Equal(1_234_567, engine.Soft!.StartUs); Assert.Equal(4_567_890, engine.Soft.EndUs); Assert.False(engine.Soft.Exact);
+        vm.ExactSoftCut = true; Assert.False((bool)vm.FastSoftCut); Assert.NotEqual(fastHint, (string)vm.SoftRangeHint);
+        await (Task)vm.RunAsync(); Assert.True(engine.Soft.Exact); Assert.Equal(1_234_567, engine.Soft.StartUs);
+        vm.UseSelectedRange = false; Assert.False((bool)vm.ShowSoftCutOptions);
+        await (Task)vm.RunAsync(); Assert.Null(engine.Soft.StartUs); Assert.Null(engine.Soft.EndUs);
     }
     [Fact]
     public async Task Burn_in_preserves_selected_microseconds_and_can_return_to_full_video()

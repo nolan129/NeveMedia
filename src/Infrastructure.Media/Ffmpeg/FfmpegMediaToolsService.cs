@@ -192,25 +192,101 @@ public sealed class FfmpegMediaToolsService : IMediaToolsService
     {
         if (!Enum.IsDefined(request.Container)) throw new ArgumentException("Container phụ đề không hợp lệ.");
         SubtitleMediaPolicy.ValidateLanguage(request.Language);
-        var cues = SubtitleMediaPolicy.Prepare(request.Cues, request.Text, info.DurationUs);
+        bool ranged = request.StartUs.HasValue || request.EndUs.HasValue;
+        long duration = MediaEncodingPolicy.Duration(info, request.StartUs, request.EndUs);
+        var cues = SubtitleMediaPolicy.Prepare(request.Cues, request.Text, info.DurationUs,
+            request.StartUs, request.EndUs, allowEmpty: ranged);
+        if (ranged && request.Exact) EnsureSdr(info);
+        return await ExecuteAsync(source, info, request.Container, false, duration, null, progress, async context =>
+        {
+            string input = source.Path;
+            MediaProbeInfo muxSource = info;
+            string? rangeWarning = null;
+            if (ranged)
+            {
+                long start = request.StartUs ?? 0, end = request.EndUs ?? info.DurationUs;
+                long actualStart = start;
+                string encoder = "libx264";
+                if (request.Exact) encoder = await encoders.SelectAsync(VideoCodecChoice.H264, cancellationToken);
+                else
+                {
+                    // ffprobe frame PTS are absolute; -ss is relative to the input format start_time.
+                    var originResult = await runner.RunAsync(new(tools.FfprobePath,
+                        ["-v", "error", "-show_entries", "format=start_time", "-of", "json", source.Path]), cancellationToken: cancellationToken);
+                    if (originResult.ExitCode != 0) throw new InvalidDataException("Không đọc được mốc nguồn; hãy chọn cắt chính xác.");
+                    using var originJson = JsonDocument.Parse(originResult.StandardOutput);
+                    long origin = ReadTimestamp(originJson.RootElement.GetProperty("format"), "start_time");
+                    long? keyframe = await probe.PreviousKeyframeAsync(source.Path, checked(start + origin), cancellationToken);
+                    if (keyframe is null || keyframe.Value - origin < 0 || keyframe.Value - origin > start)
+                        throw new InvalidDataException("Không xác định được keyframe thực; hãy chọn cắt chính xác.");
+                    actualStart = keyframe.Value - origin;
+                }
+                var segment = await context.RunAsync(MediaCommandBuilder.SoftSubtitleSegment(source.Path, context.Partials[0],
+                    info, request.Container, actualStart, end, request.Exact, encoder), context.Partials[0], false,
+                    request.Exact ? "Đang cắt chính xác · H.264 cân bằng" : "Đang cắt nhanh theo keyframe");
+                if (request.Exact) ValidateEncoded(segment.Info, info, VideoCodecChoice.H264, request.Container, null, duration);
+                else
+                {
+                    var expected = info.Streams.Where(s => s.Type is "video" or "audio").Select(s => (s.Type, s.Codec)).Order();
+                    var actual = segment.Info.Streams.Where(s => s.Type is "video" or "audio").Select(s => (s.Type, s.Codec)).Order();
+                    if (!actual.SequenceEqual(expected) || (segment.Info.Width, segment.Info.Height, segment.Info.Rotation) != (info.Width, info.Height, info.Rotation))
+                        throw new InvalidDataException("Đoạn cắt nhanh không giữ nguyên video/audio nguồn.");
+                }
+                long offset = 0;
+                if (!request.Exact)
+                {
+                    // make_zero shifts DTS (not necessarily PTS) to zero. Measure the first keyframe's
+                    // presentation time to include B-frame reorder/audio preroll in the cue transform.
+                    var frameResult = await runner.RunAsync(new(tools.FfprobePath,
+                        ["-v", "error", "-select_streams", "V:0", "-skip_frame", "nokey", "-read_intervals", "%+#128",
+                         "-show_frames", "-show_entries", "frame=best_effort_timestamp_time", "-of", "json", segment.Path]), cancellationToken: cancellationToken);
+                    if (frameResult.ExitCode != 0) throw new InvalidDataException("Không đo được mốc cắt thực; hãy chọn cắt chính xác.");
+                    using var frames = JsonDocument.Parse(frameResult.StandardOutput);
+                    var times = frames.RootElement.GetProperty("frames").EnumerateArray()
+                        .Select(f => ReadTimestamp(f, "best_effort_timestamp_time")).ToArray();
+                    if (times.Length == 0 || times[0] < 0 || times[0] >= segment.Info.DurationUs)
+                        throw new InvalidDataException("Không đo được mốc cắt thực; hãy chọn cắt chính xác.");
+                    offset = times[0];
+                    rangeWarning = $"Cắt nhanh: keyframe nguồn {MediaEncodingPolicy.Seconds(actualStart)} s " +
+                        $"(lệch đầu {MediaEncodingPolicy.Seconds(start - actualStart)} s), bù PTS {MediaEncodingPolicy.Seconds(offset)} s; " +
+                        $"thời lượng thực {MediaEncodingPolicy.Seconds(segment.Info.DurationUs)} s.";
+                }
+                long actualEnd = Math.Min(info.DurationUs, checked(actualStart + segment.Info.DurationUs - offset));
+                cues = SubtitleMediaPolicy.Prepare(request.Cues, request.Text, info.DurationUs, actualStart,
+                    request.Exact ? end : actualEnd, allowEmpty: true)
+                    .Select(c => c with { StartUs = Math.Min(segment.Info.DurationUs, checked(c.StartUs + offset)),
+                        EndUs = Math.Min(segment.Info.DurationUs, checked(c.EndUs + offset)) })
+                    .Where(c => c.EndUs > c.StartUs).ToArray();
+                if (cues.Count == 0)
+                    return new(segment, 1, false, "Không có cue trong đoạn đã chọn. Xuất video không có track phụ đề. " + rangeWarning);
+                input = segment.Path;
+                muxSource = segment.Info;
+            }
         // Exporter writes source before translation. Project the chosen lines so bilingual is translation first.
         var projected = cues.Select(c =>
         {
             var lines = SubtitleMediaPolicy.Lines(c, request.Text);
             return c with { SourceText = lines[0], TranslatedText = lines.Count == 2 ? lines[1] : null };
         }).ToArray();
-        return await ExecuteAsync(source, info, request.Container, false, info.DurationUs, null, progress, async context =>
-        {
             string srt = Path.Combine(context.Directory, "subtitles.srt");
             await File.WriteAllBytesAsync(srt, SubtitleExporter.ExportUtf8(projected, "srt"), cancellationToken);
             string stage = request.Container == ContainerChoice.Mp4
                 ? "Đang gắn phụ đề · MP4 mov_text không hiển thị ở mọi trình phát" : "Đang gắn track phụ đề";
-            var candidate = await context.RunAsync(MediaCommandBuilder.SoftSubtitle(source.Path, context.Partials[0], srt,
-                request.Container, request.Language), context.Partials[0], false, stage);
-            ValidateSoftSubtitle(candidate.Info, info, request.Container);
-            return new(candidate, 1, false, request.Container == ContainerChoice.Mp4
-                ? "MP4 mov_text không hiển thị ở mọi trình phát." : null);
+            string destination = context.Partials[ranged ? 1 : 0];
+            var candidate = await context.RunAsync(MediaCommandBuilder.SoftSubtitle(input, destination, srt,
+                request.Container, request.Language, preserveTimestamps: ranged), destination, false, stage);
+            ValidateSoftSubtitle(candidate.Info, muxSource, request.Container);
+            string? warning = request.Container == ContainerChoice.Mp4 ? "MP4 mov_text không hiển thị ở mọi trình phát." : null;
+            return new(candidate, ranged ? 2 : 1, false, string.Join(" ", new[] { warning, rangeWarning }.Where(s => s is not null)) is { Length: > 0 } message ? message : null);
         }, cancellationToken, auxiliaryFileName: "subtitles.srt");
+
+        static long ReadTimestamp(JsonElement element, string name)
+        {
+            if (!element.TryGetProperty(name, out var value) || !decimal.TryParse(value.ToString(),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+                throw new InvalidDataException("Không đọc được timestamp media; hãy chọn cắt chính xác.");
+            return checked((long)decimal.Round(seconds * 1_000_000));
+        }
     }, cancellationToken);
 
     public Task<MediaJobResult> BurnInAsync(BurnInRequest request, IProgress<MediaJobProgress>? progress = null,

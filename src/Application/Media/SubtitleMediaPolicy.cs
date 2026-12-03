@@ -8,7 +8,7 @@ public static class SubtitleMediaPolicy
     public const int MaximumCues = 50_000;
 
     public static IReadOnlyList<SubtitleCue> Prepare(IReadOnlyList<SubtitleCue> cues, SubtitleTextMode text,
-        long durationUs, long? startUs = null, long? endUs = null)
+        long durationUs, long? startUs = null, long? endUs = null, bool allowEmpty = false)
     {
         if (cues is null || cues.Count > MaximumCues || !Enum.IsDefined(text))
             throw new ArgumentException("Danh sách phụ đề không hợp lệ hoặc vượt giới hạn 50.000 cue.");
@@ -22,7 +22,7 @@ public static class SubtitleMediaPolicy
             .Select(c => c with { StartUs = Math.Clamp(c.StartUs, start, end) - start, EndUs = Math.Clamp(c.EndUs, start, end) - start })
             .Where(c => c.EndUs > c.StartUs)
             .OrderBy(c => c.StartUs).ThenBy(c => c.EndUs).ThenBy(c => c.Id, StringComparer.Ordinal).ToArray();
-        if (result.Length == 0) throw new ArgumentException("Không có phụ đề để gắn.");
+        if (result.Length == 0 && !allowEmpty) throw new ArgumentException("Không có phụ đề để gắn.");
         return result;
     }
 

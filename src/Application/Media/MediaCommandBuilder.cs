@@ -19,14 +19,36 @@ public static class MediaCommandBuilder
     }
 
     public static IReadOnlyList<string> SoftSubtitle(string input, string output, string srt,
-        ContainerChoice container, string language = "vie")
+        ContainerChoice container, string language = "vie", bool preserveTimestamps = false)
     {
         SubtitleMediaPolicy.ValidateLanguage(language);
         var args = Common();
+        if (preserveTimestamps) args.AddRange(["-copyts", "-avoid_negative_ts", "disabled"]);
         args.AddRange(["-i", input, "-i", srt, "-map", "0:V", "-map", "0:a?", "-map", "1:s:0",
             "-c:v", "copy", "-c:a", "copy", "-c:s", container == ContainerChoice.Mp4 ? "mov_text" : "srt",
             "-metadata:s:s:0", "language=" + language, "-metadata:s:s:0", "title=Phụ đề", "-disposition:s:0", "default"]);
         Finish(args, output, container);
+        return args;
+    }
+
+    /// <summary>Fast start must be a probed keyframe. The caller measures its output PTS before remapping cues.</summary>
+    public static IReadOnlyList<string> SoftSubtitleSegment(string input, string output, MediaProbeInfo info,
+        ContainerChoice container, long startUs, long endUs, bool exact, string encoder = "libx264")
+    {
+        _ = MediaEncodingPolicy.Duration(info, startUs, endUs);
+        var args = exact
+            ? Encode(input, output, info, encoder, container, QualityPreset.Balanced, startUs: startUs, endUs: endUs).ToList()
+            : FastCut(input, output, startUs, endUs, container).ToList();
+        if (exact)
+        {
+            // Keep presentation zero at the requested frame, including MKV with AAC encoder delay.
+            args.InsertRange(args.Count - 1, ["-avoid_negative_ts", "disabled"]);
+        }
+        else
+        {
+            args[args.IndexOf("0:V:0")] = "0:V";
+            args[args.IndexOf("0:a:0?")] = "0:a?";
+        }
         return args;
     }
 

@@ -12,7 +12,7 @@
                     <TextBlock Text="Kiểu xuất" Style="{StaticResource Label}"/>
                     <ComboBox SelectedIndex="{Binding KindIndex}" AutomationProperties.Name="Kiểu xuất" Margin="0,4,0,12">
                         <ComboBoxItem><TextBlock Text="Gắn chữ vào hình (burn-in, mọi trình phát đều thấy)" TextWrapping="Wrap"/></ComboBoxItem>
-                        <ComboBoxItem><TextBlock Text="Nhúng track phụ đề (không encode lại hình)" TextWrapping="Wrap"/></ComboBoxItem>
+                        <ComboBoxItem><TextBlock Text="Nhúng track phụ đề (bật/tắt được)" TextWrapping="Wrap"/></ComboBoxItem>
                     </ComboBox>
                     <TextBlock Text="Nội dung chữ" Style="{StaticResource Label}"/>
                     <ComboBox SelectedIndex="{Binding TextIndex}" AutomationProperties.Name="Nội dung chữ" Margin="0,4,0,12">
@@ -40,9 +40,13 @@
                         <ComboBox SelectedIndex="{Binding CodecIndex}" AutomationProperties.Name="Codec" Margin="0,4,0,12"><ComboBoxItem Content="H.264"/><ComboBoxItem Content="H.265"/></ComboBox>
                         <TextBlock Text="Chất lượng" Style="{StaticResource Label}"/>
                         <ComboBox SelectedIndex="{Binding QualityIndex}" AutomationProperties.Name="Chất lượng" Margin="0,4,0,12"><ComboBoxItem Content="Nhỏ"/><ComboBoxItem Content="Cân bằng"/><ComboBoxItem Content="Cao"/></ComboBox>
-                        <TextBlock Text="Khoảng thời gian" Style="{StaticResource Label}"/>
-                        <CheckBox Content="Chỉ xuất đoạn đang chọn (bỏ chọn: cả video)" IsChecked="{Binding UseSelectedRange}" IsEnabled="{Binding CanSelectRange}" Margin="0,6,0,4"/>
-                        <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    </StackPanel>
+                    <TextBlock Text="Khoảng thời gian" Style="{StaticResource Label}"/>
+                    <CheckBox Content="Chỉ xuất đoạn đang chọn (bỏ chọn: cả video)" IsChecked="{Binding UseSelectedRange}" IsEnabled="{Binding CanSelectRange}" Margin="0,6,0,4"/>
+                    <TextBlock Text="{Binding RangeLabel}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,12"/>
+                    <StackPanel Visibility="{Binding ShowSoftCutOptions, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,12">
+                        <RadioButton Content="Cắt nhanh (lệch keyframe)" GroupName="SoftCut" IsChecked="{Binding FastSoftCut}" Margin="0,4,0,4"/>
+                        <RadioButton Content="Cắt chính xác (mã hóa lại, lâu hơn)" GroupName="SoftCut" IsChecked="{Binding ExactSoftCut}" Margin="0,4,0,4"/>
                     </StackPanel>
                     <TextBlock Text="Container" Style="{StaticResource Label}"/>
                     <ComboBox SelectedIndex="{Binding ContainerIndex}" AutomationProperties.Name="Container" Margin="0,4,0,8"><ComboBoxItem Content="MP4"/><ComboBoxItem Content="MKV (khuyến nghị cho track phụ đề)"/></ComboBox>
