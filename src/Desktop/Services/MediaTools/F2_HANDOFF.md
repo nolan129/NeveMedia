@@ -34,7 +34,7 @@ Ngày: 2026-11-27. Phạm vi F2; giữ nguyên CompositionRoot.cs, MainViewModel
 
 ## Kiểm chứng
 
-Mọi lệnh dùng --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/. Không chạy nguyên bộ Windows/clipboard, không chạy ffmpeg/ffprobe thật, không quay hoặc GUI tương tác.
+Mọi lệnh dùng --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/. Không chạy nguyên bộ Windows/clipboard, không chạy ffmpeg/ffprobe thật, không quay hoặc GUI tương tác.
 
 - dotnet build NeveMedia.sln: đạt, 0 lỗi / 0 cảnh báo.
 - dotnet test tests/NeveMedia.Windows.Tests --filter FullyQualifiedName~EditorTimeTests: 18/18.

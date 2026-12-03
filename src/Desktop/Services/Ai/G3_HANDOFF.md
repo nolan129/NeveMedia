@@ -11,10 +11,10 @@
 - Live, soft subtitles và burn-in vô hiệu, ghi rõ M3b. Không đưa job AI vào `MainViewModel.IsBusy`; quay/phát tiếp tục độc lập.
 
 ## Kiểm tra tái lập (Debug, không restore)
-- `dotnet build src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/`
-- `dotnet test tests/NeveMedia.Windows.Tests --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ --filter FullyQualifiedName~Subtitle` — 4 lớp, 46 test; nạp assembly Desktop đã build để không sửa csproj test ngoài phạm vi G3.
-- `dotnet test src/Desktop/Services/Ai/Checks/Subtitle.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/` — kiểm tra tích hợp Fake + render WPF offscreen, không mpv/GPU/capture/ffmpeg thật; báo cáo `src/Desktop/artifacts/subtitle-sta.log`, `subtitle-binding.log` và 4 PNG.
-- `dotnet test src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ -p:RunDesktopChecks=true -p:RenderDesktopChecks=true` — bộ Desktop hiện có; không tự đăng ký G3 vào CompositionRoot.
+- `dotnet build src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/`
+- `dotnet test tests/NeveMedia.Windows.Tests --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ --filter FullyQualifiedName~Subtitle` — 4 lớp, 46 test; nạp assembly Desktop đã build để không sửa csproj test ngoài phạm vi G3.
+- `dotnet test src/Desktop/Services/Ai/Checks/Subtitle.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/` — kiểm tra tích hợp Fake + render WPF offscreen, không mpv/GPU/capture/ffmpeg thật; báo cáo `src/Desktop/artifacts/subtitle-sta.log`, `subtitle-binding.log` và 4 PNG.
+- `dotnet test src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ -p:RunDesktopChecks=true -p:RenderDesktopChecks=true` — bộ Desktop hiện có; không tự đăng ký G3 vào CompositionRoot.
 - Python venv chạy được `--version`: Python 3.12.4. Không tải model, pip install hoặc nâng av.
 
 ## Claude cần kiểm thật

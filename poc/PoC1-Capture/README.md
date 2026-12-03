@@ -4,7 +4,7 @@
 
 - Môi trường: Windows 10.0.26300, SDK 10.0.404, runtime 10.0.15 x64; ScreenRecorderLib 7.0.1 (MIT). Không restore/thêm package trong phiên tiếp tục.
 - File: `Program.cs` (CLI/capture/diagnostics), `PoC1-Capture.csproj` (thêm `Platform=x64` theo package targets), `.gitignore` (bỏ qua output/cache), README này.
-- Build từ thư mục PoC: `$env:DOTNET_CLI_HOME="$PWD/.dotnet"`; `dotnet build PoC1-Capture.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ -v:minimal` → PASS, 0 warnings/errors; lần cuối 1,20 s. Override package root trỏ đúng cache người dùng đã restore.
+- Build từ thư mục PoC: `$env:DOTNET_CLI_HOME="$PWD/.dotnet"`; `dotnet build PoC1-Capture.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ -v:minimal` → PASS, 0 warnings/errors; lần cuối 1,20 s. Override package root trỏ đúng cache người dùng đã restore.
 - Đặt `$worker='./bin/x64/Debug/net10.0-windows/win-x64/PoC1-Capture.exe'`; `& $worker --inspect`, `--list`, `--help` → PASS; native/mixed-mode assembly load được trên net10, không cần fallback net8.
 - `& $worker --diagnose` → chẩn đoán hoàn tất (exit 0): COM/WinRT khởi tạo được; factory activation và mở input desktop thành công; **`GraphicsCaptureSession.IsSupported()` trả HRESULT `0x80070424`**: “The specified service does not exist as an installed service.” Đây không phải lỗi load .NET.
 - `& $worker --out out/main-10s.mp4 --seconds 10` → FAIL exit 1; thử lại sau explicit `RoInitialize` bằng `--out out/main-winrt-10s.mp4` → FAIL exit 1. Đã cấu hình H.264 3 Mbps/30 FPS, system audio + mic mặc định, border-off.

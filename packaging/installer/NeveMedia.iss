@@ -1,0 +1,103 @@
+; NeveMedia Windows installer (Inno Setup 6.5+). Built by packaging/Build-Installer.ps1, which passes:
+;   /DAppVersion=<x.y.z>  /DSourceDir=<staging folder with the published app>  /DOutputDir=<folder for the setup exe>  /DRepoRoot=<repo root>
+#ifndef AppVersion
+  #error AppVersion is required (use packaging/Build-Installer.ps1)
+#endif
+#ifndef SourceDir
+  #error SourceDir is required
+#endif
+#ifndef OutputDir
+  #define OutputDir "."
+#endif
+#ifndef RepoRoot
+  #define RepoRoot ".."
+#endif
+
+#define AppName "NeveMedia"
+#define AppExe "NeveMedia.Desktop.exe"
+#define AppUrl "https://github.com/nolan129/NeveMedia"
+
+[Setup]
+; AppId identifies the installation for upgrades/uninstall. NEVER change it.
+AppId={{6F1B7D4E-3A52-4C86-9D0B-5E8A21C4B7F3}
+AppName={#AppName} (Media Toolkit)
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=nolan129
+AppPublisherURL={#AppUrl}
+AppSupportURL={#AppUrl}/issues
+AppUpdatesURL={#AppUrl}/releases
+VersionInfoVersion={#AppVersion}
+VersionInfoProductName={#AppName}
+VersionInfoCopyright=Copyright (c) 2026 nolan129
+; The user chooses the install folder (directory page is always shown on a fresh install).
+DefaultDirName={autopf}\{#AppName}
+DisableDirPage=no
+UsePreviousAppDir=yes
+DefaultGroupName={#AppName}
+DisableProgramGroupPage=yes
+; Default to a per-user install (no admin rights); the user may switch to "all users" in the first wizard page.
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousPrivileges=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+OutputDir={#OutputDir}
+OutputBaseFilename=NeveMedia-Setup-{#AppVersion}
+SetupIconFile={#RepoRoot}\src\Desktop\Assets\NeveMedia.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName} (Media Toolkit)
+LicenseFile={#RepoRoot}\LICENSE
+WizardStyle=modern
+Compression=lzma2/max
+SolidCompression=yes
+LZMANumBlockThreads=4
+; Close a running copy through the Restart Manager; the app relaunches itself only when /RELAUNCH=1 is passed (auto-update).
+CloseApplications=yes
+RestartApplications=no
+CloseApplicationsFilter=*.exe,*.dll
+AllowNoIcons=yes
+ChangesAssociations=no
+
+[Languages]
+Name: "vietnamese"; MessagesFile: "{#SourcePath}\Languages\Vietnamese.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Run]
+; Interactive install: offer to start the app. Silent update (/SILENT /RELAUNCH=1): start it automatically.
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
+
+[CustomMessages]
+english.RemoveUserData=Also delete NeveMedia settings, history and downloaded AI models/runtime in %LOCALAPPDATA%\NeveMedia?%n%nChoose No to keep them (recommended if you plan to reinstall).
+vietnamese.RemoveUserData=Xóa luôn cài đặt, lịch sử và model/runtime AI đã tải của NeveMedia trong %LOCALAPPDATA%\NeveMedia?%n%nChọn No để giữ lại (nên chọn nếu bạn định cài lại).
+
+[Code]
+function ShouldRelaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    DataDir := ExpandConstant('{localappdata}\NeveMedia');
+    if DirExists(DataDir) and (not UninstallSilent) then
+      if MsgBox(CustomMessage('RemoveUserData'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(DataDir, True, True, True);
+  end;
+end;

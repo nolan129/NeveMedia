@@ -1,75 +1,39 @@
-# Đóng gói portable — ghi chú cho người build
+# Đóng gói và phát hành — ghi chú cho người build
 
-## Phát hành cập nhật SYS-03
+NeveMedia được phát hành dưới dạng **bộ cài Windows (Inno Setup)** trên [GitHub Releases](https://github.com/nolan129/NeveMedia/releases). Không còn bản portable.
 
-Nhúng khóa công khai phát hành tại `src/Desktop/Services/Update/ReleasePublicKey.cs` trước khi build.
-Nếu khóa rỗng, ứng dụng từ chối mọi manifest. Khóa riêng luôn ngoài repo.
-`Apply-Update.ps1` được Desktop csproj copy vào output/publish; không cần sửa `Build-Portable.ps1`.
-Phiên bản manifest phải cùng SemVer precedence với `AssemblyInformationalVersion` của binary (bỏ build metadata). Tên zip `-Version` của
-Build-Portable hiện chỉ là tên tệp; đặt thuộc tính `Version` khi build/publish (ví dụ qua
-MSBuild environment `Version=1.2.3`) để binary mang cùng SemVer; kiểm binary trước khi phát hành.
+## Yêu cầu
+- Windows, .NET 10 SDK, PowerShell 7.
+- [Inno Setup 6.5+](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`); `ISCC.exe` được tìm trong PATH, `%LOCALAPPDATA%\Programs` và Program Files.
+- `libmpv-2.dll` (x64) tại `poc/PoC2-Mpv/deps/` (xem `src/Desktop/Services/Player/README.md`).
+- ffmpeg + ffprobe (khuyến nghị bản *essentials* của gyan.dev: nhỏ hơn bản full ~230 MB, có NVENC và libass): truyền bằng `-FfmpegSource <thư mục bin>`.
 
+## Phiên bản
+Nguồn duy nhất: `<Version>` trong `Directory.Build.props` (hiện tại 1.0.0). Bản cập nhật so sánh phiên bản này với tag `v<Version>` của GitHub Release mới nhất.
+
+## Bộ cài
 ```powershell
-pwsh -NoProfile -File packaging/Make-UpdateManifest.ps1 -PackagePath <zip> -PackageUrl https://example.org/app.zip -Version 1.2.3 -PrivateKeyPath <key-private.pem> -OutputPath <manifest.json> -Notes 'Mô tả ngắn'
+pwsh packaging/Build-Installer.ps1 -FfmpegSource <thư mục chứa ffmpeg.exe và ffprobe.exe>
 ```
+- Kết quả: `packaging/out/NeveMedia-Setup-<version>.exe` (thư mục dàn dựng ở `packaging/out/staging`). `-SkipInstaller` chỉ dựng và kiểm thư mục dàn dựng.
+- Script kiểm gói (file bắt buộc có mặt; không có khóa, model, runtime Python, `.pyc`) trước khi biên dịch bộ cài.
+- Bộ cài (`packaging/installer/NeveMedia.iss`) cho phép **chọn thư mục cài**, cài riêng người dùng (không cần quyền quản trị) hoặc mọi người dùng, có shortcut Start Menu/Desktop tùy chọn, tiếng Việt/Anh (`Languages/Vietnamese.isl` là bản dịch không chính thức của dự án Inno Setup). Khi gỡ cài sẽ hỏi có xóa dữ liệu trong `%LOCALAPPDATA%\NeveMedia` (cài đặt, lịch sử, model/runtime AI) hay không (mặc định giữ lại).
+- Tham số dòng lệnh dùng cho cập nhật tự động: `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1` (`/RELAUNCH=1` khiến bộ cài chạy lại app sau khi cài). Cài lại cùng `AppId` sẽ dùng lại thư mục cài trước đó.
+- `AppId` trong `.iss` **không bao giờ được đổi** (nhận diện bản cài để nâng cấp/gỡ).
 
-Đăng zip và manifest tĩnh ở HTTPS bất kỳ; nhập URL manifest tại Cài đặt > Giới thiệu.
-Không nhập khóa riêng vào app. Hợp đồng byte ký và giới hạn: `contracts/Update/README.md`.
-Helper chạy bằng Windows PowerShell có sẵn, không cần admin; thư mục app và thư mục cha phải ghi được.
-Trước phát hành: kiểm tra thủ công bản portable, cập nhật khi rảnh, từ chối khi bận và rollback.
+## Biểu tượng
+`pwsh packaging/Make-Icon.ps1` sinh lại `src/Desktop/Assets/NeveMedia.ico` (16–256 px) và `NeveMedia-256.png` (nút play trắng trên nền tím). Chỉ cần chạy khi đổi thiết kế; hai file đã được commit.
 
-Script: `packaging/Build-Portable.ps1` (PowerShell 7). Kết quả mặc định: `packaging/out/NeveMedia/`
-và `packaging/out/NeveMedia-portable-<version>.zip`.
+## Khóa ký bản phát hành (một lần)
+1. `pwsh packaging/Make-UpdateKey.ps1 -PrivateKeyPath <đường dẫn NGOÀI repo>` — khóa riêng chỉ tài khoản Windows hiện tại đọc được; **hãy sao lưu**. Ai giữ khóa riêng có thể phát hành bản cập nhật mà mọi app đã cài đều chấp nhận.
+2. Dán khóa công khai (SPKI PEM) in ra vào `src/Desktop/Services/Update/ReleasePublicKey.cs` (`Pem`), commit, build lại. Khi `Pem` rỗng app từ chối cài mọi bản cập nhật.
+3. Mất khóa riêng = không thể phát hành bản cập nhật tự động cho các app đã cài; phải phát hành bản mới kèm khóa công khai mới để người dùng cài thủ công.
 
-```powershell
-pwsh -NoProfile -File packaging/Build-Portable.ps1
-```
+## Phát hành một phiên bản
+1. Tăng `<Version>` trong `Directory.Build.props`, commit và đẩy lên `main`.
+2. `pwsh packaging/Publish-Release.ps1 -PrivateKeyPath <khóa riêng> -FfmpegSource <bin ffmpeg> -NotesFile <ghi chú.md>` (thêm `-DryRun` để chỉ build và ký, không đăng).
+3. Script build bộ cài, ký `update-manifest.json`, rồi `gh release create v<version>` với đúng hai tệp: `NeveMedia-Setup-<version>.exe` và `update-manifest.json`. App đọc `releases/latest`, kiểm chữ ký ECDSA P-256 của manifest và SHA-256/kích thước của bộ cài trước khi chạy nó.
+4. Bộ cài **chưa có chữ ký Authenticode** (cần chứng chỉ trả phí), nên Windows SmartScreen có thể cảnh báo lần đầu; chữ ký của manifest bảo vệ đường cập nhật tự động chứ không thay thế Authenticode.
 
-## Tham số
-
-| Tham số | Ý nghĩa |
-|---|---|
-| `-Version <chuỗi>` | Tên file zip (mặc định `yyyy.MM.dd`). |
-| `-OutDir <thư mục>` | Nơi ghi gói (mặc định `packaging/out`). Dùng đường dẫn tạm để thử mà không đè gói cũ. |
-| `-FfmpegSource <thư mục>` | Thư mục chứa `ffmpeg.exe` + `ffprobe.exe` để chép vào `Tools\`. |
-| `-SkipZip` | Chỉ tạo thư mục, không nén zip. |
-
-## ffmpeg: bản full vs essentials
-
-Mặc định (không truyền `-FfmpegSource`) script giữ hành vi cũ: lấy ffmpeg từ PATH hoặc gói WinGet,
-thường là bản **full** của gyan.dev — riêng `ffmpeg.exe` + `ffprobe.exe` đã ~220 MB mỗi file.
-
-Muốn gói nhỏ hơn, tải sẵn bản **essentials** của gyan.dev (hoặc dùng bản đã có trên máy) rồi trỏ vào
-thư mục `bin`:
-
-```powershell
-pwsh -NoProfile -File packaging/Build-Portable.ps1 -FfmpegSource 'D:\ffmpeg-9.1-essentials_build\bin'
-```
-
-Script chỉ chép `ffmpeg.exe` và `ffprobe.exe`, không tự tải gì từ mạng. Nếu đường dẫn sai/thiếu một
-trong hai file, script cảnh báo rồi quay lại tìm ffmpeg trên máy như mặc định.
-
-## Trong gói có gì
-
-- `NeveMedia.Desktop.exe` (self-contained win-x64), `NAudio.Wasapi.dll`, thư mục `x64\` chứa
-  `tesseract50.dll` + `leptonica-1.82.0.dll` cho OCR.
-- `Recorder\` (Recorder.Worker self-contained) và `libmpv-2.dll`. Nếu `poc/PoC2-Mpv/deps/` trống (thư mục
-  này bị gitignore nên worktree `NeveMedia.wt/*` không có), script tự lấy từ checkout chính qua
-  `git rev-parse --git-common-dir`.
-- `Tools\ffmpeg.exe`, `Tools\ffprobe.exe`.
-- `workers\ai\` — chỉ mã Python: `neve_ai\` (gồm `cuemerge.py`, `warmup.py`), toàn bộ
-  `requirements*.txt` (có `jinja2` cho Qwen), `Install-AiRuntime.ps1`, `README.md`.
-  **Không** kèm Python runtime, model AI hay `tessdata` — những thứ này tải/cài lần đầu khi dùng.
-
-## Bước kiểm sau đóng gói
-
-Script kiểm các thành phần bắt buộc ở trên (exe, Recorder worker, libmpv, Tools\ffmpeg,
-`workers\ai\neve_ai\*.py`, `requirements*.txt` có jinja2, DLL OCR/NAudio). Thiếu mục nào thì in danh
-sách thiếu và thoát với mã lỗi 1 (không tạo zip).
-
-## Release signing key (app updates, SYS-03)
-1. Generate the key pair once, with the private key OUTSIDE this repo: `pwsh packaging/Make-UpdateKey.ps1 -PrivateKeyPath D:\Secrets\nevemedia-release.pem`.
-   The private key file is locked to your Windows user; keep a backup somewhere safe. Whoever holds it can publish updates every installed app accepts.
-2. Paste the printed public key (SPKI PEM) into `src/Desktop/Services/Update/ReleasePublicKey.cs` (`Pem`) and rebuild. While `Pem` is empty the app rejects every manifest (fail closed).
-3. To publish a version: build the portable zip, then `pwsh packaging/Make-UpdateManifest.ps1 -PackagePath <zip> -PackageUrl <https url of the zip> -Version <x.y.z> -PrivateKeyPath <private key> -OutputPath <manifest.json>`;
-   host the zip and manifest.json at any https URL and put the manifest URL in Settings > About > update source.
+## Giấy phép
+Mã nguồn MIT (`LICENSE`). Bộ cài kèm FFmpeg và libmpv (GPL); xem `THIRD_PARTY_NOTICES.md` (cũng được cài vào thư mục ứng dụng).

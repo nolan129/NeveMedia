@@ -30,7 +30,7 @@ Get-FileHash deps/libmpv-2.dll -Algorithm SHA256
 
 ```powershell
 dotnet build poc/PoC2-Mpv/PoC2-Mpv.csproj
-$video = 'C:/Users/sonnt/Videos/2026-10-01 22-32-34.mp4'
+$video = 'C:/Users/<user>/Videos/2026-10-01 22-32-34.mp4'
 # Chỉ chạy khi out/sample.srt chưa tồn tại; không sửa/copy file gốc tại bước này.
 # ./poc/PoC2-Mpv/Make-Sample.ps1 -ExistingFile $video
 # Máy có FFmpeg hoạt động: ./poc/PoC2-Mpv/Make-Sample.ps1 tạo clip 1080p30/2 audio + SRT.
@@ -45,7 +45,7 @@ Smoke test tự copy MP4 vào file tên GUID trong thư mục evidence, rồi ch
 ## Kết quả thực
 
 Lệnh đã chạy: `dotnet build ... --configfile poc/PoC2-Mpv/NuGet.Config -v minimal`, `dotnet build ... --no-restore -v minimal`, và `dotnet build ... -v minimal`: **PASS, 0 warning / 0 error**. Restore offline 84–106 ms. Runtime `.NET 10.0.15`, SDK `10.0.404`, Windows build `26300`, x64.
-`Make-Sample.ps1` qua FFmpeg WinGet **FAIL**: shortcut không chạy được, thư mục executable đích bị từ chối truy cập. Không tải thêm phần mềm hoặc đổi ACL. Đã dùng `Make-Sample.ps1 -ExistingFile 'C:/Users/sonnt/Videos/2026-10-01 22-32-34.mp4'` **PASS** để tạo SRT; sau đó chạy `--smoke` trên MP4 này.
+`Make-Sample.ps1` qua FFmpeg WinGet **FAIL**: shortcut không chạy được, thư mục executable đích bị từ chối truy cập. Không tải thêm phần mềm hoặc đổi ACL. Đã dùng `Make-Sample.ps1 -ExistingFile 'C:/Users/<user>/Videos/2026-10-01 22-32-34.mp4'` **PASS** để tạo SRT; sau đó chạy `--smoke` trên MP4 này.
 Fixture thực: MP4 H.264 1920×1080, 59.940060 fps, 2773333973 bytes, một audio track; file gốc giữ nguyên. GPU log: RTX 2060, `d3d11va`; audio `wasapi`; DPI quan sát `96`.
 
 | Mục | Kết quả tự động / giới hạn |

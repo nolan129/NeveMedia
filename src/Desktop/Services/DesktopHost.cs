@@ -29,7 +29,7 @@ internal sealed class DesktopHost : IDisposable
         var captureItem = menu.Items.Add("Chụp / quay màn hình", null, (_, _) => window.Dispatcher.Invoke(() => model.OpenCaptureCommand.Execute(null)));
         menu.Opening += (_, _) => captureItem.Enabled = model.OpenCaptureCommand.CanExecute(null);
         menu.Items.Add(UiText.Get("ExitCompletely"), null, (_, _) => window.Dispatcher.Invoke(Exit));
-        tray = new() { Icon = System.Drawing.SystemIcons.Application, Text = UiText.Get("AppName"), Visible = true, ContextMenuStrip = menu };
+        tray = new() { Icon = AppIcons.Tray(), Text = UiText.Get("AppName"), Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => window.Dispatcher.Invoke(interaction.ShowMain);
         window.SourceInitialized += Initialized; window.Closing += Closing;
         model.PropertyChanged += ModelChanged;

@@ -73,9 +73,9 @@ reference mơ hồ, quá lớn hoặc không đọc được thì hoãn. Cleanup
 ## Kiểm tra
 
 ```powershell
-dotnet build src/Infrastructure.Windows/NeveMedia.Infrastructure.Windows.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/
-dotnet test tests/NeveMedia.Windows.Tests/NeveMedia.Windows.Tests.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ --logger 'trx;LogFileName=b2-sharing.trx'
-dotnet build src/Desktop/NeveMedia.Desktop.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/
+dotnet build src/Infrastructure.Windows/NeveMedia.Infrastructure.Windows.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/
+dotnet test tests/NeveMedia.Windows.Tests/NeveMedia.Windows.Tests.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ --logger 'trx;LogFileName=b2-sharing.trx'
+dotnet build src/Desktop/NeveMedia.Desktop.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/
 ```
 
 Windows.Tests compile-link trực tiếp Contracts và dịch vụ Desktop B2 để kiểm adapter với xUnit đã có,

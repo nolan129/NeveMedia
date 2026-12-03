@@ -47,12 +47,12 @@ dotnet build NeveMedia.sln -m:1 -nr:false
 dotnet build NeveMedia.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false
 dotnet test tests/NeveMedia.Tests/NeveMedia.Tests.csproj --no-build --no-restore --filter 'FullyQualifiedName~Glossary|FullyQualifiedName~Translat|FullyQualifiedName~Ai' -m:1 -nr:false
 dotnet test tests/NeveMedia.Windows.Tests/NeveMedia.Windows.Tests.csproj --no-build --no-restore --filter 'FullyQualifiedName~Glossary|FullyQualifiedName~Translat|FullyQualifiedName~Ai' -m:1 -nr:false
-$python = 'C:\Users\sonnt\AppData\Local\NeveMedia\Runtimes\ai\Scripts\python.exe'
+$python = 'C:\Users\<user>\AppData\Local\NeveMedia\Runtimes\ai\Scripts\python.exe'
 $env:PYTHONPATH = (Join-Path (Get-Location) 'workers/ai')
 $env:PYTHONIOENCODING = 'utf-8'
 & $python -m unittest discover -s workers/ai/tests
 $env:NM_AI_TESTS = '1'
-& $python workers/ai/tests/benchmark_glossary.py --nllb 'C:\Users\sonnt\AppData\Local\NeveMedia\Models\nllb-200-distilled-600M-ct2-int8\302d78f00e6fdb50a1064059df7c392b735e9d05' --qwen 'E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\Models\qwen3-4b-instruct-2507-ct2-int8\ab26c167dd687295980bbfc9f6b696f455b794c4' --out tests/glossary-benchmark.json
+& $python workers/ai/tests/benchmark_glossary.py --nllb 'C:\Users\<user>\AppData\Local\NeveMedia\Models\nllb-200-distilled-600M-ct2-int8\302d78f00e6fdb50a1064059df7c392b735e9d05' --qwen 'E:\NEVE-studio\01. Dự án và phần mềm\NeveMedia\Models\qwen3-4b-instruct-2507-ct2-int8\ab26c167dd687295980bbfc9f6b696f455b794c4' --out tests/glossary-benchmark.json
 $exe = (Resolve-Path 'src/Desktop/bin/Debug/net10.0-windows10.0.19041.0/NeveMedia.Desktop.exe').Path
 Start-Process -FilePath $exe -ArgumentList '--render-check' -WindowStyle Hidden -Wait -PassThru
 ```

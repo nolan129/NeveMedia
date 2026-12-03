@@ -42,9 +42,9 @@ view sở hữu `PlayerPlaybackViewModel`, không cần sửa file chung đó.
 Chạy từ root, với cache/PoC2 đã restore sẵn:
 
 ```powershell
-dotnet build src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/
-dotnet test src/Desktop/Services/Player/Checks/Player.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/
-dotnet test src/Desktop/Services/Player/Checks/Player.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ -p:PlayerCheckMode=--render
+dotnet build src/Desktop --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/
+dotnet test src/Desktop/Services/Player/Checks/Player.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/
+dotnet test src/Desktop/Services/Player/Checks/Player.Checks.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ -p:PlayerCheckMode=--render
 ```
 
 Đây là harness STA opt-in, **không phải xUnit**. Nó dùng framework assets không

@@ -45,10 +45,10 @@ in the existing shell error notice. Device IDs are preserved; invalid source/dev
 
 ## Build / verification
 
-`dotnet build src/Desktop/NeveMedia.Desktop.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/`
+`dotnet build src/Desktop/NeveMedia.Desktop.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/`
 builds the x64 worker offline and copies its entire output under `Recorder/` beside the desktop executable.
 
-`dotnet test tests/NeveMedia.Tests/NeveMedia.Tests.csproj --no-restore -p:NuGetPackageRoot=C:/Users/sonnt/.nuget/packages/ --filter FullyQualifiedName~RecordingTests`
+`dotnet test tests/NeveMedia.Tests/NeveMedia.Tests.csproj --no-restore -p:NuGetPackageRoot=C:/Users/<user>/.nuget/packages/ --filter FullyQualifiedName~RecordingTests`
 tests the coordinator with a simulated backend and real SQLite/manifests. Existing Recorder.Tests cover
 the process host's authenticated in-process pipe peer separately. These are not real capture acceptance.
 

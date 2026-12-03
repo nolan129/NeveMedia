@@ -21,3 +21,9 @@ packaging/artifacts/
 
 # model AI tai ve (khong commit)
 /Models/
+
+# generated WPF temp projects
+*_wpftmp.csproj
+
+# local verification output
+src/Desktop/artifacts/
