@@ -75,6 +75,16 @@ internal static class MediaRuntime
 
 internal sealed record MediaProcessCall(string FileName, IReadOnlyList<string> Arguments)
 {
+    public string? WorkingDirectory { get; init; }
+    public bool LowPriority { get; init; } = true;
+
+    public object ToCommand()
+    {
+        var command = MediaRuntime.New("ProcessCommand", FileName, Arguments, LowPriority);
+        command.GetType().GetProperty("WorkingDirectory")!.SetValue(command, WorkingDirectory);
+        return command;
+    }
+
     public string? Value(string option)
     { int index = Arguments.ToList().IndexOf(option); return index < 0 ? null : Arguments[index + 1]; }
 }
@@ -86,7 +96,11 @@ public class MediaRunnerProxy : DispatchProxy
     {
         var command = args![0]!;
         var call = new MediaProcessCall((string)command.GetType().GetProperty("FileName")!.GetValue(command)!,
-            (IReadOnlyList<string>)command.GetType().GetProperty("Arguments")!.GetValue(command)!);
+            (IReadOnlyList<string>)command.GetType().GetProperty("Arguments")!.GetValue(command)!)
+        {
+            WorkingDirectory = (string?)command.GetType().GetProperty("WorkingDirectory")!.GetValue(command),
+            LowPriority = (bool)command.GetType().GetProperty("LowPriority")!.GetValue(command)!
+        };
         return GetType().BaseType!.GetMethod(nameof(RunTyped), BindingFlags.NonPublic | BindingFlags.Instance)!
             .MakeGenericMethod(targetMethod!.ReturnType.GenericTypeArguments[0]).Invoke(this, [call, args[1], args[2]])!;
     }

@@ -5,6 +5,19 @@ namespace NeveMedia.Tests;
 public class HevcTargetSizeTests
 {
     [Theory]
+    [InlineData("hevc_nvenc", 1_000_000L, "p1")]
+    [InlineData("hevc_nvenc", null, "p4")]
+    [InlineData("h264_nvenc", 1_000_000L, "p4")]
+    [InlineData("h264_nvenc", null, "p4")]
+    [InlineData("libx265", 1_000_000L, "medium")]
+    public void Only_hevc_nvenc_byte_budget_uses_responsive_preset(string encoder, long? bps, string preset)
+    {
+        var args = MediaCommandBuilder.Encode("in", "out.partial", MediaPolicyTests.Info(), encoder,
+            ContainerChoice.Mp4, QualityPreset.Balanced, videoBps: bps).ToList();
+        Assert.Equal(preset, args[args.IndexOf("-preset") + 1]);
+    }
+
+    [Theory]
     [InlineData(10_000_000, true, .78)]
     [InlineData(20_000_000, true, .88)]
     [InlineData(10_000_000, false, .72)]

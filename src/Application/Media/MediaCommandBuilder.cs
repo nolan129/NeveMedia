@@ -71,7 +71,10 @@ public static class MediaCommandBuilder
         var (w, h) = MediaEncodingPolicy.Dimensions(info, maxHeight);
         args.AddRange(["-vf", $"scale={w}:{h},setsar=1", "-pix_fmt", "yuv420p", "-c:v", encoder]);
         bool nvenc = encoder.EndsWith("_nvenc", StringComparison.Ordinal);
-        args.AddRange(["-preset", nvenc ? "p4" : "medium"]);
+        // HEVC p4 severely underspends CBR on low-motion screen recordings, even with a lower
+        // qmin or multipass. p1 responds to the byte-budget feedback on both static and moving
+        // content. Keep quality-mode HEVC and every H.264 command on their existing presets.
+        args.AddRange(["-preset", encoder == "hevc_nvenc" && videoBps is not null ? "p1" : nvenc ? "p4" : "medium"]);
         if (videoBps is { } bitrate)
         {
             if (bitrate <= 0) throw new ArgumentOutOfRangeException(nameof(videoBps));

@@ -71,7 +71,8 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
         string line = $"{DateTime.Now:HH:mm:ss} target={targetBytes:N0} codec={(h265 ? "H265" : "H264")} succeeded={result.Succeeded} targetMet={result.TargetMet} " +
             $"attempts={result.Attempts} bytes={bytes:N0} ({(double)bytes / targetBytes:P1}) time={sw.Elapsed.TotalSeconds:N1}s err={result.Error}";
         output.WriteLine(line);
-        foreach (var attempt in f.EncodingTrace) output.WriteLine($"encoder={attempt.Encoder} videoBps={attempt.Bitrate} bytes={attempt.Bytes}");
+        foreach (var attempt in f.EncodingTrace) output.WriteLine($"encoder={attempt.Encoder} videoBps={attempt.Bitrate} bytes={attempt.Bytes} " +
+            $"({(double)attempt.Bytes / targetBytes:P2}) time={attempt.Seconds:N2}s");
         Assert.True(result.Succeeded, result.Error); Assert.True(result.TargetMet, line); Assert.InRange(result.Attempts, 1, 3);
         Assert.Equal(result.ActualBytes, bytes); Assert.Equal(new FileInfo(result.OutputPath!).Length, bytes);
         Assert.InRange(bytes, targetBytes * 95 / 100, targetBytes);
@@ -109,13 +110,12 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
         var info = await f.ReadInfoAsync(result.OutputPath!);
         Assert.InRange(info.DurationUs, 11_000_000, 13_000_000);
         Assert.Equal(sourceBytes, new FileInfo(f.Source.Path).Length);
-        string dir = Path.Combine(Path.GetTempPath(), "claude", "ff-exp"); Directory.CreateDirectory(dir);
-        foreach (var name in new[] { "burn-before.png", "burn-after-vi.png", "burn-after-zh.png" }) File.Delete(Path.Combine(dir, name)); // reruns: Snapshot never overwrites
+        string dir = Path.Combine(f.Storage.DirectoryPath, "frames tiếng Việt 測試"); Directory.CreateDirectory(dir);
         await f.Service.SnapshotAsync(f.Source.Id, 2_000_000, Path.Combine(dir, "burn-before.png"));
         string outId = result.OutputArtifactId!;
         await f.Service.SnapshotAsync(outId, 2_000_000, Path.Combine(dir, "burn-after-vi.png"));
         await f.Service.SnapshotAsync(outId, 7_000_000, Path.Combine(dir, "burn-after-zh.png"));
-        File.AppendAllText(Path.Combine(dir, "real-results.txt"), $"{DateTime.Now:HH:mm:ss} burn-in ok time={sw.Elapsed.TotalSeconds:N1}s bytes={result.ActualBytes:N0}{Environment.NewLine}");
+        output.WriteLine($"burn-in ok time={sw.Elapsed.TotalSeconds:N1}s bytes={result.ActualBytes:N0}");
         Assert.NotEqual(new FileInfo(Path.Combine(dir, "burn-before.png")).Length, new FileInfo(Path.Combine(dir, "burn-after-vi.png")).Length);
     }
 
@@ -134,7 +134,7 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
         public StorageFixture Storage { get; } = new();
         public MediaArtifact Source { get; private set; } = null!;
         public IMediaToolsService Service { get; private set; } = null!;
-        public List<(string Encoder, long Bitrate, long Bytes)> EncodingTrace { get; } = [];
+        public List<(string Encoder, long Bitrate, long Bytes, double Seconds)> EncodingTrace { get; } = [];
         private object tools = null!, runner = null!;
         private string Tool(string key) => (string)tools.GetType().GetProperty(key)!.GetValue(tools)!;
         public static async Task<RealMediaFixture> CreateAsync(string? realInput = null)
@@ -174,13 +174,15 @@ public class FfmpegIntegrationTests(Xunit.Abstractions.ITestOutputHelper output)
         // Instrument the real runner; no command result or output bytes are simulated.
         private async Task<object> TraceAsync(MediaProcessCall call, Action<string>? stdout, CancellationToken ct)
         {
-            var command = MediaRuntime.New("ProcessCommand", call.FileName, call.Arguments, true);
+            // Preserve job-relative ASS lookup as well as arguments when decorating the real runner.
+            var command = call.ToCommand();
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var task = (Task)MediaRuntime.Call(runner, "RunAsync", command, stdout, ct)!;
             await task;
             var result = task.GetType().GetProperty("Result")!.GetValue(task)!;
             if (call.Value("-b:v") is { } bitrate && call.Arguments[^1].EndsWith(".partial", StringComparison.Ordinal))
                 EncodingTrace.Add((call.Value("-c:v")!, long.Parse(bitrate, System.Globalization.CultureInfo.InvariantCulture),
-                    File.Exists(call.Arguments[^1]) ? new FileInfo(call.Arguments[^1]).Length : 0));
+                    File.Exists(call.Arguments[^1]) ? new FileInfo(call.Arguments[^1]).Length : 0, sw.Elapsed.TotalSeconds));
             return result;
         }
         private async Task<string> RunAsync(string executable, IReadOnlyList<string> args)

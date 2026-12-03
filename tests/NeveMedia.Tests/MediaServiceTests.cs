@@ -353,6 +353,48 @@ public class MediaServiceTests
     }
 
     [Fact]
+    public async Task Burn_in_runs_in_session_directory_with_complete_ass_until_encoder_finishes()
+    {
+        using var f = new MediaFfmpegFixture(); var source = await f.Source();
+        string? assPath = null;
+        f.OnEncode = async (destination, _) =>
+        {
+            var call = f.Calls.Last();
+            Assert.Equal(Path.GetDirectoryName(destination), call.WorkingDirectory);
+            Assert.Contains("subtitles=filename=subtitles.ass", call.Value("-vf"));
+            assPath = Path.Combine(call.WorkingDirectory!, "subtitles.ass");
+            Assert.Contains("Tiếng Việt 字幕", await File.ReadAllTextAsync(assPath));
+        };
+        NeveMedia.Application.Ai.SubtitleCue[] cues =
+        [new("c1", 0, 1_000_000, "Tiếng Việt 字幕", null, "vi", 1, NeveMedia.Application.Ai.SubtitleCueStatus.Final)];
+        var result = await f.Service.BurnInAsync(new(source.Id, cues, SubtitleTextMode.Source, new(),
+            VideoCodecChoice.H264, ContainerChoice.Mp4));
+        Assert.True(result.Succeeded, result.Error);
+        Assert.NotNull(assPath); Assert.False(File.Exists(assPath));
+        Assert.True(File.Exists(source.Path));
+    }
+
+    [Fact]
+    public async Task Instrumented_runner_preserves_working_directory_arguments_and_priority()
+    {
+        string directory = @"C:\Phiên có dấu & 測試\Cache\Sessions\job";
+        string[] arguments = ["-vf", "subtitles=filename=subtitles.ass", "out.partial"];
+        var runner = MediaRuntime.FakeRunner((call, _, _) =>
+        {
+            Assert.Equal(directory, call.WorkingDirectory);
+            var forwarded = call.ToCommand();
+            var start = MediaRuntime.Static<ProcessStartInfo>("ProcessRunner", "CreateStartInfo", forwarded);
+            Assert.Equal(directory, start.WorkingDirectory);
+            Assert.Equal(arguments, start.ArgumentList);
+            Assert.False((bool)forwarded.GetType().GetProperty("LowPriority")!.GetValue(forwarded)!);
+            return Task.FromResult(MediaRuntime.Result());
+        });
+        var command = MediaRuntime.New("ProcessCommand", "ffmpeg.exe", arguments, false);
+        command.GetType().GetProperty("WorkingDirectory")!.SetValue(command, directory);
+        await (Task)MediaRuntime.Call(runner, "RunAsync", command, null, CancellationToken.None)!;
+    }
+
+    [Fact]
     public void Real_runner_builds_argument_list_without_shell_or_quoting()
     {
         string[] args = ["-i", @"C:\Tiếng Việt\a & b.mp4", "-f", "mp4", @"C:\Tạm\x.partial"];
