@@ -42,6 +42,7 @@ internal sealed class CompositionRoot : IDisposable
     private LiveOverlaySettingsViewModel? liveOverlaySettings;
     private LiveSubtitleOverlayController? liveOverlay;
     private CaptureService? capture;
+    private Update.DesktopUpdateController? updater;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -214,6 +215,9 @@ internal sealed class CompositionRoot : IDisposable
             }
             catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
             cleanupHost.Changed += CleanupChanged;
+            updater = new(model, storage.Store);
+            model.Settings.ConfigureUpdate(updater.Model);
+            await updater.InitializeAsync();
             PresentCleanupStatus(cleanupHost.Status);
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
@@ -358,6 +362,7 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        updater?.Dispose();
         capture?.Dispose();
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
         var recordedCompletion = model?.RecordedSubtitles.ShutdownAsync() ?? Task.CompletedTask;
