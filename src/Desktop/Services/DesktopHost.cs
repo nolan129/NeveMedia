@@ -47,7 +47,7 @@ internal sealed class DesktopHost : IDisposable
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
             var ai = Ai.SubtitleGateway.For(model);
-            if (model.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
+            if (model.IsBusy || model.Batch.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
                 ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true)
             {
                 window.Hide(); model.Report("TrayHidden");
@@ -100,9 +100,10 @@ internal sealed class DesktopHost : IDisposable
         try
         {
             if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
-            if (model.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model))
+            if (model.IsBusy || model.Batch.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model))
             {
                 if (!interaction.Confirm("ConfirmExit")) return;
+                await model.Batch.CancelAndWaitAsync();
                 await Capture.RecordingEditorSessions.CancelAndWait(model);
                 if (model.IsRecordingActive) await model.StopCommand.ExecuteAsync();
                 else if (model.IsPreparing)
@@ -110,7 +111,7 @@ internal sealed class DesktopHost : IDisposable
                     model.CancelPreparation();
                     for (int i = 0; model.IsPreparing && i < 100; i++) await Task.Delay(20);
                 }
-                if (model.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model)) return;
+                if (model.IsBusy || model.Batch.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model)) return;
             }
             await stopLive(true); await model.Settings.FlushAsync();
             exiting = true; System.Windows.Application.Current.Shutdown();

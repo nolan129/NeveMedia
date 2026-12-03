@@ -25,7 +25,7 @@ internal static class ShellVerification
         string? window = null, selected = null;
         void Requested(string key, string? tab) { window = key; selected = tab; }
         shell.WindowRequested += Requested;
-        foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles" })
+        foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles", "batch" })
         { shell.OpenWindow(key); check(window == key, "window request " + key); }
         shell.OpenSettings("models");
         check(window == "settings" && selected == "models" && shell.Settings.SelectedTabIndex == 5, "models navigation selects settings tab before opening");

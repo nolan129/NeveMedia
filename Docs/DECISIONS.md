@@ -68,3 +68,10 @@
 ## ADR cua so (2026-12-03)
 - Quay tu bo cong cu = vung co dinh; khong theo cua so nguon, khong dung recorder khi cua so nguon dong. Giu nguyen theo yeu cau cua anh.
 - Quy uoc: moi cua so thuong (khong phai lop phu/ghim/thanh noi) phai co thu nho/phong to/dong; FluentWindow bat buoc kem ui:TitleBar; render-check kiem bang HasWindowButtons.
+
+## ADR SYS-04 batch queue (2026-12-03, dw/queue)
+- Chi nen va tao phu de file; khong batch cat. Queue thuoc Application/Batch, toi da 100 muc hien thi (gom ca muc da ket thuc), hai lane FIFO doc lap, moi lane 1 job. Retry muc loi dua ve cuoi lane; pause chi ngan bat dau job moi, van cho them file.
+- BatchAiAdmission cho cong AI bang reservation TryEnter(false) co huy; giu reservation den khi SubtitleService ket thuc de live khong chen giua buoc kiem tra va chay. Trong luc cho, muc van Queued va khong chiem lane nen. Khong doi hanh vi AiActivityGate/SubtitleService cu.
+- ServiceBatchJobRunner goi lai IMediaToolsService/ISubtitleService; admission, quota, lease, publication, retention va bao ve artifact van do dich vu don le quan ly. Khong chon duong dan output, khong ghi de nguon/artifact. Dang ky file nguon qua LibraryService sau khi ffprobe doc thanh cong; giu ownership da co.
+- Queue chi song trong session, khoi dong lai rong; job/artifact metadata do dich vu cu luu khong phai persistence cua danh sach batch. Xoa muc da xong bo ca Done/Failed/Canceled khoi danh sach, khong xoa file; giai phong slot khi ca 100 muc deu loi.
+- BatchViewModel rieng, cua so cong cu WPF-UI mo tu Cong cu, footer co dinh va danh sach cuon. DesktopHost tinh queue vao busy khi dong/thoat, huy va doi job khi da xac nhan; khong dua queue vao MainViewModel.IsBusy vi AI khong duoc chan recorder. Huy de thoat khong vo hieu queue neu recorder/editor khac con ban va app chua thoat.
