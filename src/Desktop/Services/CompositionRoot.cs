@@ -385,7 +385,7 @@ internal sealed class CompositionRoot : IDisposable
         liveOverlay?.Dispose();
         var liveShutdown = live?.ShutdownAsync() ?? Task.CompletedTask;
         var overlayShutdown = liveOverlaySettings?.ShutdownAsync() ?? Task.CompletedTask;
-        Task.Run(async () =>
+        WaitWhilePumping(Task.Run(async () =>
         {
             try
             {
@@ -396,18 +396,48 @@ internal sealed class CompositionRoot : IDisposable
                 await overlayShutdown.ConfigureAwait(false);
             }
             finally { if (aiWorker is not null) await aiWorker.DisposeAsync().ConfigureAwait(false); }
-        }).GetAwaiter().GetResult();
+        }), TimeSpan.FromSeconds(6));
         translationSettings?.Dispose();
         host?.Dispose(); model?.Dispose(); recording?.Dispose();
         if (cleanupHost is not null)
         {
             cleanupHost.Changed -= CleanupChanged;
-            Task.Run(async () => await cleanupHost.DisposeAsync()).GetAwaiter().GetResult();
+            WaitWhilePumping(Task.Run(async () => await cleanupHost.DisposeAsync()), TimeSpan.FromSeconds(3));
         }
         resume?.Dispose();
         translationHttp?.Dispose();
-        if (clipboardApi is not null) Task.Run(async () => await clipboardApi.DisposeAsync()).GetAwaiter().GetResult();
+        if (clipboardApi is not null) WaitWhilePumping(Task.Run(async () => await clipboardApi.DisposeAsync()), TimeSpan.FromSeconds(3));
         storage?.Dispose(); instance?.Dispose();
+    }
+
+    /// <summary>
+    /// Waits for a teardown task without freezing the UI thread. Tasks started on the UI thread resume on the Dispatcher, so a plain
+    /// blocking GetResult() there deadlocks and leaves a window-less process behind (which also blocks the installer from updating
+    /// the app). The wait pumps Dispatcher messages and gives up after <paramref name="timeout"/>.
+    /// </summary>
+    internal static void WaitWhilePumping(Task task, TimeSpan timeout)
+    {
+        if (!task.IsCompleted)
+        {
+            var dispatcher = System.Windows.Threading.Dispatcher.FromThread(Thread.CurrentThread);
+            if (dispatcher is { HasShutdownStarted: false })
+            {
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Send, dispatcher) { Interval = timeout };
+                timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
+                timer.Start();
+                _ = task.ContinueWith(_ =>
+                {
+                    try { dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, new Action(() => frame.Continue = false)); }
+                    catch (InvalidOperationException) { }
+                }, TaskScheduler.Default);
+                try { System.Windows.Threading.Dispatcher.PushFrame(frame); }
+                catch (InvalidOperationException) { }
+                timer.Stop();
+            }
+            else task.Wait(timeout);
+        }
+        if (task.IsCompleted) task.GetAwaiter().GetResult();
     }
     private sealed class BatchSourceFiles : NeveMedia.Application.Library.ILibraryFiles
     {

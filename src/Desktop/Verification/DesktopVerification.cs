@@ -183,6 +183,16 @@ internal static class DesktopVerification
             var logoHost = titleBar.Template.FindName("PART_Icon", titleBar) as ContentPresenter;
             check(logoHost is { Content: FrameworkElement logo } && logo.ActualHeight > 0 && logo.ActualHeight <= logoHost.ActualHeight + 0.01 && logo.ActualWidth <= logoHost.ActualHeight + 0.01,
                 "title bar logo is not clipped by its icon host");
+            // Regression: OnExit used to block the UI thread on teardown tasks that resume on the Dispatcher (deadlock -> window-less process).
+            bool resumed = false;
+            async Task NeedsDispatcher() { await Task.Delay(50); resumed = true; }
+            var teardown = NeedsDispatcher();
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            NeveMedia.Desktop.Services.CompositionRoot.WaitWhilePumping(teardown, TimeSpan.FromSeconds(5));
+            check(resumed && waited.Elapsed < TimeSpan.FromSeconds(3), "shutdown wait pumps the Dispatcher instead of deadlocking");
+            var stuck = new TaskCompletionSource(); waited.Restart();
+            NeveMedia.Desktop.Services.CompositionRoot.WaitWhilePumping(stuck.Task, TimeSpan.FromMilliseconds(400));
+            check(!stuck.Task.IsCompleted && waited.Elapsed < TimeSpan.FromSeconds(3), "shutdown wait gives up on a stuck task");
             nint ownHandle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
             check(ownHandle != 0 && NeveMedia.Desktop.Services.Capture.DesktopSnapshot.SnapshotWindows().Any(w => w.Handle == ownHandle),
                 "screenshot window detection includes NeveMedia's own main window");
