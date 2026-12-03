@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau phat hanh v1.0.0
+- Chu du an: sao luu ~/NeveMedia-Secrets/release-signing.pem. Cap nhat 1.0.1+: doi <Version> trong Directory.Build.props, viet packaging/release-notes/<ver>.md, chay packaging/Publish-Release.ps1 (-DryRun truoc).
+- Tuy chon: ky Authenticode cho bo cai (tranh SmartScreen); nghiem thu tay installer che do moi nguoi dung (UAC); GPL (ffmpeg/libmpv) va NLLB CC-BY-NC da ghi o THIRD_PARTY_NOTICES.md.
 ## 1. Anh kiem bang mat / may that (Claude chi kiem duoc bang hanh vi + pixel + do that tren may nay)
 - Quay that co bat Camera: hinh camera hien tren man hinh o goc da chon VA video ra dung 1 PiP; 4 goc x 3 co, 2 camera, camera bi app khac chiem (fallback + canh bao vang), tat 'Hien xem truoc camera khi quay'.
 - Hang doi hang loat (menu Cong cu): them nhieu file (ten tieng Viet), nen + phu de chay cung luc, huy/thu lai, thoat app khi dang chay (xac nhan), live dang chay -> job phu de cho.

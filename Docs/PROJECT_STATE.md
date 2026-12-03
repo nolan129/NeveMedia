@@ -1,5 +1,11 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.0 (2026-12-03) - DA PHAT HANH
+- Open source MIT tai https://github.com/nolan129/NeveMedia (public); lich su 114 commit da doi tac gia sang email an cua GitHub (nhanh backup/pre-publish giu ban cu, chi o may nay).
+- Release v1.0.0: NeveMedia-Setup-1.0.0.exe (178 MB, Inno Setup, chon thu muc cai) + update-manifest.json (ky ECDSA P-256). Da kiem: tai an danh, SHA-256/size khop, chu ky khop khoa trong app, manifest bi sua (size/sha/url/version/notes/chu ky) deu bi tu choi.
+- E2E that: cai 0.9.0 vao thu muc tuy chon -> mo app -> hop thoai cap nhat hien -> Cap nhat ngay -> tai 1.0.0 tu GitHub, cai im lang (~27 s), app tu mo lai 1.0.0; go cai sach. Test: loi 920, recorder 124, Windows 859, Python OK, render-check 488, self-test OK.
+- Portable build da bo (Build-Portable/README-portable xoa); icon moi la nut play.
+- Khoa ky rieng: ~/NeveMedia-Secrets/release-signing.pem (ngoai repo). MAT = khong phat hanh duoc cap nhat tu dong cho app da cai. Quy trinh: packaging/README-build.md.
 ## SYS-03 GitHub Releases + Windows installer (2026-12-03, dw/ghupdate)
 - Thay cap nhat portable bang nguon nolan129/NeveMedia/releases/latest co dinh, manifest ECDSA P-256 + exe cung tag; go zip/helper va setting URL. Khoa cong khai VAN RONG: kiem duoc release, chan tai/cai.
 - Cai dat > Gioi thieu + UpdatePromptWindow Fluent/TitleBar: kiem thu cong, startup mac dinh bat/1 gio/1 lan moi phien/hoan khi ban, bo qua phien ban, ghi chu cuon, tai/huy/tien do. Launch Inno silent + UAC qua shell, kiem lai busy/hash/size, goi ExitCommand cu; cleanup staging bao ve installer da launch.

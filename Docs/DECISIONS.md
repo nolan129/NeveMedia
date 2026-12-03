@@ -1,5 +1,7 @@
 # DECISIONS
 
+## D-REL1 (2026-12-03) Phat hanh open source
+- MIT; chi phat hanh bo cai Inno (bo portable); cap nhat co dinh nolan129/NeveMedia qua GitHub Releases, manifest ky ECDSA P-256, app fail-closed khi khoa rong; kiem khi mo app (toi da 1 gio/lan, cho bo qua phien ban) + Cai dat > Gioi thieu. AppId bo cai khong bao gio doi. Lich su git viet lai sang email an truoc khi public.
 ## ADR SYS-03 GitHub Releases + installer (2026-12-03, dw/ghupdate; thay ADR SYS-03 portable)
 - Nguon co dinh nolan129/NeveMedia, stable release v<SemVer>; pin asset/URL/tag, giu canonical ECDSA P-256 v1, them packages[].kind=installer tuy chon. Pem rong van kiem release nhung khong tai/cai; khong tao khoa phat hanh.
 - Khong unzip/helper/portable rollback: khoa file exe sau kiem lai SHA-256/size, UseShellExecute voi /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1, kiem busy ngay truoc launch, dung ExitCommand hien co. Inno Setup so huu cai de/relaunch; can UAT rieng.
