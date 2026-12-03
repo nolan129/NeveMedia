@@ -22,4 +22,8 @@ public partial class SettingsWindow : FluentWindow
     {
         if (DataContext is SettingsViewModel model) model.SelectTab(tab);
     }
+    private async void UpdateSourceLostFocus(object sender, System.Windows.RoutedEventArgs e)
+    {
+        if (DataContext is SettingsViewModel { Update: { } update }) await update.SaveSourceAsync();
+    }
 }

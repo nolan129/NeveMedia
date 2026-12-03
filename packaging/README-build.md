@@ -1,5 +1,23 @@
 # Đóng gói portable — ghi chú cho người build
 
+## Phát hành cập nhật SYS-03
+
+Nhúng khóa công khai phát hành tại `src/Desktop/Services/Update/ReleasePublicKey.cs` trước khi build.
+Nếu khóa rỗng, ứng dụng từ chối mọi manifest. Khóa riêng luôn ngoài repo.
+`Apply-Update.ps1` được Desktop csproj copy vào output/publish; không cần sửa `Build-Portable.ps1`.
+Phiên bản manifest phải cùng SemVer precedence với `AssemblyInformationalVersion` của binary (bỏ build metadata). Tên zip `-Version` của
+Build-Portable hiện chỉ là tên tệp; đặt thuộc tính `Version` khi build/publish (ví dụ qua
+MSBuild environment `Version=1.2.3`) để binary mang cùng SemVer; kiểm binary trước khi phát hành.
+
+```powershell
+pwsh -NoProfile -File packaging/Make-UpdateManifest.ps1 -PackagePath <zip> -PackageUrl https://example.org/app.zip -Version 1.2.3 -PrivateKeyPath <key-private.pem> -OutputPath <manifest.json> -Notes 'Mô tả ngắn'
+```
+
+Đăng zip và manifest tĩnh ở HTTPS bất kỳ; nhập URL manifest tại Cài đặt > Giới thiệu.
+Không nhập khóa riêng vào app. Hợp đồng byte ký và giới hạn: `contracts/Update/README.md`.
+Helper chạy bằng Windows PowerShell có sẵn, không cần admin; thư mục app và thư mục cha phải ghi được.
+Trước phát hành: kiểm tra thủ công bản portable, cập nhật khi rảnh, từ chối khi bận và rollback.
+
 Script: `packaging/Build-Portable.ps1` (PowerShell 7). Kết quả mặc định: `packaging/out/NeveMedia/`
 và `packaging/out/NeveMedia-portable-<version>.zip`.
 

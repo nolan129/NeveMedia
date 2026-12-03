@@ -31,6 +31,8 @@ public sealed class SettingsViewModel : PageViewModel
     private OverlayPreferences durableOverlay = new();
     private readonly IArtifactStore? overlayStore;
     public TranslationSettingsViewModel? Translation { get; private set; }
+    public UpdateViewModel? Update { get; private set; }
+    public void ConfigureUpdate(UpdateViewModel value) { Update = value; Changed(nameof(Update)); }
     public LiveOverlaySettingsViewModel? LiveOverlay { get; private set; }
     public void ConfigureLiveOverlay(LiveOverlaySettingsViewModel value) { LiveOverlay = value; Changed(nameof(LiveOverlay)); }
     public void ConfigureTranslation(TranslationSettingsViewModel value) { Translation = value; Changed(nameof(Translation)); }
