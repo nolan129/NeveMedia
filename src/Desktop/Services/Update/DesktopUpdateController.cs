@@ -42,7 +42,7 @@ internal sealed class DesktopUpdateController : IDisposable
     private string? BusyReason()
     {
         var ai = SubtitleGateway.For(shell);
-        return UpdateActivityPolicy.Reason(shell.IsBusy || shell.IsStarting || Capture.RecordingEditorSessions.IsBusy(shell),
+        return UpdateActivityPolicy.Reason(shell.IsBusy || shell.IsStarting || shell.Batch.IsBusy || Capture.RecordingEditorSessions.IsBusy(shell),
             MediaEditorGateway.IsBusy(shell), ai.RecordedJobs.IsBusy || ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true ||
                 ai.ModelsPage?.State.IsBusy == true || ai.AdditionalAiBusy?.Invoke() == true,
             ai.Live?.IsRunning == true || ai.Live?.IsTransitioning == true, queueBusy,
