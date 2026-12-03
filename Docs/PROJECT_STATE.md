@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.3 (2026-12-04) - chay nen o khay he thong
+- Dong cua so = thu ve khay (DesktopHost.HideToTrayAsync: Hide, tam dung phat video, balloon 1 lan/phien, stopLive(false)); thoat that: menu khay 'Thoat' hoac Tep > Thoat. SessionEnding dat exiting=true (Windows tat may / Restart Manager cua bo cai khong bi chan).
+- Cai dat: 2 cong tat moi (mac dinh bat): CloseToTray (app.closeToTray), StartInTray (app.startInTray). Run key them ' --tray' khi StartInTray; doi cong tat se ghi lai Run key neu dang bat. --tray: tao HWND (EnsureHandle) khong Show; ban chay thu hai voi --tray thoat im lang; kiem tra cap nhat luc khoi dong cho den khi cua so hien lan dau. Ban cai cu da bat startup chua co --tray (can bat/tat cong tat 1 lan).
+- Kiem: test loi 920, recorder 124, Windows 860, render 495, self-test OK; tay: khoi dong --tray khong cua so, ban 2 im lang, mo lai kich hoat, dong -> an, Tep>Thoat tat sach 1 s; bo cai 1.0.3 chay lai im lang /CLOSEAPPLICATIONS khi app dang an o khay: RM 10002 thanh cong, app mo lai. Release v1.0.3 da xac minh (asset, SHA-256, chu ky).
 ## Phat hanh v1.0.2 (2026-12-03) - sua deadlock khi thoat
 - Su co: cap nhat 1.0.0->1.0.1 tren may chu du an (cai moi nguoi dung, E:\SOFTWARE\NeveMedia) khong cai duoc: App.OnExit -> CompositionRoot.Dispose chan UI thread bang Task.Run(...).GetResult() tren cac tac vu tiep tuc tren Dispatcher => deadlock, tien trinh an khong cua so, Restart Manager bao 'could not be shut down', bo cai im lang bo cuoc (dotnet-stack xac nhan UI thread cho trong Dispose).
 - Sua: CompositionRoot.WaitWhilePumping (PushFrame + timeout 6/3/3 s) thay GetResult; App.OnExit co watchdog 15 s Kill() (process con AI nam trong job KILL_ON_JOB_CLOSE). Them 2 check render-check (bom Dispatcher, bo qua tac vu ket). Test: loi 920, recorder 124, Windows 859, render 495, self-test OK. Release v1.0.2 da xac minh (asset, SHA-256, chu ky).

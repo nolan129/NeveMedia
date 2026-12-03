@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.3
+- Chu du an: cap nhat 1.0.2 -> 1.0.3 (tu dong hoac tay), bat/tat cong tat 'chay an o khay' 1 lan neu da bat khoi dong cung Windows. Thu thuc te: khoi dong lai may, dang xuat/tat may khi app o khay.
+- Co the them: tuy chon 'hoi truoc khi an' lan dau, bieu tuong khay khi dang quay.
 ## Sau v1.0.2
 - Chu du an: End task tien trinh NeveMedia cu, chay tay NeveMedia-Setup-1.0.2.exe; sau do thu cap nhat tu dong bang ban 1.0.3 (E2E that tren ban cai moi nguoi dung, kem UAC).
 - Can nhac: bo cai im lang cho cai dat HKLM can UAC, khong hien neu tien trinh cap nhat chay nen - theo doi phan hoi.
