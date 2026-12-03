@@ -7,7 +7,8 @@ using NeveMedia.Infrastructure.Windows.Sharing;
 namespace NeveMedia.Desktop.ViewModels;
 
 public sealed record RecordingPreferences(AfterRecordingAction Action, string? SaveDirectory,
-    int RetentionHours = 24, long QuotaBytes = QuotaPolicy.DefaultQuotaBytes, bool StartupEnabled = false);
+    int RetentionHours = 24, long QuotaBytes = QuotaPolicy.DefaultQuotaBytes, bool StartupEnabled = false,
+    bool CloseToTray = true, bool StartInTray = true);
 
 public sealed class MainRecordingPreferences(IArtifactStore store, SharingService sharing,
     Action<TemporaryStorageOptions>? configureStorage = null, IStartupRegistration? startup = null)
@@ -15,8 +16,12 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
     public const string ActionSetting = "recording.afterRecordingAction";
     public const string RetentionSetting = "storage.readyRetentionHours";
     public const string QuotaSetting = "storage.quotaBytes";
+    public const string CloseToTraySetting = "app.closeToTray";
+    public const string StartInTraySetting = "app.startInTray";
     public Task<RecordingPreferences> Load() => store.ExecuteAsync(s =>
     {
+        bool closeToTray = s.GetSetting(CloseToTraySetting) != "false", startInTray = s.GetSetting(StartInTraySetting) != "false";
+        if (startup is not null) startup.StartInTray = startInTray;
         var value = s.GetSetting(ActionSetting);
         var action = Enum.TryParse<AfterRecordingAction>(value, true, out var parsed) && Enum.IsDefined(parsed)
             ? parsed : AfterRecordingAction.ShowResult;
@@ -25,8 +30,18 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
             bytes <= 1024 * TemporaryStorageOptions.BytesPerGiB && bytes % TemporaryStorageOptions.BytesPerGiB == 0
             ? bytes : QuotaPolicy.DefaultQuotaBytes;
         return Task.FromResult(new RecordingPreferences(action, s.GetSetting(SharingService.AutoSaveDirectorySetting),
-            retention, quota, startup?.IsEnabled ?? false));
+            retention, quota, startup?.IsEnabled ?? false, closeToTray, startInTray));
     });
+    public Task SetCloseToTray(bool enabled) => store.ExecuteAsync(s =>
+    { s.SetSetting(CloseToTraySetting, enabled ? "true" : "false"); return Task.FromResult(true); });
+    public async Task SetStartInTray(bool enabled)
+    {
+        await store.ExecuteAsync(s => { s.SetSetting(StartInTraySetting, enabled ? "true" : "false"); return Task.FromResult(true); }).ConfigureAwait(false);
+        if (startup is null) return;
+        startup.StartInTray = enabled;
+        // Rewrite the Run value so an already enabled "start with Windows" picks the new argument up.
+        if (startup.IsEnabled) startup.SetEnabled(true);
+    }
     public async Task SetAction(AfterRecordingAction action)
     {
         if (!Enum.IsDefined(action)) throw new ArgumentOutOfRangeException(nameof(action));

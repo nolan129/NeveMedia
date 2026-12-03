@@ -161,6 +161,29 @@ public sealed class SettingsViewModel : PageViewModel
             _ = Enqueue(() => Task.Run(() => preferences.SetStartup(value)));
         }
     }
+    private bool closeToTray = true, startInTray = true;
+    /// <summary>Closing the window hides the app in the system tray; it only quits from the tray menu (or File > Exit).</summary>
+    public bool CloseToTray
+    {
+        get => closeToTray;
+        set
+        {
+            if (value == closeToTray || preferences is null) return;
+            closeToTray = value; Changed();
+            _ = Enqueue(() => Task.Run(() => preferences.SetCloseToTray(value)));
+        }
+    }
+    /// <summary>When started with Windows the app starts hidden in the tray instead of opening its window.</summary>
+    public bool StartInTray
+    {
+        get => startInTray;
+        set
+        {
+            if (value == startInTray || preferences is null) return;
+            startInTray = value; Changed();
+            _ = Enqueue(() => Task.Run(() => preferences.SetStartInTray(value)));
+        }
+    }
     public string SaveDirectory => saveDirectory;
     public AsyncCommand ChooseFolderCommand { get; }
     public AsyncCommand CleanupCommand { get; }
@@ -187,9 +210,9 @@ public sealed class SettingsViewModel : PageViewModel
         actionIndex = (int)current.Action; saveDirectory = current.SaveDirectory ?? "";
         retentionIndex = Array.IndexOf(RetentionHours, current.RetentionHours);
         quotaGiB = checked((int)(current.QuotaBytes / TemporaryStorageOptions.BytesPerGiB));
-        startupEnabled = current.StartupEnabled;
+        startupEnabled = current.StartupEnabled; closeToTray = current.CloseToTray; startInTray = current.StartInTray;
         foreach (var property in new[] { nameof(ActionIndex), nameof(SaveDirectory), nameof(RetentionIndex),
-            nameof(QuotaGiB), nameof(StartupEnabled), nameof(CanEdit) }) Changed(property);
+            nameof(QuotaGiB), nameof(StartupEnabled), nameof(CloseToTray), nameof(StartInTray), nameof(CanEdit) }) Changed(property);
     }
     private Task<bool> Enqueue(Func<Task> operation)
     {

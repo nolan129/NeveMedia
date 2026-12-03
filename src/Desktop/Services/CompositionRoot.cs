@@ -58,7 +58,8 @@ internal sealed class CompositionRoot : IDisposable
             instance = new();
             string? activationPath = null;
             Exception? activationError = null;
-            var fileArgs = args.Where(arg => arg != "--capture-demo").ToArray();
+            bool startInTray = args.Contains("--tray");
+            var fileArgs = args.Where(arg => arg != "--capture-demo" && arg != "--tray").ToArray();
             if (fileArgs.Length > 0)
             {
                 try { activationPath = SingleInstance.ValidateFilePath(fileArgs.Single()); }
@@ -67,6 +68,8 @@ internal sealed class CompositionRoot : IDisposable
             }
             if (!instance.IsPrimary)
             {
+                // A second "start with Windows" launch must stay silent; only an explicit launch brings the running app forward.
+                if (startInTray && fileArgs.Length == 0) { System.Windows.Application.Current.Shutdown(0); return; }
                 bool activated = activationError is null && await instance.ActivateExisting(activationPath);
                 if (!activated) MessageBox.Show(UiText.Get("ActivationFailed"), UiText.Get("AppName"));
                 System.Windows.Application.Current.Shutdown(activated ? 0 : 2); return;
@@ -236,8 +239,12 @@ internal sealed class CompositionRoot : IDisposable
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
             host = new(window, model, interaction, StopLiveForWindow);
-            window.Show();
-            updater.OnMainWindowShown(window, args);
+            if (startInTray && pendingPath is null && !pendingActivation && !args.Contains("--capture-demo"))
+                // Started hidden in the tray: create the HWND (global hotkeys need it) but do not show the window. The startup
+                // update check waits until the window is first shown.
+                new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
+            else window.Show();
+            updater.OnMainWindowShown(window, args.Where(arg => arg != "--tray").ToArray());
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();
             if (pendingPath is not null) model.OpenMedia(pendingPath);

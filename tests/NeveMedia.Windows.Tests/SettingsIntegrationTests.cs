@@ -119,6 +119,27 @@ public sealed class SettingsIntegrationTests
         Assert.Equal("untouched.exe", values.Values["UnrelatedApp"]);
     }
     [Fact]
+    public async Task StartupInTrayAddsTrayArgumentAndIsRewrittenWhenToggled()
+    {
+        using var f = new SharingFixture(); var exe = Path.Combine(f.Root, "NeveMedia.exe"); await File.WriteAllTextAsync(exe, "fixture");
+        var values = new StartupValues();
+        var prefs = new MainRecordingPreferences(f.Store, f.Sharing, startup: new WindowsStartupRegistration(values, exe));
+        var defaults = await prefs.Load();
+        Assert.True(defaults.CloseToTray); Assert.True(defaults.StartInTray);
+        await prefs.SetStartup(true);
+        Assert.Equal("\"" + exe + "\" --tray", values.Values[WindowsStartupRegistration.ValueName]);
+        await prefs.SetStartInTray(false);
+        Assert.Equal("\"" + exe + "\"", values.Values[WindowsStartupRegistration.ValueName]);
+        Assert.False((await prefs.Load()).StartInTray);
+        await prefs.SetStartInTray(true);
+        Assert.Equal("\"" + exe + "\" --tray", values.Values[WindowsStartupRegistration.ValueName]);
+        await prefs.SetCloseToTray(false);
+        Assert.False((await prefs.Load()).CloseToTray);
+        await prefs.SetStartup(false); Assert.False(values.Values.ContainsKey(WindowsStartupRegistration.ValueName));
+        await prefs.SetStartInTray(false); // must not re-enable startup when it is off
+        Assert.False(values.Values.ContainsKey(WindowsStartupRegistration.ValueName));
+    }
+    [Fact]
     public void StartupCannotEnableMissingOrRelativeExecutable()
     {
         var values = new StartupValues();

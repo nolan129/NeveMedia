@@ -45,6 +45,14 @@
                                 <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding StartupEnabled}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource Startup}" OnContent="" OffContent="" />
                                 <TextBlock Text="{DynamicResource Startup}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
                             </DockPanel>
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding StartInTray}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource StartInTray}" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource StartInTray}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
+                            <DockPanel Margin="0,5,0,8">
+                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource CloseToTray}" OnContent="" OffContent="" />
+                                <TextBlock Text="{DynamicResource CloseToTray}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
+                            </DockPanel>
                             <TextBlock Text="{DynamicResource RetentionNewFilesOnly}" Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>

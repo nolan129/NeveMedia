@@ -18,7 +18,7 @@ internal sealed class DesktopHost : IDisposable
     private Capture.RegionRecordingWindows? regionControls;
     private readonly RecordingBorderController border = new();
     private readonly CameraPreviewController cameraPreview = new();
-    private bool exiting, exitRequested;
+    private bool exiting, exitRequested, trayHintShown;
     private readonly Func<bool, Task> stopLive;
     public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction, Func<bool, Task>? stopLive = null)
     {
@@ -32,16 +32,43 @@ internal sealed class DesktopHost : IDisposable
         tray = new() { Icon = AppIcons.Tray(), Text = UiText.Get("AppName"), Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => window.Dispatcher.Invoke(interaction.ShowMain);
         window.SourceInitialized += Initialized; window.Closing += Closing;
+        if (System.Windows.Application.Current is { } app) app.SessionEnding += SessionEnding;
         model.PropertyChanged += ModelChanged;
         model.Settings.PropertyChanged += BorderSettingChanged;
         model.ExitRequested += Exit;
     }
     private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
+    // Windows logoff/shutdown and the installer's Restart Manager (silent update) ask the app to end; never veto those by hiding to the tray.
+    private void SessionEnding(object? sender, SessionEndingCancelEventArgs e) => exiting = true;
+    private async Task HideToTrayAsync()
+    {
+        if (window.IsVisible)
+        {
+            // A hidden window must not keep playing audio the user can no longer stop.
+            if (window.MainPlayer.DataContext is PlayerPlaybackViewModel { Snapshot.State: Player.PlayerState.Playing } player)
+                _ = player.PlayPauseCommand.ExecuteAsync();
+            window.Hide();
+            if (!trayHintShown)
+            {
+                trayHintShown = true;
+                tray.ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
+            }
+        }
+        await stopLive(false);
+    }
     private async void Closing(object? sender, CancelEventArgs e)
     {
         if (exiting) return;
         e.Cancel = true;
         if (exitRequested) return;
+        if (model.Settings.CloseToTray)
+        {
+            exitRequested = true;
+            try { await HideToTrayAsync(); }
+            catch (Exception error) { model.ReportError(error); }
+            finally { exitRequested = false; }
+            return;
+        }
         exitRequested = true;
         try
         {
@@ -122,6 +149,7 @@ internal sealed class DesktopHost : IDisposable
     public void Dispose()
     {
         exiting = true;
+        if (System.Windows.Application.Current is { } app) app.SessionEnding -= SessionEnding;
         model.PropertyChanged -= ModelChanged; window.Closing -= Closing; window.SourceInitialized -= Initialized;
         model.Settings.PropertyChanged -= BorderSettingChanged;
         model.ExitRequested -= Exit;

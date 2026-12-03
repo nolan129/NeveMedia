@@ -135,6 +135,8 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="TemporaryRetention" xml:space="preserve">Giữ file tạm trong</sys:String>
     <sys:String x:Key="AlwaysCleanup" xml:space="preserve">Tự dọn file tạm luôn bật, theo thời hạn và điều kiện bảo toàn file.</sys:String>
     <sys:String x:Key="Startup" xml:space="preserve">Khởi động cùng Windows</sys:String>
+    <sys:String x:Key="StartInTray" xml:space="preserve">Khi khởi động cùng Windows, chạy ẩn ở khay hệ thống (không mở cửa sổ)</sys:String>
+    <sys:String x:Key="CloseToTray" xml:space="preserve">Bấm đóng cửa sổ thì thu về khay hệ thống (thoát hẳn bằng Thoát ở khay)</sys:String>
     <sys:String x:Key="SettingsStatic" xml:space="preserve">Tùy chọn chỉ dùng để xem bố cục, không lưu vào Windows.</sys:String>
     <sys:String x:Key="DefaultPreset" xml:space="preserve">Preset mặc định</sys:String>
     <sys:String x:Key="ResumePlayback" xml:space="preserve">Tiếp tục từ vị trí đã xem</sys:String>
@@ -251,9 +253,9 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="M2">M2</sys:String>
     <sys:String x:Key="MoreActions">Thao tác khác</sys:String>
     <sys:String x:Key="OpenApp">Mở</sys:String>
-    <sys:String x:Key="ExitCompletely">Thoát hoàn toàn</sys:String>
+    <sys:String x:Key="ExitCompletely">Thoát</sys:String>
     <sys:String x:Key="TrayRecording">Media Toolkit · Đang quay</sys:String>
-    <sys:String x:Key="TrayHidden">Cửa sổ đã thu nhỏ xuống khay hệ thống; phiên quay vẫn tiếp tục.</sys:String>
+    <sys:String x:Key="TrayHidden">NeveMedia vẫn chạy ở khay hệ thống. Bấm chuột phải vào biểu tượng rồi chọn Thoát để tắt hẳn.</sys:String>
     <sys:String x:Key="HotkeyConflict">Không đăng ký được {0} (mã {1}). Có thể phím đang được ứng dụng khác dùng; các nút trong app vẫn hoạt động.</sys:String>
     <sys:String x:Key="CaptureExclusionFallback">Không xác nhận được loại thanh điều khiển khỏi capture (mã {0}). Hãy kéo thanh ra ngoài vùng quay; không bảo đảm thanh sẽ bị ẩn.</sys:String>
     <sys:String x:Key="OperationError">Không thực hiện được: {0}</sys:String>

@@ -5,6 +5,8 @@ namespace NeveMedia.Infrastructure.Windows.Sharing;
 public interface IStartupRegistration
 {
     bool IsEnabled { get; }
+    /// <summary>When true the startup command carries <c>--tray</c>, so the app starts hidden in the system tray.</summary>
+    bool StartInTray { get; set; }
     void SetEnabled(bool enabled);
 }
 public interface IStartupValueStore
@@ -18,6 +20,8 @@ public interface IStartupValueStore
 public sealed class WindowsStartupRegistration(IStartupValueStore values, string executablePath) : IStartupRegistration
 {
     public const string ValueName = "NeveMedia";
+    public const string TrayArgument = "--tray";
+    public bool StartInTray { get; set; }
     public bool IsEnabled => !string.IsNullOrWhiteSpace(values.Read(ValueName));
     public void SetEnabled(bool enabled)
     {
@@ -25,7 +29,7 @@ public sealed class WindowsStartupRegistration(IStartupValueStore values, string
         if (!Path.IsPathFullyQualified(executablePath) || executablePath.Contains('"') || executablePath.Contains('\0') ||
             !string.Equals(Path.GetExtension(executablePath), ".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(executablePath))
             throw new FileNotFoundException("Không tìm thấy executable Windows để đăng ký khởi động.", executablePath);
-        values.Write(ValueName, "\"" + Path.GetFullPath(executablePath) + "\"");
+        values.Write(ValueName, "\"" + Path.GetFullPath(executablePath) + "\"" + (StartInTray ? " " + TrayArgument : ""));
     }
 }
 
