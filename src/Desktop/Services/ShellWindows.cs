@@ -58,6 +58,7 @@ internal sealed class ShellWindows : IDisposable
         (string title, object content) = key switch
         {
             "recent" => ("File gần đây", new ContentControl { Content = model.Recent }),
+            "batch" => ("Hàng đợi hàng loạt", new BatchView { DataContext = model.Batch }),
             "editor" => ("Nén / Cắt / Chuyển đổi", new ContentControl { Content = model.Editor }),
             "subtitles" => ("Phụ đề cho file khác · Trực tiếp", new ContentControl { Content = model.Subtitles }),
             "player-subtitles" => ("Phụ đề AI · Video đang phát", new PlayerSubtitlesView { DataContext = model.Playback }),
@@ -67,12 +68,14 @@ internal sealed class ShellWindows : IDisposable
         var window = new FluentWindow
         {
             Title = title, Width = key == "player-subtitles" ? 620 : 1000, Height = 760,
-            MinWidth = key == "player-subtitles" ? 480 : 820, MinHeight = 540,
+            MinWidth = key == "player-subtitles" ? 480 : 820, MinHeight = key == "batch" ? 680 : 540,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             WindowBackdropType = WindowBackdropType.None,
             Background = (System.Windows.Media.Brush)owner.FindResource("WindowBrush"),
             Foreground = (System.Windows.Media.Brush)owner.FindResource("ForegroundBrush"),
-            Content = new Border { Background = (System.Windows.Media.Brush)owner.FindResource("WindowBrush"), Child = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new Border { Background = (System.Windows.Media.Brush)owner.FindResource("WindowBrush"),
+                Padding = key == "batch" ? new Thickness(24) : new Thickness(0),
+                Child = key == "batch" ? (UIElement)content : new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 Background = (System.Windows.Media.Brush)owner.FindResource("WindowBrush"),
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(24) } }
         };

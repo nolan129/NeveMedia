@@ -257,7 +257,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else await recording.Cancel();
         Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice");
     }
-    public void Dispose() { preparation?.Cancel(); foreach (var editor in RecordingEditorSessions.For(this).ToArray()) editor.Dispose(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); Playback.Dispose(); }
+    public void Dispose() { preparation?.Cancel(); Batch.Dispose(); foreach (var editor in RecordingEditorSessions.For(this).ToArray()) editor.Dispose(); _ = RecordedSubtitles.ShutdownAsync(); RecordedSubtitles.Finished -= SubtitleFinished; recording.Changed -= RecordingChanged; Result.Leave(); Playback.Dispose(); }
 }
 
 public abstract class PageViewModel(MainViewModel shell) : ObservableObject { public MainViewModel Shell { get; } = shell; }

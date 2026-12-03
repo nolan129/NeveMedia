@@ -49,6 +49,7 @@
         <MenuItem Header="Tạo phụ đề cho file khác…" Command="{Binding OpenWindowCommand}" CommandParameter="subtitles"/>
     </MenuItem>
     <MenuItem Header="_Công cụ">
+        <MenuItem Header="Hàng đợi hàng loạt…" Command="{Binding OpenWindowCommand}" CommandParameter="batch"/>
         <MenuItem Header="Nén / Cắt / Chuyển đổi…" Command="{Binding OpenEditorCommand}"/>
         <MenuItem Header="File gần đây…" Command="{Binding OpenWindowCommand}" CommandParameter="recent"/>
         <MenuItem Header="Model &amp; Tài nguyên AI…" Command="{Binding OpenSettingsCommand}" CommandParameter="models"/>

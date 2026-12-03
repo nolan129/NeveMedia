@@ -9,6 +9,7 @@ public sealed partial class MainViewModel
     public RecentViewModel Recent { get; }
     public EditorViewModel Editor { get; }
     public SubtitlesViewModel Subtitles { get; }
+    public BatchViewModel Batch { get; } = new();
     public event Action<string, string?>? WindowRequested;
     public event Action? ExitRequested;
     public string? LastOpenedWindow { get; private set; }
@@ -63,7 +64,7 @@ public sealed partial class MainViewModel
         if (key == "result" && Result.Artifact is null) return;
         if (key == "subtitles") Subtitles.TabIndex = 0;
         if (key == "recording-edit" && RecordingEdit?.Artifact is null) return;
-        if (key is not ("recent" or "editor" or "subtitles" or "player-subtitles" or "result" or "recording-edit")) return;
+        if (key is not ("recent" or "editor" or "subtitles" or "player-subtitles" or "result" or "recording-edit" or "batch")) return;
         LastOpenedWindow = key;
         WindowRequested?.Invoke(key, null);
     }

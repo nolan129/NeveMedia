@@ -67,6 +67,7 @@ internal static class DesktopVerification
         await CameraPreviewVerification.Run(Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);
+        await BatchVerification.Run(Check);
         if (!render) await PlayerTransportVerification.Run(output, false, Check);
         await PlayerNativeVerification.Run(output, Check);
         Check(Guid.TryParse(settings.SelectedSource!.Id, out _) && settings.SelectedSource.NativeTarget == "fake-screen", "source GUID is separate from native target key");
@@ -189,7 +190,7 @@ internal static class DesktopVerification
                 }
                 item.IsSubmenuOpen = false;
             }
-            foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles", "result" })
+            foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles", "result", "batch" })
             {
                 model.OpenWindow(key); await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 var tool = window.ToolWindows!.Windows[key];
@@ -199,6 +200,25 @@ internal static class DesktopVerification
                 Save((Visual)tool.Content, new(tool.ActualWidth, tool.ActualHeight), Path.Combine(output, key + ".png"));
                 check(tool.IsVisible && tool.ActualWidth > 0, $"rendered tool {key}");
                 check(HasWindowButtons(tool), $"tool window {key} has minimize, maximize and close buttons");
+                if (key == "batch")
+                {
+                    await using var queue = await BatchVerification.PopulateAsync(model.Batch);
+                    foreach (var size in new[] { new Size(1000, 760), new Size(820, 680) })
+                    {
+                        tool.Width = size.Width; tool.Height = size.Height; tool.UpdateLayout();
+                        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                        await Task.Delay(150);
+                        var view = Descendants(tool).OfType<BatchView>().Single();
+                        var footer = (FrameworkElement)view.FindName("BatchFooter");
+                        var add = (FrameworkElement)view.FindName("BatchAddFiles");
+                        check(footer.TransformToAncestor(tool).Transform(new Point(0, footer.ActualHeight)).Y <= tool.ActualHeight && add.IsVisible,
+                            $"Batch footer and add files fit at {size.Width}");
+                        Save((Visual)tool.Content, size, Path.Combine(output, $"batch-{size.Width}.png"));
+                    }
+                    model.Batch.KindIndex = 1; tool.UpdateLayout();
+                    await Task.Delay(150);
+                    Save((Visual)tool.Content, new(tool.ActualWidth, tool.ActualHeight), Path.Combine(output, "batch-subtitle.png"));
+                }
             }
             SettingsWindow? settingsWindow = null;
             foreach (string tab in new[] { "general", "record", "capture", "player", "subtitles", "models", "storage", "hotkeys", "about", "live", "translation" })

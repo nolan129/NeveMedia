@@ -215,6 +215,16 @@ internal sealed class CompositionRoot : IDisposable
                 await live.RefreshAsync();
             }
             catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
+            var batchRunner = new NeveMedia.Application.Batch.ServiceBatchJobRunner(async (path, ct) =>
+            {
+                var tools = new FfmpegLocator().Locate();
+                var info = await new Ffprobe(tools, new ProcessRunner()).ReadAsync(path, ct).ConfigureAwait(false);
+                var library = new NeveMedia.Application.Library.LibraryService(storage.Store, storage.Clock, new BatchSourceFiles());
+                return (await library.RecordOpenedAsync(path, info.DurationUs, ct).ConfigureAwait(false)).Id;
+            }, () => MediaEditorGateway.For(model).Connected ? MediaEditorGateway.For(model).Service : null,
+                () => SubtitleGateway.For(model).Connected ? SubtitleGateway.For(model).Service : null,
+                ct => aiWorker is null ? Task.FromResult<IDisposable?>(null) : new BatchAiAdmission(AiActivityGate.For(aiWorker)).AcquireAsync(ct));
+            model.Batch.Configure(new NeveMedia.Application.Batch.BatchQueue(batchRunner));
             cleanupHost.Changed += CleanupChanged;
             updater = new(model, storage.Store);
             model.Settings.ConfigureUpdate(updater.Model);
@@ -367,6 +377,7 @@ internal sealed class CompositionRoot : IDisposable
         capture?.Dispose();
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;
         var recordedCompletion = model?.RecordedSubtitles.ShutdownAsync() ?? Task.CompletedTask;
+        var batchCompletion = model?.Batch.ShutdownAsync() ?? Task.CompletedTask;
         liveOverlay?.Dispose();
         var liveShutdown = live?.ShutdownAsync() ?? Task.CompletedTask;
         var overlayShutdown = liveOverlaySettings?.ShutdownAsync() ?? Task.CompletedTask;
@@ -375,6 +386,7 @@ internal sealed class CompositionRoot : IDisposable
             try
             {
                 await recordedCompletion.ConfigureAwait(false);
+                await batchCompletion.ConfigureAwait(false);
                 try { await liveShutdown.ConfigureAwait(false); }
                 finally { if (liveCapture is not null) await liveCapture.DisposeAsync().ConfigureAwait(false); }
                 await overlayShutdown.ConfigureAwait(false);
@@ -392,6 +404,11 @@ internal sealed class CompositionRoot : IDisposable
         translationHttp?.Dispose();
         if (clipboardApi is not null) Task.Run(async () => await clipboardApi.DisposeAsync()).GetAwaiter().GetResult();
         storage?.Dispose(); instance?.Dispose();
+    }
+    private sealed class BatchSourceFiles : NeveMedia.Application.Library.ILibraryFiles
+    {
+        public bool Exists(string path) => File.Exists(path);
+        public long Length(string path) => new FileInfo(path).Length;
     }
     private sealed class StartupCleanupBarrier : ICleanupService
     {
