@@ -95,3 +95,9 @@
 - NLLB placeholder ASCII rieng tung occurrence, collision-free; mat/bien dang/lap token thi bo ket qua, dich source goc roi thay source term con nguyen. Khong doan synonym/chen term de tang retention. Optional glossary tren lenh cu; danh sach lon staging SetGlossary 64 muc/khoi + glossaryRef trong exclusive session, khong tang frame limit 256 KiB.
 - Qwen giu prompt goc voi cac cap khop cau; canonicalize CHI case cua target da hien dien, kiem du occurrence, thieu thi pending/loi. Do doi chung raw 76%/72%, canonical 100%/100%; moi cau 1 inference. Prompt ep verbatim khong tang raw retention va dao nghia truoc/sau o cau zh cuoi -> khong chon. Khong doi bo benchmark, khong noi long cham chuoi dich. So lieu/outputs o tests/glossary-benchmark.json.
 - Cloud chi gui muc khop: Google HTML-encode va span translate=no bao ve TARGET; Gemini cap khop trong prompt + kiem du dich. Khoi UI nam trong Cai dat > Phu de AI > Dich phu de, khong cua so moi. Chua goi cloud that, chua nghiem thu build 0/0 vi NuGet audit offline; khong suppress audit.
+
+## ADR M4 (2026-12-03)
+- Glossary: khop thuat ngu o host/worker chi gui cac cap khop cau len cloud; NLLB bao ve bang placeholder (fallback dich lai + thay co kiem soat), Qwen qua prompt (1 lan goi/cau, chuan hoa cach viet thuat ngu dich); chu hoa dau cau cua thuat ngu dich chu thuong duoc giu va tinh la giu thuat ngu.
+- Soft subtitle theo doan: cat nhanh dua tren keyframe that + bu PTS do duoc (khong tin mốc nguoi dung); cat chinh xac ma hoa lai.
+- Nen H.265 theo dung luong dung preset p1 (NVENC p4 hut CBR tren noi dung tinh); doi lai chat luong hinh/bit co the thap hon, chua do VMAF.
+- Dong goi portable dung ffmpeg essentials (gyan.dev, hash doi chieu); khong kem runtime/model/tessdata/khoa.
