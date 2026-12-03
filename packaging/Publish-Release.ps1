@@ -59,6 +59,6 @@ try {
     if ($DryRun) { Write-Host ("DRY RUN: gh " + ($ghArgs -join ' ')); return }
     gh @ghArgs
     if ($LASTEXITCODE) { throw 'gh release create failed.' }
-    Write-Host "Published $tag: https://github.com/$Repo/releases/tag/$tag"
+    Write-Host "Published ${tag}: https://github.com/$Repo/releases/tag/$tag"
 }
 finally { Pop-Location }
