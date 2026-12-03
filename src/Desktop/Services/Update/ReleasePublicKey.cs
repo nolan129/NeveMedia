@@ -2,7 +2,12 @@ namespace NeveMedia.Desktop.Services.Update;
 
 internal static class ReleasePublicKey
 {
-    // Owner supplies the release P-256 PUBLIC key (SPKI PEM) here before publishing.
-    // Deliberately fail closed until configured; never generate/commit a release private key.
-    internal const string Pem = "";
+    // ECDSA P-256 release PUBLIC key (SPKI PEM). The matching private key is held by the project owner outside the repository
+    // (packaging/Make-UpdateKey.ps1). Update manifests not signed by it are rejected.
+    internal const string Pem = """
+-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/RqICC4ijSCc0d/uPYZOlf/h8nXh
++JFdhtc6CofARtaiMjZHZyHM+GYZjgZBB+dvVnbQA/IrNpeEtn7ipPVxKQ==
+-----END PUBLIC KEY-----
+""";
 }
