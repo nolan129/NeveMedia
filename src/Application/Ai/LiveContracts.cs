@@ -4,15 +4,16 @@ namespace NeveMedia.Application.Ai;
 // over a separate binary pipe (MTA1, spec 12.5). Live never blocks recording/playback: queues are bounded and drop-oldest with an
 // explicit Gap. Text/audio from the model is DATA, never a command. Cloud engines only ever receive recognised TEXT.
 
-public enum LiveAudioSourceKind { SystemLoopback, Microphone }
+public enum LiveAudioSourceKind { SystemLoopback, Microphone, Application }
 
-/// <param name="DeviceId">null = default render device (loopback) / default capture device (microphone). Per-application audio is not part of this wave.</param>
+/// <param name="DeviceId">null = default endpoint; Application requires a positive decimal PID. Never persisted.</param>
 /// <param name="SourceLanguage">"auto" or ISO code.</param>
 /// <param name="TargetLanguage">null = transcript only; "vi" = Vietnamese.</param>
 /// <param name="TranslationEngine">nllb (worker), google-nmt or gemini-flash-lite (host, needs a key; missing key -> falls back to nllb with a notice).</param>
 /// <param name="Profile">"balanced" (turbo GPU), "light" (small GPU), "cpu" (small int8).</param>
+/// <param name="IncludeMicrophone">Mix the default microphone with the selected system/application source.</param>
 public sealed record LiveSubtitleRequest(LiveAudioSourceKind Source, string? DeviceId, string SourceLanguage, string? TargetLanguage,
-    string TranslationEngine, string Profile = "balanced");
+    string TranslationEngine, string Profile = "balanced", bool IncludeMicrophone = false);
 
 /// <summary>State: starting | listening | speech | degraded | stopping | stopped | failed.</summary>
 public sealed record LiveStatus(string State, double BacklogSeconds, string? Message);
@@ -22,7 +23,18 @@ public sealed record LiveAudioBlock(long StartUs, ReadOnlyMemory<byte> Pcm16Mono
 
 public sealed record LiveAudioDevice(string Id, string Name, bool IsDefault, LiveAudioSourceKind Kind);
 
-public interface ILiveAudioDevices { IReadOnlyList<LiveAudioDevice> List(); }
+public interface ILiveAudioDevices
+{
+    bool SupportsApplicationAudio => false;
+    IReadOnlyList<LiveAudioDevice> List();
+}
+
+/// <summary>Only the source kind is durable. PIDs and endpoint identifiers remain session-local.</summary>
+public interface ILiveSourcePreferences
+{
+    Task<LiveAudioSourceKind> LoadAsync();
+    Task SaveAsync(LiveAudioSourceKind source);
+}
 
 /// <summary>One capture at a time. Resamples/downmixes to PCM16 mono 16 kHz, blocks of 100-500 ms. Never throws from the audio thread; failures surface through <see cref="Faulted"/>.</summary>
 public interface ILiveAudioCapture : IAsyncDisposable
@@ -30,6 +42,11 @@ public interface ILiveAudioCapture : IAsyncDisposable
     event Action<LiveAudioBlock>? BlockCaptured;
     event Action<string>? Faulted;
     Task StartAsync(LiveAudioSourceKind source, string? deviceId, CancellationToken cancellationToken = default);
+    Task StartAsync(LiveSubtitleRequest request, CancellationToken cancellationToken = default) => request.Source == LiveAudioSourceKind.Application
+        ? Task.FromException(new NotSupportedException("Nguồn thu này chưa hỗ trợ âm thanh ứng dụng."))
+        : request.IncludeMicrophone
+        ? Task.FromException(new NotSupportedException("Nguồn thu này chưa hỗ trợ kết hợp micro."))
+        : StartAsync(request.Source, request.DeviceId, cancellationToken);
     Task StopAsync();
 }
 

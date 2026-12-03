@@ -61,6 +61,7 @@ internal static class DesktopVerification
         await CueEditorVerification.Run(Check);
         SubtitledExportVerification.Run(Check);
         LiveUiVerification.Run(Check);
+        if (render) await LiveUiVerification.RenderAsync(output, Check);
         await CaptureVerification.Run(output, render, Check);
         await RecordingCaptureVerification.Run(output, render, Check);
         await CameraPreviewVerification.Run(Check);

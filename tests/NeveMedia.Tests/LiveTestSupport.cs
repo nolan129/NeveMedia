@@ -15,13 +15,17 @@ internal sealed class LiveCapture : ILiveAudioCapture
     public event Action<string>? Faulted;
     public int Starts, Stops;
     public bool Running;
+    public LiveSubtitleRequest? Request;
     public Action? OnStart;
     public Task StartAsync(LiveAudioSourceKind source, string? deviceId, CancellationToken cancellationToken = default)
     { cancellationToken.ThrowIfCancellationRequested(); Starts++; Running = true; OnStart?.Invoke(); return Task.CompletedTask; }
+    public Task StartAsync(LiveSubtitleRequest request, CancellationToken cancellationToken = default)
+    { Request = request; return StartAsync(request.Source, request.DeviceId, cancellationToken); }
     public Task StopAsync() { if (Running) Stops++; Running = false; return Task.CompletedTask; }
     public ValueTask DisposeAsync() => new(StopAsync());
     public void Emit(int index, int frames = 3200) => BlockCaptured?.Invoke(new(index * frames * 1_000_000L / 16000, new byte[frames * 2]));
-    public void Fail() => Faulted?.Invoke("Micro đã ngắt kết nối.");
+    public void Fail() => Fail("Micro đã ngắt kết nối.");
+    public void Fail(string message) => Faulted?.Invoke(message);
 }
 internal sealed class LiveKeys : ITranslationKeyStore
 {

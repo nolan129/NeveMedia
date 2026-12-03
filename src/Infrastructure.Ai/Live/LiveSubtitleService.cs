@@ -142,7 +142,7 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
         { startCancelled = true; }
         catch (Exception e)
         {
-            string message = e is AiWorkerException a ? a.Message : "Không khởi động được phụ đề trực tiếp. Kiểm tra thiết bị, runtime và model.";
+            string message = r.Failure ?? (e is AiWorkerException or IOException or NotSupportedException ? e.Message : "Không khởi động được phụ đề trực tiếp. Kiểm tra thiết bị, runtime và model.");
             r.Fail(message); startError = new AiWorkerException("LiveFailed", message);
         }
         finally
@@ -186,7 +186,7 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
             finally { connect.Cancel(); try { await authentication; } catch (OperationCanceledException) when (connect.IsCancellationRequested) { } }
             pump = PumpAsync(r, pipe);
             // Audio setup includes authenticating the consumer. Never activate capture for an untrusted pipe peer.
-            await capture.StartAsync(request.Source, request.DeviceId, startup);
+            await capture.StartAsync(request, startup);
             if (r.Failure is not null) throw new AiWorkerException("CaptureFailed", r.Failure);
             startup.ThrowIfCancellationRequested();
             Status(r, "listening"); r.Started.TrySetResult();
@@ -432,6 +432,11 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
     }
     private static void Validate(LiveSubtitleRequest r)
     {
+        if (r.Source == LiveAudioSourceKind.Application &&
+            (!int.TryParse(r.DeviceId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int pid) || pid <= 0 || pid == Environment.ProcessId))
+            throw new ArgumentException("Hãy làm mới và chọn ứng dụng cần nghe.");
+        if (r.Source == LiveAudioSourceKind.Microphone && r.IncludeMicrophone)
+            throw new ArgumentException("Không thể kết hợp micro với chính nguồn micro.");
         if (!Enum.IsDefined(r.Source) || r.Profile is not ("balanced" or "light" or "cpu") || r.TargetLanguage is not (null or "vi") ||
             r.TranslationEngine is not (TranslationEngines.Nllb or TranslationEngines.GoogleNmt or TranslationEngines.Gemini) ||
             string.IsNullOrWhiteSpace(r.SourceLanguage) || r.SourceLanguage.Length > 12 || !r.SourceLanguage.All(c => char.IsAsciiLetter(c) || c == '-'))

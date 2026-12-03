@@ -26,6 +26,12 @@
 ## ADR M3b-1: live
 - Audio capture o host (NAudio.Wasapi), worker Python nhan qua pipe MTA1; 1 phien live, loai tru voi job file (AiActivityGate). Loopback im lang = nhay timestamp voi sequence lien tuc (khong phai AudioGap). Overlay mac dinh an khoi video dang quay (WDA_EXCLUDEFROMCAPTURE). Qwen khong dung cho live (VRAM, ~1 s/cue).
 
+### Delta dw/liveapp (2026-12-03, cho noi composition/nghiem thu)
+- Process loopback P/Invoke rieng trong Infrastructure.Ai/Live, Windows build >=20348, chi INCLUDE_TARGET_PROCESS_TREE, khong fallback endpoint. PCM16 stereo 44.1 kHz -> adapter Desktop dung lai PcmNormalizer -> mono PCM16/16 kHz; MTA1/worker/gate khong doi. Giu original process handle, poll thoat 100 ms ca khi im lang, timeout activation 8 s, cleanup COM tren luong MTA; callback muon se release ket qua da bi abandon.
+- Endpoint system/micro giu NAudio hien co. Router co tuy chon micro mac dinh cho system/app; mixer theo sample position, grace 300 ms, bo dem huu han, clip PCM16. Loi bat ky nguon nao dung ca live, khong chuyen sang am thanh he thong. Backend cu tu choi Application request de tranh coi enum moi la micro.
+- Danh sach ung dung = cua so hoac session audio active, bo NeveMedia; khong tu chon PID. Setting `ai.live.sourceKind` chi luu enum; PID/deviceId khong luu. Source kind enum giu gia tri system=0/micro=1, them Application=2 de tuong thich.
+- Chua noi vao CompositionRoot vi brief chi cho phep Services/Ai/**; dang cho xac nhan mo rong 3 cho noi live. Chua kiem P/Invoke/cach ly PCM/quyen/thoat tien trinh tren audio that. Khong xem fake tests hay layout/COM ABI tests la nghiem thu capture that.
+
 ## ADR: shell player + bo cong cu chup/quay (2026-12-02)
 - Thay D7: cua so chinh chi la video player co menu bar; Cai dat la cua so rieng; man cu thanh cua so rieng mo tu menu. Nguon quay chon bang bo cong cu (Ctrl+Shift+A).
 - Phim tat bo cong cu cau hinh duoc, mac dinh Ctrl+Shift+A (trung Feishu -> bao trung, nguoi dung tu doi). Dang ky tren cua so message rieng, khong qua GlobalHotkeys.

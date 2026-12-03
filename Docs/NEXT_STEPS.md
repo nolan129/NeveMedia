@@ -13,10 +13,11 @@ Cap nhat: 2026-12-03. Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet 
 - Nghiem thu: 14 buoc trong ACCEPTANCE.md + dien COMPATIBILITY.md.
 
 ## 2. Bi chan / can dieu kien
+- Live theo ung dung (dw/liveapp): capture/adapter/UI/tests da viet, CHUA noi vao app. Cho phep sua 3 cho trong `src/Desktop/Services/CompositionRoot.cs` (ngoai allowlist brief): `liveCapture = LiveAudioServices.CreateCapture();`, doi `new WasapiLiveAudioDevices()` thanh `new LiveAudioDevices()`, them `live.SourcePreferences = new LiveSourcePreferences(storage.Store);` truoc `await live.RefreshAsync()`. Khong doi cho nao khac cua composition. Chi sau do moi kiem may that: hai app phat audio rieng -> chi nghe app dich + tien trinh con; app+micro; app dong giua startup/dang nghe/im lang -> thong bao vang + dung, job file vao lai duoc; refresh loai PID cu; khoi dong lai chi nho loai nguon. Build audit mac dinh van NU1900 (NuGet bi chan), render-check toan app thieu libmpv-2.dll; can Claude chay lai truoc nghiem thu. Chi tiet o PROJECT_STATE muc dw/liveapp.
 - AudioGap native: ScreenRecorderLib 7.0.1 khong du tin hieu phan biet im lang va dut luong. Duong canh bao da noi san; can nguon tin hieu tin cay hoac doi thu vien quay.
 - Dong goi portable: tai ffmpeg essentials roi chay `packaging/Build-Portable.ps1 -FfmpegSource <thu muc>` (goi mau hien 352 MB voi ffmpeg full), sau do chay lai ACCEPTANCE.
 - Nut Dich voi Google/Gemini: chua thu that (can key cua anh).
 - Test chap chon `FailedStartDisposesHostAndAllowsAnotherStart`/test meter lifecycle: thinh thoang timeout 20 s khi may ban (50/50 pass rieng le, 1/700 timeout khi chay ca nhom); khong phai deadlock da chung minh, 1.3-18.2 s theo tai may. Neu gap lai khi may nhan roi: dieu tra tiep (khong tang watchdog de che).
 
 ## 3. Viec lon de sau (M4)
-Phu de truc tiep theo tung ung dung (process loopback), xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04), cap nhat app (SYS-03).
+Xuat soft subtitle theo doan, glossary/LLM + them model thay the, nen/cat batch queue (SYS-04), cap nhat app (SYS-03). Phu de live theo ung dung dang cho noi composition/nghiem thu o muc 2.

@@ -9,6 +9,42 @@ namespace NeveMedia.Tests;
 
 public class LiveSubtitleServiceTests
 {
+    [Fact] public async Task Process_exit_during_activation_keeps_notice_when_router_cancels_startup()
+    {
+        await using var f = new LiveFixture();
+        f.Capture.OnStart = () => { f.Capture.Fail("Ứng dụng đã đóng"); throw new OperationCanceledException(); };
+        var error = await Assert.ThrowsAsync<AiWorkerException>(() => f.Service.StartAsync(LiveFixture.Request() with { Source = LiveAudioSourceKind.Application, DeviceId = "12345" }));
+        Assert.Equal("Ứng dụng đã đóng", error.Message); Assert.False(f.Service.IsRunning); Assert.False(AiActivityGate.For(f.Worker).IsBusy);
+    }
+    [Fact] public async Task Process_activation_failure_preserves_actionable_message_and_releases_worker()
+    {
+        await using var f = new LiveFixture(); f.Capture.OnStart = () => throw new IOException("Không truy cập được ứng dụng đã chọn. Kiểm tra quyền của ứng dụng.");
+        var error = await Assert.ThrowsAsync<AiWorkerException>(() => f.Service.StartAsync(LiveFixture.Request() with { Source = LiveAudioSourceKind.Application, DeviceId = "12345" }));
+        Assert.Contains("Kiểm tra quyền", error.Message); Assert.False(f.Service.IsRunning);
+        Assert.False(AiActivityGate.For(f.Worker).IsBusy); Assert.Contains(f.Worker.Commands, c => c.Type == "StopLive");
+    }
+    [Fact] public async Task Process_exit_closes_MTA1_stops_worker_releases_gate_and_keeps_the_notice()
+    {
+        await using var f = new LiveFixture();
+        var request = LiveFixture.Request(target: null) with { Source = LiveAudioSourceKind.Application, DeviceId = "12345", IncludeMicrophone = true };
+        await f.Service.StartAsync(request);
+        Assert.Equal(request, f.Capture.Request);
+        Assert.Null(AiActivityGate.For(f.Worker).TryEnter(false));
+        f.Capture.Fail("Ứng dụng đã đóng");
+        var status = await f.WaitStatus(s => s.State == "failed");
+        Assert.Equal("Ứng dụng đã đóng", status.Message); Assert.False(f.Service.IsRunning);
+        await f.Worker.Eof.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Contains(f.Worker.Commands, c => c.Type == "StopLive");
+        Assert.Equal(1, f.Capture.Stops);
+        using var file = AiActivityGate.For(f.Worker).TryEnter(false); Assert.NotNull(file);
+    }
+    [Theory] [InlineData(null)] [InlineData("0")] [InlineData("not-a-pid")]
+    public async Task Invalid_process_selection_is_rejected_before_worker_admission(string? pid)
+    {
+        await using var f = new LiveFixture();
+        await Assert.ThrowsAsync<ArgumentException>(() => f.Service.StartAsync(LiveFixture.Request() with { Source = LiveAudioSourceKind.Application, DeviceId = pid }));
+        Assert.Empty(f.Worker.Commands); Assert.Equal(0, f.Capture.Starts); Assert.False(AiActivityGate.For(f.Worker).IsBusy);
+    }
     [Fact] public async Task Partial_then_final_retains_latest_revision_and_streams_audio()
     {
         await using var f = new LiveFixture(); await f.Service.StartAsync(LiveFixture.Request(target: null));
