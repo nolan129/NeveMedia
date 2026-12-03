@@ -82,8 +82,8 @@ internal sealed class CaptureOverlayWindow : Window
             {
                 nint hwnd = new WindowInteropHelper(this).Handle;
                 NativeMethods.SetWindowLongPtr(hwnd, -20, new(NativeMethods.GetWindowLongPtr(hwnd, -20).ToInt64() | 0x80));
-                if (!NativeMethods.SetWindowDisplayAffinity(hwnd, 0x11) || !NativeMethods.GetWindowDisplayAffinity(hwnd, out uint affinity) || affinity != 0x11)
-                    throw new InvalidOperationException("Không bật được WDA_EXCLUDEFROMCAPTURE.");
+                // Deliberately NOT excluded from capture: the overlay shows an already-frozen snapshot, so it never feeds our own
+                // capture, and users must be able to screenshot it (e.g. Win+Shift+S) to report problems with the tool.
                 Place();
             }
             catch (Exception error) { Dispatcher.BeginInvoke(() => session.Fail(error)); }

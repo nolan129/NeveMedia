@@ -370,9 +370,8 @@ internal sealed class CompositionRoot : IDisposable
     private void PresentCleanupStatus(CleanupRunStatus status)
     {
         if (status.Error is not null) model?.AddPlatformNotice("Dọn nền: " + status.Error);
-        var deferred = status.Candidates.Where(c => c.DeferredReason is not null).ToArray();
-        if (deferred.Length > 0) model?.AddPlatformNotice("Hoãn dọn bản tạm: " + string.Join("; ",
-            deferred.Select(c => Path.GetFileName(c.Path) + ": " + c.DeferredReason)));
+        // Deferred temp files (retained capture sources, recovery sources, active jobs) are expected and are
+        // cleaned by retention later; they are intentionally not shown to the user.
     }
     public void Dispose()
     {

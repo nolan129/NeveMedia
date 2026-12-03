@@ -178,6 +178,14 @@ internal static class DesktopVerification
             check(!Descendants(window).OfType<Wpf.Ui.Controls.NavigationView>().Any(), "player shell has no sidebar navigation");
             check(window.InputBindings.OfType<System.Windows.Input.KeyBinding>().Count() == 15, "main window installs real keyboard bindings");
             ShellVerification.VerifyBindings(window, check);
+            var titleBar = (Wpf.Ui.Controls.TitleBar)window.FindName("PlayerTitleBar");
+            titleBar.ApplyTemplate(); titleBar.UpdateLayout();
+            var logoHost = titleBar.Template.FindName("PART_Icon", titleBar) as ContentPresenter;
+            check(logoHost is { Content: FrameworkElement logo } && logo.ActualHeight > 0 && logo.ActualHeight <= logoHost.ActualHeight + 0.01 && logo.ActualWidth <= logoHost.ActualHeight + 0.01,
+                "title bar logo is not clipped by its icon host");
+            nint ownHandle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+            check(ownHandle != 0 && NeveMedia.Desktop.Services.Capture.DesktopSnapshot.SnapshotWindows().Any(w => w.Handle == ownHandle),
+                "screenshot window detection includes NeveMedia's own main window");
             foreach (var size in new[] { new Size(1000, 760), new Size(820, 620), new Size(1280, 800) })
             {
                 window.Width = size.Width; window.Height = size.Height;

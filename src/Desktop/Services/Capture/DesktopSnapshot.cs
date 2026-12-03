@@ -50,14 +50,19 @@ public sealed record DesktopSnapshot(IReadOnlyList<CaptureFrame> Frames, IReadOn
         return monitors;
     }
 
-    private static IReadOnlyList<CaptureWindow> SnapshotWindows()
+    internal static IReadOnlyList<CaptureWindow> SnapshotWindows()
     {
         List<CaptureWindow> windows = [];
         // EnumWindows enumerates top-level windows in front-to-back z order.
         if (!NativeMethods.EnumWindows((h, _) =>
         {
             NativeMethods.GetWindowThreadProcessId(h, out uint process);
-            if (process == Environment.ProcessId || !NativeMethods.IsWindowVisible(h) || NativeMethods.IsIconic(h)) return true;
+            if (!NativeMethods.IsWindowVisible(h) || NativeMethods.IsIconic(h)) return true;
+            // NeveMedia's own normal windows (player, settings...) are capturable; only its overlays (tool windows such as the
+            // capture overlay, or windows excluded from capture such as the floating recorder) are skipped.
+            if (process == Environment.ProcessId &&
+                ((NativeMethods.GetWindowLongPtr(h, -20).ToInt64() & 0x80) != 0 ||
+                 (NativeMethods.GetWindowDisplayAffinity(h, out uint affinity) && affinity == 0x11))) return true;
             if (CaptureNative.GetCloaked(h, 14, out int cloaked, sizeof(int)) != 0 || cloaked != 0) return true;
             var name = new StringBuilder(128); CaptureNative.GetClassName(h, name, name.Capacity);
             if (name.ToString() is "Progman" or "WorkerW") return true;
