@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.2 (2026-12-03) - sua deadlock khi thoat
+- Su co: cap nhat 1.0.0->1.0.1 tren may chu du an (cai moi nguoi dung, E:\SOFTWARE\NeveMedia) khong cai duoc: App.OnExit -> CompositionRoot.Dispose chan UI thread bang Task.Run(...).GetResult() tren cac tac vu tiep tuc tren Dispatcher => deadlock, tien trinh an khong cua so, Restart Manager bao 'could not be shut down', bo cai im lang bo cuoc (dotnet-stack xac nhan UI thread cho trong Dispose).
+- Sua: CompositionRoot.WaitWhilePumping (PushFrame + timeout 6/3/3 s) thay GetResult; App.OnExit co watchdog 15 s Kill() (process con AI nam trong job KILL_ON_JOB_CLOSE). Them 2 check render-check (bom Dispatcher, bo qua tac vu ket). Test: loi 920, recorder 124, Windows 859, render 495, self-test OK. Release v1.0.2 da xac minh (asset, SHA-256, chu ky).
+- Ban 1.0.0/1.0.1 dang cai van co loi thoat cu: nguoi dung phai End task NeveMedia roi chay tay NeveMedia-Setup-1.0.2.exe mot lan (UAC). Chua E2E cap nhat tu dong 1.0.2 -> ban sau.
 ## Phat hanh v1.0.1 (2026-12-03)
 - Sua: logo thanh tieu de bi cat (PART_Icon cua WPF-UI cao co dinh 16px -> logo 16x16); chup man hinh nhan cua so NeveMedia (DesktopSnapshot chi bo lop phu tool-window/WDA_EXCLUDEFROMCAPTURE cua app); lop phu chup anh tinh khong con WDA_EXCLUDEFROMCAPTURE nen hien trong Win+Shift+S (lop phu quay/cuon van loai khoi anh); bo thong bao 'Hoan don ban tam'.
 - Test: loi 920, recorder 124, Windows 859, render-check 493 (them 2 check logo + nhan dien cua so), self-test OK. Release v1.0.1: 2 asset, SHA-256/chu ky khop, manifest bi sua deu bi tu choi.

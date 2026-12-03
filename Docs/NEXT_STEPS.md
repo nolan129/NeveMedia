@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.2
+- Chu du an: End task tien trinh NeveMedia cu, chay tay NeveMedia-Setup-1.0.2.exe; sau do thu cap nhat tu dong bang ban 1.0.3 (E2E that tren ban cai moi nguoi dung, kem UAC).
+- Can nhac: bo cai im lang cho cai dat HKLM can UAC, khong hien neu tien trinh cap nhat chay nen - theo doi phan hoi.
 ## Sau phat hanh v1.0.0
 - Chu du an: sao luu ~/NeveMedia-Secrets/release-signing.pem. Cap nhat 1.0.1+: doi <Version> trong Directory.Build.props, viet packaging/release-notes/<ver>.md, chay packaging/Publish-Release.ps1 (-DryRun truoc).
 - Tuy chon: ky Authenticode cho bo cai (tranh SmartScreen); nghiem thu tay installer che do moi nguoi dung (UAC); GPL (ffmpeg/libmpv) va NLLB CC-BY-NC da ghi o THIRD_PARTY_NOTICES.md.
