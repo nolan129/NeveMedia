@@ -1,5 +1,10 @@
 # DECISIONS
 
+## ADR SYS-03 GitHub Releases + installer (2026-12-03, dw/ghupdate; thay ADR SYS-03 portable)
+- Nguon co dinh nolan129/NeveMedia, stable release v<SemVer>; pin asset/URL/tag, giu canonical ECDSA P-256 v1, them packages[].kind=installer tuy chon. Pem rong van kiem release nhung khong tai/cai; khong tao khoa phat hanh.
+- Khong unzip/helper/portable rollback: khoa file exe sau kiem lai SHA-256/size, UseShellExecute voi /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RELAUNCH=1, kiem busy ngay truoc launch, dung ExitCommand hien co. Inno Setup so huu cai de/relaunch; can UAT rieng.
+- Startup check nen <=15 s, 1 lan moi session, setting mac dinh bat + moc 1 gio + bo qua version; CLI dac biet khong kiem, ban/chua co main thi hoan. Khong tao lich kiem dinh ky. Cleanup >=7 ngay/ban cu, giu marker launch moi 7 ngay (Inno co the tach tien trinh con), sau do van giu neu PID con song.
+
 - D1 (2026-11-26) Tên sản phẩm: NeveMedia; UI hiển thị "Media Toolkit".
 - D2 Chỉ dùng cá nhân → cho phép NLLB, FFmpeg/mpv GPL.
 - D3 Capture: PoC ScreenRecorderLib (worker .NET) trước; C++ chỉ khi không đạt.

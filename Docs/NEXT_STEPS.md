@@ -14,12 +14,11 @@ Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay 
 - Nghiem thu: 14 buoc trong ACCEPTANCE.md + dien COMPATIBILITY.md.
 
 ## 2. Bi chan / can dieu kien
-- Cap nhat app (SYS-03): chay `packaging/Make-UpdateKey.ps1 -PrivateKeyPath <ngoai repo>`, dan khoa cong khai vao `src/Desktop/Services/Update/ReleasePublicKey.cs`, build lai (xem packaging/README-build.md). Den khi do app tu choi moi manifest. Chua kiem GUI + khoi dong lai bang ban portable that.
+- Cap nhat app (SYS-03, dw/ghupdate): chu du an cung cap khoa cong khai vao ReleasePublicKey.Pem (hien rong, van kiem release nhung chan cai); tao installer + manifest ky cho tag v<version> tren nolan129/NeveMedia theo contracts/Update/README.md. Can UAT Inno Setup/UAC/cai de/tu mo lai va build lai co NuGet de dat 0/0; khong con cap nhat portable.
 - AudioGap native: ScreenRecorderLib 7.0.1 khong du tin hieu phan biet im lang va dut luong; can nguon tin hieu tin cay hoac doi thu vien quay.
 - Google NMT/Gemini (dich + thuat ngu): chua thu that (can key cua anh).
 - Test chap chon FailedStartDisposesHostAndAllowsAnotherStart/meter lifecycle: thinh thoang timeout 20 s khi may ban (khong phai deadlock da chung minh); render-check 'text input preserves player key' phu thuoc focus ban phim (loi neu cua so khac lay focus luc dang chay).
 
 ## 3. Viec co the lam them
-- Giam them dung luong portable (~17 MB): bo thu muc x86 va thu muc ngon ngu ve tinh WPF-UI.
 - Them model dich thay the (chua lam: ADR M3b-0 cho thay khong model lon nao thang ro rang NLLB-600M/Qwen3-4B; can bang chung moi truoc khi them).
 - Phu de khi quay live (da bo, dung phu de offline sau quay).

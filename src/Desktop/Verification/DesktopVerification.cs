@@ -42,7 +42,7 @@ internal static class DesktopVerification
         }
         return window.ResizeMode == ResizeMode.CanResize && Walk(window).OfType<Wpf.Ui.Controls.TitleBar>().Any(b => b.ShowMinimize && b.ShowMaximize && b.ShowClose && b.IsVisible);
     }
-    public static async Task Run(string output, bool render)
+    public static async Task Run(string output, bool render, bool updateOnly = false)
     {
         Directory.CreateDirectory(output);
         List<string> results = [];
@@ -56,6 +56,13 @@ internal static class DesktopVerification
         Interaction interaction = new(); Overlays overlays = new();
         FakeSharingController sharing = new(interaction);
         using MainViewModel model = new(recorder, sharing, new FakeCaptureSourceProvider(), interaction, overlays);
+        await UpdateVerification.Run(output, model, render, Check);
+        if (updateOnly)
+        {
+            results.Add($"TOTAL {results.Count} passed; 0 failed");
+            await File.WriteAllLinesAsync(Path.Combine(output, render ? "update-render.log" : "update-logic.log"), results);
+            return;
+        }
         await OverlayVerification.Run(output, model, render, Check);
         await TranslationUiVerification.Run(Check);
         if (render) await GlossaryUiVerification.RenderAsync(output, model, Check);

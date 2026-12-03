@@ -1,11 +1,11 @@
 #requires -Version 7.4
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$PackagePath,
-    [Parameter(Mandatory)][string]$PackageUrl,
+    [Parameter(Mandatory)][string]$InstallerPath,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$PrivateKeyPath,
     [Parameter(Mandatory)][string]$OutputPath,
+    [string]$Repo = 'nolan129/NeveMedia',
     [string]$Notes = '',
     [string]$MinimumVersion,
     [string]$ReleasedAt = ([DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"))
@@ -16,10 +16,12 @@ foreach ($v in @($Version, $MinimumVersion) | Where-Object { $_ }) {
     if ($v.Length -gt 128 -or $v -notmatch $semver) { throw 'Version must be SemVer.' }
     if ($Matches[4]) { foreach ($part in $Matches[4].Split('.')) { if ($part -match '^0[0-9]+$') { throw 'Invalid numeric prerelease.' } } }
 }
-$uri = [uri]$PackageUrl
-if (-not $uri.IsAbsoluteUri -or $uri.Scheme -ne 'https' -or $uri.UserInfo -or $uri.Fragment) { throw 'PackageUrl must be HTTPS without credentials or fragment.' }
+if ($Repo -cnotmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$') { throw 'Repo must be owner/repository.' }
 if ($Notes.Length -gt 4000 -or $ReleasedAt -notmatch '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$') { throw 'Invalid notes or release time.' }
-$package = Get-Item -LiteralPath $PackagePath
+$package = Get-Item -LiteralPath $InstallerPath
+if ($package.Name -cne "NeveMedia-Setup-$Version.exe") { throw 'Installer name must be NeveMedia-Setup-<version>.exe.' }
+if ($package.PSIsContainer -or ($package.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Installer must be a regular file.' }
+$PackageUrl = "https://github.com/$Repo/releases/download/v$Version/$($package.Name)"
 if ($package.Length -le 0 -or $package.Length -gt 1GB) { throw 'Package must be 1 byte to 1 GB.' }
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
 if (Test-Path -LiteralPath $output) { throw 'Output already exists; choose a new file.' }
@@ -33,6 +35,7 @@ try {
     $writer.WriteString('notes', $Notes)
     $writer.WriteStartArray('packages'); $writer.WriteStartObject()
     $writer.WriteString('arch', 'win-x64')
+    $writer.WriteString('kind', 'installer')
     $writer.WriteString('sha256', (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant())
     $writer.WriteNumber('size', [long]$package.Length)
     $writer.WriteString('url', $PackageUrl)

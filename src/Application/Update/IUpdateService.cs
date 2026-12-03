@@ -1,6 +1,6 @@
 namespace NeveMedia.Application.Update;
 
-public sealed record UpdateRelease(string Version, string Notes, long Size);
+public sealed record UpdateRelease(string Version, string Notes, long Size, bool IsVerified = true);
 public sealed record UpdateProgress(long Received, long Total)
 {
     public double Percent => Total > 0 ? 100d * Received / Total : 0;
@@ -8,9 +8,31 @@ public sealed record UpdateProgress(long Received, long Total)
 public interface IUpdateService
 {
     string CurrentVersion { get; }
-    Task<UpdateRelease?> CheckAsync(string manifestUrl, CancellationToken cancellationToken = default);
+    string CheckStatus { get; }
+    Task<UpdateRelease?> CheckAsync(CancellationToken cancellationToken = default);
     Task DownloadAsync(UpdateRelease release, IProgress<UpdateProgress>? progress, CancellationToken cancellationToken = default);
-    Task<string> PrepareApplyAsync(CancellationToken cancellationToken = default);
+    Task<FileStream> OpenInstallerAsync(CancellationToken cancellationToken = default);
+}
+
+public sealed record UpdatePreferences(bool CheckOnStartup = true, DateTimeOffset? LastCheckedAt = null, string? SkippedVersion = null);
+
+public static class UpdateStartupPolicy
+{
+    public static bool ShouldCheck(UpdatePreferences preferences, DateTimeOffset now, bool specialArguments, bool ready, bool busy) =>
+        preferences.CheckOnStartup && !specialArguments && ready && !busy &&
+        (preferences.LastCheckedAt is null || now - preferences.LastCheckedAt.Value >= TimeSpan.FromHours(1));
+
+    public static bool ShouldPrompt(UpdateRelease? release, UpdatePreferences preferences, bool ready, bool busy, bool failed = false) =>
+        !failed && ready && !busy && release is not null && release.Version != preferences.SkippedVersion;
+}
+
+public static class GitHubUpdateSource
+{
+    public const string Repository = "nolan129/NeveMedia";
+    public const string ReleasesUrl = "https://github.com/" + Repository + "/releases";
+    public const string DownloadPrefix = ReleasesUrl + "/download/";
+    public const string LatestUrl = "https://api.github.com/repos/" + Repository + "/releases/latest";
+    public static string InstallerName(string version) => $"NeveMedia-Setup-{version}.exe";
 }
 
 /// <summary>Shared refusal policy; callers must sample again immediately before handing off.</summary>

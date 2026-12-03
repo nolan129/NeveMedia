@@ -2,7 +2,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Application\NeveMedia.Application.csproj" />
-    <EmbeddedResource Include="..\..\packaging\Apply-Update.ps1" LogicalName="NeveMedia.Apply-Update.ps1" />
   </ItemGroup>
 
   <ItemGroup>

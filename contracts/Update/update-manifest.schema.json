@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "NeveMedia portable update (ECDSA P-256/SHA-256)",
+  "title": "NeveMedia installer update (ECDSA P-256/SHA-256)",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "version", "releasedAt", "notes", "packages", "signature"],
@@ -18,7 +18,8 @@
         "required": ["arch", "url", "sha256", "size"],
         "properties": {
           "arch": { "const": "win-x64" },
-          "url": { "type": "string", "format": "uri", "pattern": "^https://" },
+          "kind": { "const": "installer" },
+          "url": { "type": "string", "format": "uri", "pattern": "^https://github\\.com/nolan129/NeveMedia/releases/download/" },
           "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
           "size": { "type": "integer", "minimum": 1, "maximum": 1073741824 }
         }

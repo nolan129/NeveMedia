@@ -28,7 +28,6 @@
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
-    <Content Include="..\..\packaging\Apply-Update.ps1" Link="Apply-Update.ps1" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Download the x64 mpv-dev archive as documented in Services/Player/README.md.

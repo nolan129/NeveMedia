@@ -4,7 +4,7 @@
 
 Nhúng khóa công khai phát hành tại `src/Desktop/Services/Update/ReleasePublicKey.cs` trước khi build.
 Nếu khóa rỗng, ứng dụng từ chối mọi manifest. Khóa riêng luôn ngoài repo.
-`Apply-Update.ps1` được Desktop csproj copy vào output/publish; không cần sửa `Build-Portable.ps1`.
+Luồng cập nhật hiện tại dùng bộ cài Windows qua GitHub Releases; xem `contracts/Update/README.md` (hướng dẫn portable bên dưới là lịch sử).
 Phiên bản manifest phải cùng SemVer precedence với `AssemblyInformationalVersion` của binary (bỏ build metadata). Tên zip `-Version` của
 Build-Portable hiện chỉ là tên tệp; đặt thuộc tính `Version` khi build/publish (ví dụ qua
 MSBuild environment `Version=1.2.3`) để binary mang cùng SemVer; kiểm binary trước khi phát hành.
@@ -71,5 +71,5 @@ sách thiếu và thoát với mã lỗi 1 (không tạo zip).
 1. Generate the key pair once, with the private key OUTSIDE this repo: `pwsh packaging/Make-UpdateKey.ps1 -PrivateKeyPath D:\Secrets\nevemedia-release.pem`.
    The private key file is locked to your Windows user; keep a backup somewhere safe. Whoever holds it can publish updates every installed app accepts.
 2. Paste the printed public key (SPKI PEM) into `src/Desktop/Services/Update/ReleasePublicKey.cs` (`Pem`) and rebuild. While `Pem` is empty the app rejects every manifest (fail closed).
-3. To publish a version: build the portable zip, then `pwsh packaging/Make-UpdateManifest.ps1 -PackagePath <zip> -PackageUrl <https url of the zip> -Version <x.y.z> -PrivateKeyPath <private key> -OutputPath <manifest.json>`;
-   host the zip and manifest.json at any https URL and put the manifest URL in Settings > About > update source.
+3. To publish an installer update: `pwsh packaging/Make-UpdateManifest.ps1 -InstallerPath <NeveMedia-Setup-x.y.z.exe> -Version <x.y.z> -PrivateKeyPath <private key> -OutputPath <update-manifest.json>`.
+   Upload the installer and update-manifest.json to release v<x.y.z> in nolan129/NeveMedia. The updater uses this fixed repository; there is no source URL setting. See `contracts/Update/README.md`.
