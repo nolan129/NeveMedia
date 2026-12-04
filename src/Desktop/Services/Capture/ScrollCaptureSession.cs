@@ -9,6 +9,9 @@ namespace NeveMedia.Desktop.Services.Capture;
 /// <summary>One dispatcher-owned lifetime for the hook, timer, excluded HWNDs and in-flight worker.</summary>
 internal sealed class ScrollCaptureSession
 {
+    // Sample back-to-back while the wheel is moving (capture + stitch already takes tens of ms): many small appends make the
+    // live preview grow continuously instead of jumping by a whole wheel notch every ~150 ms.
+    private const int SampleIntervalMs = 30;
     private readonly PixelRect region;
     private readonly CaptureMonitor monitor;
     private readonly CapturePreferences preferences;
@@ -29,7 +32,7 @@ internal sealed class ScrollCaptureSession
     internal ScrollCaptureSession(PixelRect region, CaptureMonitor monitor, CapturePreferences preferences, Action<string> notice, Action ended)
     {
         this.region = region; this.monitor = monitor; this.preferences = preferences; this.notice = notice; this.ended = ended;
-        timer = new(DispatcherPriority.Input, dispatcher) { Interval = TimeSpan.FromMilliseconds(30) };
+        timer = new(DispatcherPriority.Input, dispatcher) { Interval = TimeSpan.FromMilliseconds(15) };
         timer.Tick += Tick;
     }
     internal async Task StartAsync()
@@ -87,7 +90,7 @@ internal sealed class ScrollCaptureSession
         if (stopped || hook is null || !sampling.IsCompleted || hook.LastWheel == 0) return;
         long now = Stopwatch.GetTimestamp();
         if (Stopwatch.GetElapsedTime(hook.LastWheel, now).TotalMilliseconds > 600 ||
-            Stopwatch.GetElapsedTime(lastSample, now).TotalMilliseconds < 150) return;
+            Stopwatch.GetElapsedTime(lastSample, now).TotalMilliseconds < SampleIntervalMs) return;
         lastSample = now; sampling = SampleAsync();
     }
     private async Task SampleAsync()

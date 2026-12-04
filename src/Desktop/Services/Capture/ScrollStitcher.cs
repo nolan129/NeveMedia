@@ -95,16 +95,18 @@ public static class ScrollStitcher
         double scale = (double)width / state.Previous.Width;
         int height = Math.Max(1, (int)Math.Ceiling(state.Height * scale)), sliceIndex = 0, origin = 0;
         var pixels = new byte[checked(width * height * 4)];
+        // Whole-pixel (int) copies through a precomputed column map: this runs for every live-preview update.
+        var columns = new int[width];
+        for (int x = 0; x < width; x++) columns[x] = Math.Min(state.Previous.Width - 1, (int)(x / scale));
+        var destination = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(pixels.AsSpan());
         for (int y = 0; y < height; y++)
         {
             int sourceY = Math.Min(state.Height - 1, (int)(y / scale));
             while (sourceY >= origin + state.Slices[sliceIndex].Count) origin += state.Slices[sliceIndex++].Count;
             var slice = state.Slices[sliceIndex];
-            for (int x = 0; x < width; x++)
-            {
-                int sourceX = Math.Min(state.Previous.Width - 1, (int)(x / scale));
-                Buffer.BlockCopy(slice.Frame.Pixels, (slice.Start + sourceY - origin) * slice.Frame.Stride + sourceX * 4, pixels, (y * width + x) * 4, 4);
-            }
+            var source = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, int>(slice.Frame.Pixels.AsSpan());
+            int sourceRow = (slice.Start + sourceY - origin) * slice.Frame.Width, destinationRow = y * width;
+            for (int x = 0; x < width; x++) destination[destinationRow + x] = source[sourceRow + columns[x]];
         }
         return new(width, height, pixels);
     }

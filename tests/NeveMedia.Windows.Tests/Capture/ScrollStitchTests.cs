@@ -105,6 +105,29 @@ public sealed class ScrollStitchTests
     }
 
     [Fact]
+    public void Preview_matches_the_per_pixel_reference_across_stitched_slices()
+    {
+        const int width = 97, viewport = 240, dy = 53;
+        var source = Noise(width, viewport + dy * 6);
+        byte[] View(int offset) => Crop(source, width, offset, viewport);
+        var state = Start(Frame(width, View(0)));
+        for (int i = 1; i <= 6; i++) state = CaptureCode.Get(Append(state, Frame(width, View(i * dy))), "State")!;
+        int total = (int)CaptureCode.Get(state, "Height")!;
+        Assert.Equal(viewport + dy * 6, total);
+        var preview = CaptureCode.Call("ScrollStitcher", "Preview", state, 31)!;
+        int pw = (int)CaptureCode.Get(preview, "Width")!, ph = (int)CaptureCode.Get(preview, "Height")!;
+        var actual = (byte[])CaptureCode.Get(preview, "Pixels")!;
+        var composed = Compose(state); double scale = (double)pw / width;
+        Assert.Equal(31, pw);
+        for (int y = 0; y < ph; y++)
+            for (int x = 0; x < pw; x++)
+            {
+                int sy = Math.Min(total - 1, (int)(y / scale)), sx = Math.Min(width - 1, (int)(x / scale));
+                Assert.Equal(composed.AsSpan((sy * width + sx) * 4, 4).ToArray(), actual.AsSpan((y * pw + x) * 4, 4).ToArray());
+            }
+    }
+
+    [Fact]
     public void Text_like_content_with_repeated_blank_rows_still_has_unique_alignment()
     {
         const int width = 167, viewport = 320;
@@ -121,6 +144,32 @@ public sealed class ScrollStitchTests
             Assert.True(Appended(result)); Assert.Equal(dy, CaptureCode.Get(result, "Shift")); state = State(result);
         }
         Assert.Equal(Crop(source, width, 0, viewport + offset), Compose(state));
+    }
+
+    [Fact]
+    public void Dense_small_steps_on_text_like_content_stay_pixel_exact()
+    {
+        // The live session now samples back-to-back while the wheel moves, so most steps are only a few pixels. Ambiguous
+        // steps may be skipped (the previous frame stays the reference) but whatever is composed must be exact.
+        const int width = 167, viewport = 320, total = 2400;
+        var random = new Random(5); var source = Enumerable.Repeat((byte)255, width * (total + viewport) * 4).ToArray();
+        for (int y = 0; y < total + viewport; y++)
+            if (y % 23 is > 5 and < 19)
+                for (int x = 20; x < width - 20; x++)
+                    if (random.Next(3) == 0)
+                        for (int c = 0; c < 3; c++) source[(y * width + x) * 4 + c] = 30;
+        var state = Start(Frame(width, Crop(source, width, 0, viewport))); int offset = 0, appended = 0;
+        var steps = new[] { 3, 5, 2, 9, 4, 7, 1, 6, 8 }; int index = 0;
+        while (offset + viewport + 9 < total + viewport)
+        {
+            offset += steps[index++ % steps.Length];
+            var result = Append(state, Frame(width, Crop(source, width, offset, viewport)));
+            if (Appended(result)) { state = State(result); appended++; }
+        }
+        int height = Height(state);
+        Assert.True(appended > 100, "dense sampling should still append most of the time");
+        Assert.True(height > viewport + (offset - 40), "the stitched height must follow the scroll position closely");
+        Assert.Equal(Crop(source, width, 0, height), Compose(state));
     }
 
     [Fact]

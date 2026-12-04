@@ -72,10 +72,31 @@ internal sealed class ScrollPreviewPanel : Border
         dock.Children.Add(viewer); Child = dock;
         SetStatus("Đang chuẩn bị…");
     }
+    private double glideTarget;
+    private bool gliding;
+    private long glideTick;
     internal void Update(BitmapSource preview, int pixels)
     {
         image.Source = preview; height.Text = $"Cao: {pixels} px";
-        viewer.UpdateLayout(); viewer.ScrollToEnd();
+        viewer.UpdateLayout();
+        // Glide to the new bottom instead of jumping: the preview then moves smoothly while the page is scrolled.
+        glideTarget = viewer.ScrollableHeight;
+        if (gliding) return;
+        gliding = true; glideTick = System.Diagnostics.Stopwatch.GetTimestamp();
+        CompositionTarget.Rendering += Glide; Unloaded += StopGlide;
+    }
+    private void Glide(object? sender, EventArgs e)
+    {
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        double seconds = System.Diagnostics.Stopwatch.GetElapsedTime(glideTick, now).TotalSeconds; glideTick = now;
+        double current = viewer.VerticalOffset, delta = glideTarget - current;
+        if (Math.Abs(delta) < 0.5) { viewer.ScrollToVerticalOffset(glideTarget); StopGlide(null, null); return; }
+        // Frame-rate independent exponential easing (about 90 ms time constant).
+        viewer.ScrollToVerticalOffset(current + delta * (1 - Math.Exp(-seconds / 0.09)));
+    }
+    private void StopGlide(object? sender, RoutedEventArgs? e)
+    {
+        CompositionTarget.Rendering -= Glide; Unloaded -= StopGlide; gliding = false;
     }
     internal void SetStatus(string text) => status.Text = text;
     internal void SetFinishing() { finish.IsEnabled = cancel.IsEnabled = false; SetStatus("Đang mở ảnh…"); }
