@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.4 (2026-12-04) - chup cuon muot hon
+- Do (Release): ghep ~30 ms, Preview ~5 ms (1000x800) -> khong phai nut co chai; giat do thiet ke: lay mau toi thieu 150 ms (preview nhay tung buoc lon), ScrollToEnd nhay, Preview copy 4 byte/diem.
+- Sua: ScrollCaptureSession lay mau 30 ms (timer 15 ms), ScrollPreviewPanel truot mem bang CompositionTarget.Rendering (easing ~90 ms), ScrollStitcher.Preview copy int + ban do cot (nhanh 2-4x). Test moi: Preview == tham chieu tung diem; buoc nho lien tuc tren noi dung giong van ban van chinh xac tung pixel. Test: loi 920, recorder 124, Windows 862 (1 lan chap chon 1 test, chay lai dat), render 495. Release v1.0.4 da xac minh.
+- Chua do do muot tren giao dien that (chi do tinh toan); can chu du an thu va so voi Feishu.
 ## Phat hanh v1.0.3 (2026-12-04) - chay nen o khay he thong
 - Dong cua so = thu ve khay (DesktopHost.HideToTrayAsync: Hide, tam dung phat video, balloon 1 lan/phien, stopLive(false)); thoat that: menu khay 'Thoat' hoac Tep > Thoat. SessionEnding dat exiting=true (Windows tat may / Restart Manager cua bo cai khong bi chan).
 - Cai dat: 2 cong tat moi (mac dinh bat): CloseToTray (app.closeToTray), StartInTray (app.startInTray). Run key them ' --tray' khi StartInTray; doi cong tat se ghi lai Run key neu dang bat. --tray: tao HWND (EnsureHandle) khong Show; ban chay thu hai voi --tray thoat im lang; kiem tra cap nhat luc khoi dong cho den khi cua so hien lan dau. Ban cai cu da bat startup chua co --tray (can bat/tat cong tat 1 lan).

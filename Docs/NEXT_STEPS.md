@@ -2,6 +2,8 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.4
+- Chu du an thu chup cuon 1.0.4 so voi Feishu; neu van giat: do tren giao dien that (log thoi gian moi lan Update), can nhac xem truoc tang dan thay vi dung lai ca anh, hoac chup bang Windows.Graphics.Capture thay GDI BitBlt.
 ## Sau v1.0.3
 - Chu du an: cap nhat 1.0.2 -> 1.0.3 (tu dong hoac tay), bat/tat cong tat 'chay an o khay' 1 lan neu da bat khoi dong cung Windows. Thu thuc te: khoi dong lai may, dang xuat/tat may khi app o khay.
 - Co the them: tuy chon 'hoi truoc khi an' lan dau, bieu tuong khay khi dang quay.
