@@ -79,7 +79,7 @@ internal sealed class ScrollAnnotationWindow : Wpf.Ui.Controls.FluentWindow
             string? path = null;
             if (save)
             {
-                var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh chụp cuộn", InitialDirectory = preferences.Folder,
+                var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh chụp cuộn", InitialDirectory = await Task.Run(() => CaptureImageOutput.TryPrepareFolder(preferences.Folder)) ?? "",
                     FileName = CaptureFileName.Create(DateTime.Now, preferences.ImageFormat), DefaultExt = "." + preferences.ImageFormat,
                     Filter = "Ảnh PNG (*.png)|*.png|Ảnh JPG (*.jpg)|*.jpg", FilterIndex = preferences.ImageFormat == "jpg" ? 2 : 1,
                     AddExtension = true, OverwritePrompt = true };
@@ -91,7 +91,12 @@ internal sealed class ScrollAnnotationWindow : Wpf.Ui.Controls.FluentWindow
             else await ScrollImageOutput.SaveAsync(image, path);
             status.Text = path is null ? "Đã lưu ảnh vào clipboard." : "Đã lưu ảnh: " + path;
         }
-        catch (Exception error) { status.Text = "Không xuất được ảnh: " + error.Message; }
+        catch (Exception error)
+        {
+            string text = save ? CaptureImageOutput.DescribeSaveError(error) : "Không xuất được ảnh: " + error.Message;
+            status.Text = text.Split('\n')[0];
+            if (save) MessageBox.Show(this, text, "NeveMedia", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         finally
         {
             busy = false; toolbar.IsEnabled = canvas.IsEnabled = true;

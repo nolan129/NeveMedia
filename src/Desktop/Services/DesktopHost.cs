@@ -36,6 +36,14 @@ internal sealed class DesktopHost : IDisposable
         model.PropertyChanged += ModelChanged;
         model.Settings.PropertyChanged += BorderSettingChanged;
         model.ExitRequested += Exit;
+        model.PlatformNoticeRaised += PlatformNoticeRaised;
+    }
+    // With the window hidden in the tray the status bar is invisible; surface problems (e.g. a blocked save) as a tray balloon.
+    private void PlatformNoticeRaised(string message)
+    {
+        if (window.IsVisible || string.IsNullOrWhiteSpace(message)) return;
+        string text = message.Length > 240 ? message[..240] + "…" : message;
+        window.Dispatcher.BeginInvoke(() => tray.ShowBalloonTip(5000, UiText.Get("AppName"), text, Forms.ToolTipIcon.Warning));
     }
     private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
     // Windows logoff/shutdown and the installer's Restart Manager (silent update) ask the app to end; never veto those by hiding to the tray.
@@ -152,7 +160,7 @@ internal sealed class DesktopHost : IDisposable
         if (System.Windows.Application.Current is { } app) app.SessionEnding -= SessionEnding;
         model.PropertyChanged -= ModelChanged; window.Closing -= Closing; window.SourceInitialized -= Initialized;
         model.Settings.PropertyChanged -= BorderSettingChanged;
-        model.ExitRequested -= Exit;
+        model.ExitRequested -= Exit; model.PlatformNoticeRaised -= PlatformNoticeRaised;
         model.Settings.FlushOverlayWrites();
         hotkeys?.Dispose(); border.Dispose(); cameraPreview.Dispose(); regionControls?.Dispose(); floating?.Close(); tray.Visible = false; tray.ContextMenuStrip?.Dispose(); tray.Dispose();
     }

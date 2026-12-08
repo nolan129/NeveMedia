@@ -383,8 +383,8 @@ internal sealed class CaptureOverlayWindow : Window
             if (save)
             {
                 var preferences = session.Preferences;
-                await Task.Run(() => Directory.CreateDirectory(preferences.Folder));
-                var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh chụp màn hình", InitialDirectory = preferences.Folder,
+                string? startFolder = await Task.Run(() => CaptureImageOutput.TryPrepareFolder(preferences.Folder));
+                var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh chụp màn hình", InitialDirectory = startFolder ?? "",
                     FileName = CaptureFileName.Create(DateTime.Now, preferences.ImageFormat), DefaultExt = "." + preferences.ImageFormat,
                     Filter = "Ảnh PNG (*.png)|*.png|Ảnh JPG (*.jpg)|*.jpg", FilterIndex = preferences.ImageFormat == "jpg" ? 2 : 1,
                     AddExtension = true, OverwritePrompt = true };
@@ -410,7 +410,13 @@ internal sealed class CaptureOverlayWindow : Window
             }
             session.Dispose();
         }
-        catch (Exception error) { session.Notice("Không xuất được ảnh chụp: " + error.Message); }
+        catch (Exception error)
+        {
+            // The main window may be hidden in the tray, so a status-bar notice alone would be invisible: say it where the user is looking.
+            string text = save ? CaptureImageOutput.DescribeSaveError(error) : "Không xuất được ảnh chụp: " + error.Message;
+            session.Notice(text);
+            if (save) MessageBox.Show(this, text, "NeveMedia", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
         finally { outputBusy = false; tools.IsEnabled = modes.IsEnabled = true; }
     }
 

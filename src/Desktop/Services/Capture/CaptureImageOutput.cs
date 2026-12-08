@@ -9,6 +9,25 @@ namespace NeveMedia.Desktop.Services.Capture;
 
 public static class CaptureImageOutput
 {
+    /// <summary>
+    /// Prepares the folder offered by a Save dialog. Failing to create it (for example Windows "Controlled folder access" blocking
+    /// writes into Pictures) must never stop the dialog from opening: the user can still choose another folder.
+    /// </summary>
+    public static string? TryPrepareFolder(string folder)
+    {
+        try { Directory.CreateDirectory(folder); return folder; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Explains a failed save in plain Vietnamese, including the Windows protection that commonly blocks writes into Pictures.</summary>
+    public static string DescribeSaveError(Exception error)
+    {
+        string text = "Không lưu được ảnh: " + error.Message;
+        if (error is UnauthorizedAccessException)
+            text += "\n\nWindows có thể đang chặn NeveMedia ghi vào thư mục này (Bảo mật Windows > Bảo vệ khỏi ransomware > Truy cập thư mục được kiểm soát). " +
+                "Hãy chọn thư mục khác, hoặc cho phép NeveMedia.Desktop.exe trong mục đó.";
+        return text;
+    }
     public static byte[] Encode(BitmapSource image, string format)
     {
         BitmapEncoder encoder = format switch { "png" => new PngBitmapEncoder(), "jpg" => new JpegBitmapEncoder { QualityLevel = 95 }, _ => throw new ArgumentException("Định dạng ảnh không hợp lệ.") };

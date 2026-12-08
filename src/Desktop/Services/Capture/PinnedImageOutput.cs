@@ -14,7 +14,7 @@ internal static class PinnedImageOutput
 {
     internal static async Task SaveAsync(Window owner, BitmapSource image, CapturePreferences preferences)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh ghim", InitialDirectory = preferences.Folder,
+        var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Lưu ảnh ghim", InitialDirectory = await Task.Run(() => CaptureImageOutput.TryPrepareFolder(preferences.Folder)) ?? "",
             FileName = CaptureFileName.Create(DateTime.Now, preferences.ImageFormat), DefaultExt = "." + preferences.ImageFormat,
             Filter = "Ảnh PNG (*.png)|*.png|Ảnh JPG (*.jpg)|*.jpg", FilterIndex = preferences.ImageFormat == "jpg" ? 2 : 1, AddExtension = true, OverwritePrompt = true };
         if (dialog.ShowDialog(owner) != true) return;

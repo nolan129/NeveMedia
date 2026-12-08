@@ -87,8 +87,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Report(string key) => Notice = UiText.Get(key);
     public void ReportMessage(string message) => Notice = message;
     public void ReportError(Exception error) => Notice = UiText.Format("OperationError", error.Message);
+    /// <summary>Raised for every platform notice, even a repeated one, so a hidden (tray) window can still tell the user.</summary>
+    public event Action<string>? PlatformNoticeRaised;
     public void AddPlatformNotice(string message)
     {
+        PlatformNoticeRaised?.Invoke(message);
         if (PlatformNotice.Contains(message, StringComparison.Ordinal)) return;
         PlatformNotice = PlatformNotice.Length == 0 ? message : PlatformNotice + " · " + message;
         Changed(nameof(HasPlatformNotice));
