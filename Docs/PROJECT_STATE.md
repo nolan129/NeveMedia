@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.5 (2026-12-09) - nut luu anh khong hien hop thoai
+- Nguyen nhan: Windows Defender Controlled Folder Access chan NeveMedia.Desktop.exe tao Pictures\NeveMedia (Defender event 1123, 2026-12-08 12:43); CreateDirectory nem UnauthorizedAccess truoc khi mo SaveFileDialog, loi chi vao status bar cua cua so chinh dang an o khay => khong thay gi. Hop thoai tren overlay topmost mo dung (da dung chuong trinh thu C# mo phong).
+- Sua: CaptureImageOutput.TryPrepareFolder (khong chan hop thoai) + DescribeSaveError (goi y CFA) dung cho chup thuong, chup cuon, anh ghim; loi luu hien MessageBox; MainViewModel.PlatformNoticeRaised -> DesktopHost hien balloon khay khi cua so an. 5 test moi (CaptureSaveFolderTests). Test: loi 920, recorder 124, Windows 867 (1 lan chap chon 1 test, lan 2 cung gap, chay lai dat; chua xac dinh ten test), render 495. Release v1.0.5 da xac minh.
+- Luu y: voi CFA bat, luu vao Pictures van bi chan khi ghi file; nguoi dung chon thu muc khac hoac cho phep app trong Windows Security.
 ## Phat hanh v1.0.4 (2026-12-04) - chup cuon muot hon
 - Do (Release): ghep ~30 ms, Preview ~5 ms (1000x800) -> khong phai nut co chai; giat do thiet ke: lay mau toi thieu 150 ms (preview nhay tung buoc lon), ScrollToEnd nhay, Preview copy 4 byte/diem.
 - Sua: ScrollCaptureSession lay mau 30 ms (timer 15 ms), ScrollPreviewPanel truot mem bang CompositionTarget.Rendering (easing ~90 ms), ScrollStitcher.Preview copy int + ban do cot (nhanh 2-4x). Test moi: Preview == tham chieu tung diem; buoc nho lien tuc tren noi dung giong van ban van chinh xac tung pixel. Test: loi 920, recorder 124, Windows 862 (1 lan chap chon 1 test, chay lai dat), render 495. Release v1.0.4 da xac minh.

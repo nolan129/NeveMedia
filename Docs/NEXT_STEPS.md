@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.5
+- Tim test Windows chap chon (gap o lan chay dau day du khi 1.0.4 va 1.0.5): chay bo Windows nhieu lan voi --logger trx de bat ten.
+- Can nhac: thu muc luu mac dinh khong nam trong thu muc bi CFA bao ve (vi du Downloads), hoac kiem tra ghi truoc khi hien hop thoai de goi y som.
 ## Sau v1.0.4
 - Chu du an thu chup cuon 1.0.4 so voi Feishu; neu van giat: do tren giao dien that (log thoi gian moi lan Update), can nhac xem truoc tang dan thay vi dung lai ca anh, hoac chup bang Windows.Graphics.Capture thay GDI BitBlt.
 ## Sau v1.0.3
