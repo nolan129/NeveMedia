@@ -93,9 +93,9 @@ if ($FfmpegSource) {
     $srcFfmpeg = Join-Path $sourceDir 'ffmpeg.exe'
     $srcFfprobe = Join-Path $sourceDir 'ffprobe.exe'
     if (-not (Test-Path -LiteralPath $sourceDir -PathType Container)) {
-        Write-Warning "-FfmpegSource not found: $sourceDir. Falling back to PATH/WinGet ffmpeg."
+        throw "-FfmpegSource not found: $sourceDir. Refusing to fall back to a different ffmpeg build; fix the path or omit -FfmpegSource."
     } elseif (-not (Test-Path -LiteralPath $srcFfmpeg) -or -not (Test-Path -LiteralPath $srcFfprobe)) {
-        Write-Warning "-FfmpegSource needs both ffmpeg.exe and ffprobe.exe: $sourceDir. Falling back to PATH/WinGet ffmpeg."
+        throw "-FfmpegSource needs both ffmpeg.exe and ffprobe.exe: $sourceDir. Refusing to fall back to a different ffmpeg build."
     } else {
         Copy-Item -LiteralPath $srcFfmpeg, $srcFfprobe -Destination $tools -Force
         $ffmpegCopied = $true

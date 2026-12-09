@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Ghi chu build 1.0.5 (2026-12-09)
+- Bo cai 1.0.5 nang 255 MB (1.0.4: 187 MB) vi thu muc ffmpeg essentials trong %TEMP% da bi don, Build-Installer lang le lay ffmpeg ban full tu WinGet (van GPL v3, co NVENC + libass, chuc nang day du). Da sua: -FfmpegSource khong dung duoc thi build DUNG (throw) thay vi thay the.
+- Muon ban gon: tai lai gyan.dev ffmpeg-release-essentials, tro -FfmpegSource vao bin, phat hanh lai.
+
 ## Phat hanh v1.0.5 (2026-12-09) - nut luu anh khong hien hop thoai
 - Nguyen nhan: Windows Defender Controlled Folder Access chan NeveMedia.Desktop.exe tao Pictures\NeveMedia (Defender event 1123, 2026-12-08 12:43); CreateDirectory nem UnauthorizedAccess truoc khi mo SaveFileDialog, loi chi vao status bar cua cua so chinh dang an o khay => khong thay gi. Hop thoai tren overlay topmost mo dung (da dung chuong trinh thu C# mo phong).
 - Sua: CaptureImageOutput.TryPrepareFolder (khong chan hop thoai) + DescribeSaveError (goi y CFA) dung cho chup thuong, chup cuon, anh ghim; loi luu hien MessageBox; MainViewModel.PlatformNoticeRaised -> DesktopHost hien balloon khay khi cua so an. 5 test moi (CaptureSaveFolderTests). Test: loi 920, recorder 124, Windows 867 (1 lan chap chon 1 test, lan 2 cung gap, chay lai dat; chua xac dinh ten test), render 495. Release v1.0.5 da xac minh.
