@@ -70,8 +70,10 @@ internal sealed class CompositionRoot : IDisposable
             {
                 // A second "start with Windows" launch must stay silent; only an explicit launch brings the running app forward.
                 if (startInTray && fileArgs.Length == 0) { System.Windows.Application.Current.Shutdown(0); return; }
-                bool activated = activationError is null && await instance.ActivateExisting(activationPath);
-                if (!activated) MessageBox.Show(UiText.Get("ActivationFailed"), UiText.Get("AppName"));
+                bool activated = false, elevated = false;
+                try { activated = activationError is null && await instance.ActivateExisting(activationPath); }
+                catch (UnauthorizedAccessException) { elevated = true; } // the running copy belongs to a higher integrity level (started as Administrator)
+                if (!activated) MessageBox.Show(UiText.Get(elevated ? "ActivationElevated" : "ActivationFailed"), UiText.Get("AppName"));
                 System.Windows.Application.Current.Shutdown(activated ? 0 : 2); return;
             }
             IUserInteraction interaction = new UserInteraction();

@@ -76,8 +76,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 ; Interactive install: offer to start the app. Silent update (/SILENT /RELAUNCH=1): start it automatically.
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\{#AppExe}"; Flags: nowait; Check: ShouldRelaunch
+; runasoriginaluser: in an all-users install the installer is elevated; the app must still start as the normal user, otherwise its single-instance
+; pipe is unreachable from normal launches ("Access to the path is denied" when opening a file with the elevated instance running).
+Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [CustomMessages]
 english.RemoveUserData=Also delete NeveMedia settings, history and downloaded AI models/runtime in %LOCALAPPDATA%\NeveMedia?%n%nChoose No to keep them (recommended if you plan to reinstall).

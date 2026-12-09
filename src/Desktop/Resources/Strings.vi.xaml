@@ -259,6 +259,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="HotkeyConflict">Không đăng ký được {0} (mã {1}). Có thể phím đang được ứng dụng khác dùng; các nút trong app vẫn hoạt động.</sys:String>
     <sys:String x:Key="CaptureExclusionFallback">Không xác nhận được loại thanh điều khiển khỏi capture (mã {0}). Hãy kéo thanh ra ngoài vùng quay; không bảo đảm thanh sẽ bị ẩn.</sys:String>
     <sys:String x:Key="OperationError">Không thực hiện được: {0}</sys:String>
+    <sys:String x:Key="ActivationElevated">NeveMedia đang chạy với quyền quản trị (Administrator) nên không nhận được lệnh mở từ phiên thường. Hãy chuột phải biểu tượng NeveMedia ở khay hệ thống, chọn Thoát, rồi mở lại NeveMedia.</sys:String>
     <sys:String x:Key="ActivationFailed">Không thể kích hoạt phiên đang chạy. Hãy mở từ khay hệ thống rồi thử lại.</sys:String>
     <sys:String x:Key="FloatingPlacementFailed">Không đặt được vị trí thanh nổi (mã {0}); hãy kéo thanh ra ngoài vùng quay.</sys:String>
     <sys:String x:Key="PlayerOpen">Mở video…</sys:String>
