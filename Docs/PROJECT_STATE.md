@@ -1,5 +1,8 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.6 (2026-12-10) - mo video bao Access denied
+- Nguyen nhan: ban dang chay (PID 32724, bat 9/12 9:51) chay quyen Administrator (duong dan tien trinh khong doc duoc tu shell thuong) - nhieu kha nang do bo cai Inno cai kieu moi nguoi dung (UAC) mo lai app bang quyen cao. Lan mo moi (quyen thuong, kem file) ket noi pipe SingleInstance (CurrentUserOnly) bi UnauthorizedAccessException -> catch trong CompositionRoot.Start hien 'Khong thuc hien duoc: Access to the path is denied' (failure.log: NamedPipeClientStream.TryConnect). Chua kiem chung chinh xac ai da khoi dong ban cao quyen.
+- Sua: NeveMedia.iss them runasoriginaluser cho 2 muc [Run] (postinstall va RELAUNCH); CompositionRoot bat UnauthorizedAccessException tu ActivateExisting -> thong bao ActivationElevated va thoat gon (code 2), khong ghi failure.log. Tai hien bang ban build moi voi dung file video: thong bao hien dung. Chua thu runasoriginaluser tren may that (can UAC). Test: loi 920, recorder 124, Windows 867, render 495, self-test OK. Release v1.0.6 (bo cai day du ffmpeg ban full, 255 MB, theo yeu cau chu du an); da xac minh asset, SHA-256.
 ## Ghi chu build 1.0.5 (2026-12-09)
 - Bo cai 1.0.5 nang 255 MB (1.0.4: 187 MB) vi thu muc ffmpeg essentials trong %TEMP% da bi don, Build-Installer lang le lay ffmpeg ban full tu WinGet (van GPL v3, co NVENC + libass, chuc nang day du). Da sua: -FfmpegSource khong dung duoc thi build DUNG (throw) thay vi thay the.
 - Muon ban gon: tai lai gyan.dev ffmpeg-release-essentials, tro -FfmpegSource vao bin, phat hanh lai.
