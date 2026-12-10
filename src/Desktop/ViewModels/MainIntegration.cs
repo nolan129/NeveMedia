@@ -59,6 +59,8 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
     {
         var current = await Load().ConfigureAwait(false);
         configureStorage?.Invoke(new(current.RetentionHours, current.QuotaBytes));
+        // Heal an old startup entry (no --tray, or a moved install folder) so "start with Windows" behaves like the setting says.
+        try { startup?.Refresh(); } catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
     }
     public async Task SetStorage(TemporaryStorageOptions options)
     {

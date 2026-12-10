@@ -140,6 +140,47 @@ public sealed class SettingsIntegrationTests
         Assert.False(values.Values.ContainsKey(WindowsStartupRegistration.ValueName));
     }
     [Fact]
+    public async Task OldStartupEntryWithoutTrayArgumentIsHealedAtStartupButNeverCreatedFromNothing()
+    {
+        using var f = new SharingFixture(); var exe = Path.Combine(f.Root, "NeveMedia.exe"); await File.WriteAllTextAsync(exe, "fixture");
+        var values = new StartupValues();
+        var prefs = new MainRecordingPreferences(f.Store, f.Sharing, startup: new WindowsStartupRegistration(values, exe));
+        // Startup disabled: nothing is created, even though "start in tray" defaults to on.
+        await prefs.InitializeStorage();
+        Assert.False(values.Values.ContainsKey(WindowsStartupRegistration.ValueName)); Assert.Equal(0, values.Writes);
+        // Entry written by an older version (plain path): the next launch rewrites it with --tray.
+        values.Values[WindowsStartupRegistration.ValueName] = "\"" + exe + "\"";
+        await prefs.InitializeStorage();
+        Assert.Equal("\"" + exe + "\" --tray", values.Values[WindowsStartupRegistration.ValueName]); Assert.Equal(1, values.Writes);
+        // Already correct: no needless write.
+        await prefs.InitializeStorage(); Assert.Equal(1, values.Writes);
+        // The user turned "start in tray" off: the entry follows the setting.
+        await prefs.SetStartInTray(false); await prefs.InitializeStorage();
+        Assert.Equal("\"" + exe + "\"", values.Values[WindowsStartupRegistration.ValueName]);
+    }
+    [Fact]
+    public async Task StartupHealingNeverHijacksAnEntryPointingAtAnotherExistingCopy()
+    {
+        using var f = new SharingFixture(); var mine = Path.Combine(f.Root, "mine", "NeveMedia.exe"); var other = Path.Combine(f.Root, "installed", "NeveMedia.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(mine)!); Directory.CreateDirectory(Path.GetDirectoryName(other)!);
+        await File.WriteAllTextAsync(mine, "dev build"); await File.WriteAllTextAsync(other, "real install");
+        var values = new StartupValues(); values.Values[WindowsStartupRegistration.ValueName] = "\"" + other + "\"";
+        var prefs = new MainRecordingPreferences(f.Store, f.Sharing, startup: new WindowsStartupRegistration(values, mine));
+        await prefs.InitializeStorage();
+        Assert.Equal("\"" + other + "\"", values.Values[WindowsStartupRegistration.ValueName]); Assert.Equal(0, values.Writes);
+        // The old target is gone (install moved): this executable takes over.
+        File.Delete(other); await prefs.InitializeStorage();
+        Assert.Equal("\"" + mine + "\" --tray", values.Values[WindowsStartupRegistration.ValueName]);
+    }
+    [Fact]
+    public async Task StartupHealingIsSilentWhenTheExecutableIsMissing()
+    {
+        using var f = new SharingFixture(); var values = new StartupValues(); values.Values[WindowsStartupRegistration.ValueName] = "\"C:\\gone\\NeveMedia.exe\"";
+        var prefs = new MainRecordingPreferences(f.Store, f.Sharing, startup: new WindowsStartupRegistration(values, Path.Combine(f.Root, "missing.exe")));
+        await prefs.InitializeStorage(); // must not throw: a missing exe never blocks app startup
+        Assert.Equal("\"C:\\gone\\NeveMedia.exe\"", values.Values[WindowsStartupRegistration.ValueName]); Assert.Equal(0, values.Writes);
+    }
+    [Fact]
     public void StartupCannotEnableMissingOrRelativeExecutable()
     {
         var values = new StartupValues();
