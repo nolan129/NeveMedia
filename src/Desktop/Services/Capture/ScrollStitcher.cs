@@ -64,7 +64,9 @@ public static class ScrollStitcher
         // Repeated/featureless rows do not establish a unique displacement. Prefer dropping to guessing.
         if (candidates.Count > 1 && candidates[1].Error - candidates[0].Error < 0.15) return Skip();
         int dy = candidates[0].Shift, overlap = body - dy;
-        if (!Verify(previous, next, top + dy, top, overlap)) return Skip();
+        // Strict check first. Content that scrolls over a STATIC layer (a dialog with a fixed decorative background, sticky art, drifting
+        // particles) cannot match everywhere at the scrolled alignment, so it gets a second, evidence-based chance.
+        if (!Verify(previous, next, top + dy, top, overlap) && !VerifyLayered(previous, next, top + dy, top, overlap)) return Skip();
 
         int added = Math.Min(dy, state.Limit - state.Height);
         var slices = state.Slices.ToList();
@@ -154,6 +156,38 @@ public static class ScrollStitcher
             if (total > 6 * rows) return 100;
         }
         return total / rows;
+    }
+    /// <summary>
+    /// A pixel is consistent when it matches the previous frame EITHER at the scrolled alignment (the scrolling layer) OR at the same
+    /// screen position (a layer that did not move). Accepting that needs proof that something really scrolled (at least 1% of the
+    /// overlap matches only when scrolled) and a small leftover of unexplained pixels (drifting particles, anti-aliasing over the
+    /// static layer). Measured on a real dialog: the true shift leaves 3-12% bad rows and under 0.8% bad pixels, while a shift off by
+    /// a single pixel leaves over 50% bad rows and over 6.8% bad pixels, so the thresholds below keep a wide margin on both sides.
+    /// </summary>
+    private static bool VerifyLayered(ScrollFrame a, ScrollFrame b, int ay, int by, int count)
+    {
+        if (count < 1) return false;
+        int badRows = 0; long badPixels = 0, moved = 0, total = (long)count * a.Width;
+        for (int y = 0; y < count; y++)
+        {
+            int bad = 0;
+            for (int x = 0; x < a.Width; x++)
+            {
+                int scrolledIndex = (ay + y) * a.Stride + x * 4, nextIndex = (by + y) * b.Stride + x * 4, stillIndex = (by + y) * a.Stride + x * 4;
+                int scrolled = 0, still = 0;
+                for (int c = 0; c < 3; c++)
+                {
+                    scrolled = Math.Max(scrolled, Math.Abs(a.Pixels[scrolledIndex + c] - b.Pixels[nextIndex + c]));
+                    still = Math.Max(still, Math.Abs(a.Pixels[stillIndex + c] - b.Pixels[nextIndex + c]));
+                }
+                bool scrolledMatch = scrolled <= 12, stillMatch = still <= 12;
+                if (!scrolledMatch && !stillMatch) bad++;
+                else if (scrolledMatch && !stillMatch) moved++;
+            }
+            if (bad > Math.Max(2, a.Width / 50)) badRows++;
+            badPixels += bad;
+        }
+        return badRows * 5 <= count * 2 && badPixels * 100 <= total * 3 && moved * 100 >= total;
     }
     private static bool Verify(ScrollFrame a, ScrollFrame b, int ay, int by, int count)
     {

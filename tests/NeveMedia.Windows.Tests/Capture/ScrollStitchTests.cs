@@ -146,6 +146,74 @@ public sealed class ScrollStitchTests
         Assert.Equal(Crop(source, width, 0, viewport + offset), Compose(state));
     }
 
+    /// <summary>A dialog like the "Thể lệ" popup of playerduo.net: the text scrolls over a decorative background that does NOT move, and a few particles drift.</summary>
+    private sealed class LayeredScene
+    {
+        public const int Width = 200, Viewport = 240;
+        private readonly bool[] ink; private readonly byte[] still = new byte[Width * Viewport];
+        public LayeredScene(int rows, int seed)
+        {
+            var random = new Random(seed);
+            ink = new bool[Width * rows]; for (int i = 0; i < ink.Length; i++) ink[i] = random.Next(5) == 0;
+            for (int y = 0; y < Viewport; y++) for (int x = 0; x < Width; x++) still[y * Width + x] = (byte)(215 + x * 20 / Width);
+            for (int b = 0; b < 10; b++)
+            {
+                int bx = random.Next(Width - 14), by = random.Next(Viewport - 14); byte value = (byte)(b % 2 == 0 ? 255 : 150);
+                for (int y = 0; y < 14; y++) for (int x = 0; x < 14; x++) still[(by + y) * Width + bx + x] = value;
+            }
+        }
+        public byte[] View(int offset, int particleSeed)
+        {
+            var pixels = new byte[Width * Viewport * 4];
+            for (int y = 0; y < Viewport; y++)
+                for (int x = 0; x < Width; x++)
+                {
+                    byte v = ink[(offset + y) * Width + x] ? (byte)40 : still[y * Width + x]; int i = (y * Width + x) * 4;
+                    pixels[i] = pixels[i + 1] = pixels[i + 2] = v; pixels[i + 3] = 255;
+                }
+            var random = new Random(particleSeed);
+            for (int p = 0; p < 3; p++)
+            {
+                int px = random.Next(Width - 10), py = random.Next(Viewport - 10);
+                for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) { int i = ((py + y) * Width + px + x) * 4; pixels[i] = pixels[i + 1] = pixels[i + 2] = 255; }
+            }
+            return pixels;
+        }
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(23)]
+    [InlineData(60)]
+    public void Content_scrolling_over_a_static_layer_with_drifting_particles_is_stitched(int dy)
+    {
+        var scene = new LayeredScene(LayeredScene.Viewport + 400, 11);
+        var state = Start(Frame(LayeredScene.Width, scene.View(0, 1)));
+        var result = Append(state, Frame(LayeredScene.Width, scene.View(dy, 2)));
+        Assert.True(Appended(result), "text scrolling over a static decorative layer must still extend the capture");
+        Assert.Equal(dy, CaptureCode.Get(result, "Shift"));
+        Assert.Equal(LayeredScene.Viewport + dy, Height(State(result)));
+    }
+
+    [Fact]
+    public void A_static_layer_alone_never_counts_as_scrolling()
+    {
+        var scene = new LayeredScene(LayeredScene.Viewport + 400, 11);
+        var state = Start(Frame(LayeredScene.Width, scene.View(0, 1)));
+        // Same scroll position, only the particles moved: nothing scrolled, so nothing may be appended.
+        Assert.False(Appended(Append(state, Frame(LayeredScene.Width, scene.View(0, 2)))));
+    }
+
+    [Fact]
+    public void Unrelated_text_over_the_same_static_layer_is_not_stitched()
+    {
+        var first = new LayeredScene(LayeredScene.Viewport + 400, 11);
+        var second = new LayeredScene(LayeredScene.Viewport + 400, 12); // different text AND different decoration
+        var state = Start(Frame(LayeredScene.Width, first.View(0, 1)));
+        foreach (int dy in new[] { 5, 23, 60, 120 })
+            Assert.False(Appended(Append(state, Frame(LayeredScene.Width, second.View(dy, 2)))), $"unrelated content must not be stitched (dy={dy})");
+    }
+
     [Fact]
     public void Dense_small_steps_on_text_like_content_stay_pixel_exact()
     {

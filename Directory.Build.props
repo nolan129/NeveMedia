@@ -1,7 +1,7 @@
 <Project>
   <!-- Single source of truth for the app version. The updater compares this with the latest GitHub Release tag (v<Version>). -->
   <PropertyGroup>
-    <Version>1.0.7</Version>
+    <Version>1.0.8</Version>
     <Authors>nolan129</Authors>
     <Product>NeveMedia</Product>
     <Copyright>Copyright (c) 2026 nolan129</Copyright>
