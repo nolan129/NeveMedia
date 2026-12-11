@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.8
+- Chu du an thu lai chup cuon pop-up 'The le' (playerduo.net). Neu van loi: ghi thoi gian moi lan Append tren giao dien that va luu khung dau vao de phan tich (cong cu: probe doc PNG + ScrollStitcher.Append).
+- Co the lam: ghep nen dung yen khong co duong noi (lay mot lop nen tu khung dau, chi ghep lop cuon).
 ## Sau v1.0.7
 - Chu du an: cap nhat len 1.0.7, mo app 1 lan (Run key tu them --tray: kiem tra bang Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run), khoi dong lai Windows, xem app chi o khay.
 - Neu van hien cua so: xem Task Manager > Startup apps co nhieu muc NeveMedia khong (Startup folder, Task Scheduler, ban cai khac).

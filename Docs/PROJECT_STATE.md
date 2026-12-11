@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.8 (2026-12-11) - chup cuon tren pop-up co nen co dinh
+- Nguyen nhan (tai hien bang khung that cua playerduo.net, pop-up 'The le'): .rules-content cuon tren anh nen dialog dung yen (rules-panel-desktop.webp) + vai bong tuyet tu troi, thanh cuon an. ScrollStitcher tim dung do lech (60 px, sai so 1.3-1.9) nhung Verify chat loai khung (186/409 hang sai, cho phep 8) => khong bao gio Append.
+- Sua: VerifyLayered (chay khi Verify nghiem ngat that bai): diem anh hop le neu khop theo do lech cuon HOAC khop tai cho (lop dung yen); can bang chung da cuon (>=1% diem chi khop khi dich), <=3% diem khong giai thich duoc, <=40% hang sai. So do that: do lech dung 3-12% hang sai/<0.8% diem sai; lech 1 px >53% hang sai/>6.8% diem sai. 5 test hoi quy (lop dung yen + hat troi o 3 muc cuon, chi nen dung yen khong tinh la cuon, noi dung khong lien quan khong ghep). Test: loi 920, recorder 124, Windows 875, render 495, self-test OK. Release v1.0.8 da xac minh.
+- Gioi han da biet: anh ghep co duong noi o phan nen trang tri (nen dung yen duoc lay lai moi lan cuon); chua thu chup cuon that bang chuot tren man hinh (chi thu thuat toan tren khung that).
+- Run key cua chu du an da tu co --tray sau khi mo 1.0.7 (xac nhan tu lanh).
 ## Phat hanh v1.0.7 (2026-12-10) - khoi dong cung Windows van hien cua so
 - Nguyen nhan: Run key cua chu du an chi la duong dan tran (khong --tray); lenh chi duoc ghi lai khi bat/tat cong tat StartInTray, nen nguoi da bat startup tu truoc 1.0.3 khong bao gio nhan --tray.
 - Sua: IStartupRegistration.Refresh() + MainRecordingPreferences.InitializeStorage goi moi lan mo app: chi ghi lai khi entry da ton tai VA (tro dung exe nay HOAC target khong con ton tai); khong bao gio tao entry moi, khong chiem entry tro vao ban khac con ton tai (tranh ban dev/portable cuop startup); loi IO/quyen duoc nuot. 3 test moi. Test: loi 920, recorder 124, Windows 870, render 495, self-test OK; Run key that cua chu du an khong bi dung khi chay test. Release v1.0.7 (255 MB, ffmpeg full) da xac minh asset/SHA-256/chu ky.
