@@ -2,6 +2,9 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Sau v1.0.9
+- Chu du an: cap nhat 1.0.9 -> Cai dat > Model & Tai nguyen -> Cai / sua runtime AI (xong thi Kiem tra runtime) -> tick model -> Tai model da chon. Bao ket qua (thoi gian, loi pip, CUDA).
+- Co the lam: tai model song song that (worker cho nhieu DownloadModel), tim nguyen nhan Runtimes\ai/Models mat (khong nghi do app: ModelManager chi xoa thu muc model cua no), them canh bao khi Runtimes bi mat luc khoi dong.
 ## Sau v1.0.8
 - Chu du an thu lai chup cuon pop-up 'The le' (playerduo.net). Neu van loi: ghi thoi gian moi lan Append tren giao dien that va luu khung dau vao de phan tich (cong cu: probe doc PNG + ScrollStitcher.Append).
 - Co the lam: ghep nen dung yen khong co duong noi (lay mot lop nen tu khung dau, chi ghep lop cuon).
