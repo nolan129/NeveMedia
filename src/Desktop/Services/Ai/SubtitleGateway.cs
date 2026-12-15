@@ -46,6 +46,8 @@ public sealed class SubtitleGateway
     public ISubtitleService Service { get; private set; } = new UnavailableAi();
     public IModelManager Models { get; private set; } = new UnavailableAi();
     public IAiRuntimeProbe Runtime { get; private set; } = new UnavailableAi();
+    /// <summary>Optional: set before <see cref="Configure"/>. Null when the host cannot set up the runtime (tests, fake AI).</summary>
+    public IAiRuntimeInstaller? RuntimeInstaller { get; set; }
     public ISharingController? Sharing { get; private set; }
     public Func<string, Task<MediaEditorSource>>? ResolveSource { get; private set; }
     public Func<string, long, Task<MediaEditorSource>>? ResolveFile { get; private set; }

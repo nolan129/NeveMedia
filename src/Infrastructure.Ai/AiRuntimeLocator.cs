@@ -4,8 +4,8 @@ namespace NeveMedia.Infrastructure.Ai;
 
 public sealed record AiRuntimeLocation(string? PythonPath, string? WorkerDirectory)
 {
-    public string? Error => PythonPath is null ? "Chưa tìm thấy Python AI. Mở Cài đặt > Model & Tài nguyên để cài runtime."
-        : WorkerDirectory is null ? "Thiếu workers\\ai\\neve_ai. Hãy cài lại runtime trong Cài đặt > Model & Tài nguyên." : null;
+    public string? Error => PythonPath is null ? "Chưa tìm thấy Python AI. Mở Cài đặt > Model & Tài nguyên rồi bấm 'Cài / sửa runtime AI'."
+        : WorkerDirectory is null ? "Thiếu workers\\ai\\neve_ai. Hãy cài lại NeveMedia (thư mục workers\\ai bị mất)." : null;
 }
 
 public sealed class AiRuntimeLocator(string? appDirectory = null, string? localAppData = null,

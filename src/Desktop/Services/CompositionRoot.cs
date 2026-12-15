@@ -206,6 +206,7 @@ internal sealed class CompositionRoot : IDisposable
                 var aiProbe = new AiRuntimeProbe(aiWorker, aiLocator);
                 var subtitles = new SubtitleService(storage.Store, storage.Leases, storage.Admission, storage.Roots, storage.Clock,
                     storage.Quota, ProcessLivenessProbe.Current, aiProbe, aiModels, aiWorker, glossaryStore: glossary);
+                SubtitleGateway.For(model).RuntimeInstaller = new AiRuntimeInstaller(aiWorker, aiLocator);
                 SubtitleGateway.For(model).Configure(subtitles, aiModels, aiProbe, sharing, aiModels.ModelsRoot,
                     location: aiModels, persistModelDirectory: path => storage.Store.ExecuteAsync(s => { s.SetSetting(ModelsRootSetting, path); return Task.FromResult(true); }));
                 liveCapture = LiveAudioServices.CreateCapture();
