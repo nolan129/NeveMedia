@@ -18,7 +18,7 @@ public sealed class FfmpegLocator(string? appDirectory = null, string? executabl
             // Empty/relative PATH components must not accidentally execute tools from the working directory.
             if (!Path.IsPathFullyQualified(directory)) continue;
             string candidate = Path.Combine(directory, name);
-            if (File.Exists(candidate)) return Path.GetFullPath(candidate);
+            if (File.Exists(candidate) && Recorder.MediaToolLocator.ResolveLink(candidate) is { } resolved) return resolved;
         }
         throw new FileNotFoundException($"Thiếu {name}. Đặt ffmpeg.exe và ffprobe.exe trong Tools cạnh ứng dụng, cạnh exe hoặc PATH.", name);
     }

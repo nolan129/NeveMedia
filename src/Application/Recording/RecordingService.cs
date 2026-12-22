@@ -29,7 +29,7 @@ public sealed class RecordingService : IAsyncDisposable
     private MediaArtifact? artifact, retainedSource;
     private Job? job;
     private OperationLease? lease;
-    private long budget, runway, pauseStart;
+    private long budget, runway, pauseStart, usedBefore;
     private bool terminal, warned, cancelRequested, disposed;
     private Task? close;
     public RecordingPaths? Paths { get; private set; }
@@ -84,6 +84,7 @@ public sealed class RecordingService : IAsyncDisposable
                 var activeJobs = s.GetJobs().Where(j => j.IsActive).Select(j => j.Id).ToHashSet();
                 var reserved = (JsonSerializer.Deserialize<List<JobReservation>>(s.GetSetting("storage.jobReservations.v1") ?? "[]") ?? [])
                     .Where(r => activeJobs.Contains(r.JobId)).Sum(r => checked(r.SourceBytes + r.OutputBytes));
+                usedBefore = checked(used + reserved);
                 return Task.FromResult(Math.Min(quota.QuotaBytes - used - reserved,
                     disk.FreeBytes(directory) - quota.MinimumFreeBytes - reserved));
             }, ct);
@@ -109,8 +110,9 @@ public sealed class RecordingService : IAsyncDisposable
             await backend.StartAsync(Paths, ct);
             session = session.TransitionTo(RecordingState.Recording);
             await PersistAsync();
-            Publish(new(RecordingState.Recording, Message: decision.Warn ? "Dữ liệu tạm và reservation đã vượt 80% quota." : null));
-            warned = decision.Warn;
+            // The admission reserves all remaining capacity for this recording, so decision.Warn fires even on an empty cache; warn on real usage only.
+            warned = OverEightyPercent(0);
+            Publish(new(RecordingState.Recording, Message: warned ? QuotaWarning : null));
             events = PumpAsync();
             monitoring = MonitorAsync();
         }
@@ -251,15 +253,18 @@ public sealed class RecordingService : IAsyncDisposable
             await PersistAsync();
             if (lease is not null) await leases.HeartbeatAsync(lease.Id, owner);
             shouldStop = bytes >= budget - runway || disk.FreeBytes(Paths.PartialPath) <= quota.MinimumFreeBytes + bytes + runway;
-            if (shouldStop || !warned && bytes * 5m > quota.QuotaBytes * 4m)
+            if (shouldStop || !warned && OverEightyPercent(bytes))
             {
                 warned = true;
-                Publish(Snapshot with { Message = shouldStop ? "Sắp chạm giới hạn dung lượng; đang dừng và hoàn tất phần đã quay." : "Cache đã vượt 80% quota." });
+                Publish(Snapshot with { Message = shouldStop ? "Sắp chạm giới hạn dung lượng; đang dừng và hoàn tất phần đã quay." : QuotaWarning });
             }
         }
         finally { gate.Release(); }
         if (shouldStop) await StopAsync();
     }
+
+    private const string QuotaWarning = "Dữ liệu tạm đã dùng quá 80% hạn mức; hãy lưu hoặc dọn bớt clip cũ.";
+    private bool OverEightyPercent(long recorded) => ((decimal)usedBefore + recorded) * 5 > (decimal)quota.QuotaBytes * 4;
 
     private async Task MonitorAsync()
     {

@@ -216,11 +216,19 @@ public sealed class RecordingTests
         await using var f = new Setup(); await f.Start(); f.Disk.SizeOverride = QuotaPolicy.DefaultQuotaBytes;
         await f.Service.CheckCapacityAsync(); Assert.Equal(1, f.Backend.Stops);
     }
-    [Fact] public async Task WarningOverEightyPercentIsVisible()
+    [Theory] [InlineData(0, false)] [InlineData(79, false)] [InlineData(81, true)]
+    public async Task QuotaWarningReflectsRealUsageNotTheRecordingsOwnReservation(int usedPercent, bool warns)
     {
-        await using var f = new Setup(); string? warning = null;
-        f.Service.Changed += (_, u) => warning ??= u.Message;
-        await f.Start(); Assert.Contains("80%", warning);
+        await using var f = new Setup(); List<string> messages = [];
+        await f.Storage.Store.ExecuteAsync(s =>
+        {
+            s.SaveArtifact(new(EntityId.New(), 1, Path.Combine(f.Storage.Roots.ManagedRoots[0], "old.mp4"), ArtifactOwnership.ManagedTemporary, f.Storage.Clock.UtcNow, ArtifactState.Ready)
+            { Bytes = QuotaPolicy.DefaultQuotaBytes / 100 * usedPercent, IntegrityStatus = IntegrityStatus.Verified, RetainUntilUtc = f.Storage.Clock.UtcNow.AddDays(1) });
+            return Task.FromResult(true);
+        });
+        f.Service.Changed += (_, u) => { if (u.Message is { } m) messages.Add(m); };
+        await f.Start(); await f.Service.CheckCapacityAsync();
+        Assert.Equal(warns, messages.Any(m => m.Contains("80%")));
     }
     [Fact] public async Task StartFailureKeepsFragmentsAndReleasesLease()
     {

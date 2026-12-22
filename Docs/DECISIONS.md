@@ -113,3 +113,8 @@
 - Mac dinh luon o goc tren ben phai WorkingArea cua man hinh dang quay (khong bam theo vung quay); keo duoc nhung bi kep trong man hinh, khong luu vi tri giua cac lan quay.
 - O tick/nut tron chi co 2 trang thai mau: khong hieu ung re chuot (Theme/Dark.xaml).
 - `new Window` thuan nho hon 460x320 phai dat MinWidth/MinHeight = 0 (style ngam dinh cua WPF-UI).
+
+## Goi FFmpeg va mo lai app sau khi cai (2026-12-23)
+- Moi noi tim FFmpeg/ffprobe dung MediaToolLocator (Tools\ kem app truoc, PATH sau, luon tra ve file that chu khong phai symlink).
+- Khong duoc de loi cong cu ngoai lam mat ban quay: FFmpeg khong chay duoc thi xuat thang ban da quay.
+- Bo cai mo app qua explorer.exe, khong mo truc tiep (tranh ke thua RedirectionGuard). Khong tat RedirectionGuard cua bo cai.

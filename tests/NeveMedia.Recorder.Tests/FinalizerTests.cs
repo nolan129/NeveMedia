@@ -43,6 +43,58 @@ public sealed class FinalizerTests : IDisposable
     }
 
     [Fact]
+    public async Task Tool_that_cannot_start_never_loses_the_recording()
+    {
+        var request = ProtocolTests.Request(directory);
+        byte[] bytes = Mp4(true);
+        await File.WriteAllBytesAsync(request.PartialPath, bytes);
+        string broken = Path.Combine(directory, "ffmpeg.exe"); await File.WriteAllTextAsync(broken, "not an executable");
+        var result = await RecordingFinalizer.FinalizeAsync(request, CancellationToken.None, _ => broken);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(request.OutputPath));
+        Assert.Contains(result.Notices, n => n.Code == "FfmpegUnavailable" && n.Message.Contains("Cannot start ffmpeg.exe"));
+    }
+
+    [Fact]
+    public void Worker_uses_the_tools_bundled_with_the_app_before_path()
+    {
+        string app = Path.Combine(directory, "app"), worker = Path.Combine(app, "Recorder"), path = Path.Combine(directory, "path");
+        try
+        {
+            foreach (string folder in new[] { worker, Path.Combine(app, "Tools"), path }) Directory.CreateDirectory(folder);
+            string bundled = Path.Combine(app, "Tools", "ffmpeg.exe"), external = Path.Combine(path, "ffmpeg.exe");
+            File.WriteAllText(bundled, ""); File.WriteAllText(external, "");
+            Assert.Equal(bundled, MediaToolLocator.Find("ffmpeg.exe", worker + Path.DirectorySeparatorChar, path));
+            File.Delete(bundled);
+            Assert.Equal(external, MediaToolLocator.Find("ffmpeg.exe", worker, "relative;" + path));
+            File.Delete(external);
+            Assert.Null(MediaToolLocator.Find("ffmpeg.exe", worker, path));
+        }
+        finally { Directory.Delete(app, true); Directory.Delete(path, true); }
+    }
+
+    [Fact]
+    public void Linked_tool_is_resolved_to_the_real_file_and_a_broken_link_is_skipped()
+    {
+        string links = Path.Combine(directory, "links"), real = Path.Combine(directory, "real.exe");
+        Directory.CreateDirectory(links);
+        try
+        {
+            File.WriteAllText(real, "");
+            try
+            {
+                File.CreateSymbolicLink(Path.Combine(links, "hop.exe"), real);
+                File.CreateSymbolicLink(Path.Combine(links, "ffmpeg.exe"), Path.Combine(links, "hop.exe"));
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return; } // needs Developer Mode or admin
+            Assert.Equal(real, MediaToolLocator.Find("ffmpeg.exe", directory, links));
+            File.Delete(real);
+            Assert.Null(MediaToolLocator.ResolveLink(Path.Combine(links, "ffmpeg.exe")));
+            Assert.Null(MediaToolLocator.Find("ffmpeg.exe", directory, links));
+        }
+        finally { Directory.Delete(links, true); }
+    }
+
+    [Fact]
     public async Task Existing_artifact_is_never_overwritten()
     {
         var request = ProtocolTests.Request(directory);

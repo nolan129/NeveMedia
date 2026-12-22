@@ -78,8 +78,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; Interactive install: offer to start the app. Silent update (/SILENT /RELAUNCH=1): start it automatically.
 ; runasoriginaluser: in an all-users install the installer is elevated; the app must still start as the normal user, otherwise its single-instance
 ; pipe is unreachable from normal launches ("Access to the path is denied" when opening a file with the elevated instance running).
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
+; Through explorer.exe: Setup runs with Windows' RedirectionGuard and child processes inherit it. An app started directly by Setup
+; could not open anything behind a user-created symlink/junction (WinGet's ffmpeg, linked media folders) until it was restarted.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: ShouldRelaunch
 
 [CustomMessages]
 english.RemoveUserData=Also delete NeveMedia settings, history and downloaded AI models/runtime in %LOCALAPPDATA%\NeveMedia?%n%nChoose No to keep them (recommended if you plan to reinstall).

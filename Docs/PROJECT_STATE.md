@@ -1,5 +1,12 @@
 # PROJECT_STATE
 
+## CHUA PHAT HANH (2026-12-23, sau 1.0.10) - quay xong khong mo duoc video, bao 'untrusted mount point' + canh bao 80% sai
+- Nguyen nhan (tai hien duoc): Inno Setup 6.7 bat Windows RedirectionGuard cho chinh no, app do bo cai mo lai ke thua co nay (PID cua chu du an: flags=1) => khong di qua duoc symlink WinGet\Links\ffmpeg.exe (loi 448). RecordingFinalizer (Recorder.Worker) chi tim FFmpeg trong PATH, bo qua ban kem app o Tools\.
+- Sua: MediaToolLocator (moi, chung cho worker va FfmpegLocator): Tools\ cua app truoc (worker chay tu <app>\Recorder), roi PATH; symlink duoc giai tung nac thanh file that. FFmpeg/ffprobe khong khoi dong duoc => van xuat MP4 (fragmented) thay vi mat ban quay. NeveMedia.iss mo app qua explorer.exe (khong ke thua co).
+- Canh bao 80%: admission luon giu cho ca phan dung luong con lai nen Warn bat ca khi cache gan trong. Nay chi tinh dung luong that (usedBefore + dang quay).
+- Kiem: chuong trinh thu bat RedirectionGuard: cach cu loi y het, cach moi OK voi 3 ban quay hong cua chu du an; bo cai gia lap (AppId rieng): cu flags=1, moi flags=0. Test: loi 932, recorder 127, Windows 892 (dat o 1 lan chay rieng; 2 lan chay khi may tai nang: 1 lan testhost sap khong ro ly do, 1 lan SubtitleJobTests chap chon), render-check 500.
+- 3 ban quay hong (00:55:01, 00:55:54, 00:57:35) da xuat MP4 vao Downloads\NeveMedia - khoi phuc 2026-12-23; capture.partial goc giu nguyen.
+- CHUA: quay that tu app da build lai; cap nhat that kieu moi nguoi dung (UAC) qua bo cai moi.
 ## Phat hanh v1.0.10 (2026-12-23) - icon bang quay, o tick, hop tam dung/dung
 - Icon loa/mic/chuot/mui ten trong bang Quay bi den: SymbolIcon tao bang C# gan thang vao Content khong ke thua Foreground. Sua: RecordingBar.Icon boc trong Border (khong Measure som: se cat net).
 - O tick mat vien khi re chuot: brush hover/pressed cua WPF-UI trong suot. Sua o Theme/Dark.xaml (hover/pressed = mau binh thuong), gom ca nut tron. Do pixel: truoc 396 diem doi, sau 0 (o tick).

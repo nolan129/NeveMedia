@@ -13,17 +13,23 @@ public static class RecordingFinalizer
         request.Validate();
         diagnostics ??= new();
         ct.ThrowIfCancellationRequested();
-        findTool ??= FindOnPath;
+        findTool ??= MediaToolLocator.Find;
         var notices = new List<RecorderNotice>();
         _ = diagnostics.Measure("inputProbe", () => Mp4Probe.Read(request.PartialPath));
         if (File.Exists(request.OutputPath)) throw new IOException("Refusing to overwrite output artifact");
         string? ffmpeg = findTool("ffmpeg.exe");
+        string unavailable = "FFmpeg not found";
         if (ffmpeg is not null)
-            await diagnostics.MeasureAsync("remuxFaststart", () => RunAsync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", request.PartialPath,
-                "-map", "0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", request.OutputPath], ct));
-        else
+            try
+            {
+                await diagnostics.MeasureAsync("remuxFaststart", () => RunAsync(ffmpeg, ["-nostdin", "-hide_banner", "-loglevel", "error", "-n", "-i", request.PartialPath,
+                    "-map", "0", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", request.OutputPath], ct));
+            }
+            catch (ToolStartException error) { ffmpeg = null; unavailable = error.Message; }
+        if (ffmpeg is null)
         {
-            notices.Add(new("FfmpegUnavailable", "FFmpeg not found in PATH; published MP4 retains fragmentation", request.PartialPath));
+            // Remuxing only improves seeking. A tool that cannot start must never cost the user the recording.
+            notices.Add(new("FfmpegUnavailable", unavailable + "; published MP4 retains fragmentation", request.PartialPath));
             await diagnostics.MeasureAsync("copyFragmented", async () =>
             {
                 await using var input = new FileStream(request.PartialPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
@@ -36,9 +42,12 @@ public static class RecordingFinalizer
         var info = diagnostics.Measure("outputProbe", () => Mp4Probe.Read(request.OutputPath));
         string? ffprobe = findTool("ffprobe.exe");
         long duration = info.DurationUs;
+        string? result = null;
         if (ffprobe is not null)
+            try { result = await diagnostics.MeasureAsync("ffprobe", () => RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", request.OutputPath], ct)); }
+            catch (ToolStartException) { }
+        if (result is not null)
         {
-            string result = await diagnostics.MeasureAsync("ffprobe", () => RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", request.OutputPath], ct));
             using var json = JsonDocument.Parse(result);
             if (!json.RootElement.GetProperty("streams").EnumerateArray().Any(s => s.GetProperty("codec_type").GetString() == "video"))
                 throw new InvalidDataException("ffprobe found no video stream");
@@ -58,23 +67,16 @@ public static class RecordingFinalizer
         return (new(request.ArtifactId, request.OutputPath, duration, info.SizeBytes, info.Fragmented), notices);
     }
 
-    public static string? FindOnPath(string fileName)
-    {
-        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-        {
-            string path = directory.Trim().Trim('"');
-            if (!Path.IsPathFullyQualified(path)) continue;
-            string candidate = Path.Combine(path, fileName);
-            if (File.Exists(candidate)) return candidate;
-        }
-        return null;
-    }
+    private sealed class ToolStartException(string message, Exception inner) : IOException(message, inner);
 
     private static async Task<string> RunAsync(string executable, string[] arguments, CancellationToken ct)
     {
         var info = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string argument in arguments) info.ArgumentList.Add(argument);
-        using var process = Process.Start(info) ?? throw new IOException("Cannot start media tool");
+        Process? started;
+        try { started = Process.Start(info); }
+        catch (System.ComponentModel.Win32Exception failure) { throw new ToolStartException($"Cannot start {Path.GetFileName(executable)} ({failure.NativeErrorCode})", failure); }
+        using var process = started ?? throw new IOException("Cannot start media tool");
         using var kill = ct.Register(() => { if (!process.HasExited) process.Kill(entireProcessTree: true); });
         Task<string> output = ReadBoundedAsync(process.StandardOutput, ct);
         Task<string> error = ReadBoundedAsync(process.StandardError, ct);
