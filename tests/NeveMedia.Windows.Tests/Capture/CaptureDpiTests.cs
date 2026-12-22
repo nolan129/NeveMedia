@@ -41,7 +41,7 @@ public sealed class CaptureDpiTests
         foreach (var region in new[] { new PixelRect(-1280, -417, 51, 37), new(-51, -417, 51, 37),
             new(-1280, 266, 51, 37), new(-51, 266, 51, 37), screen })
         {
-            var recording = CaptureRecordingLayout.Controls(screen, region, width, height, gap);
+            var recording = CaptureRecordingLayout.Controls(screen, width, height, gap);
             var annotation = CaptureCode.Pixels(CaptureCode.Call("CaptureGeometry", "PlaceToolbar", CaptureCode.Rect(screen), CaptureCode.Rect(region), width, height, gap));
             var scroll = CaptureCode.Pixels(CaptureCode.Call("ScrollPreviewLayout", "Place", CaptureCode.Rect(screen), CaptureCode.Rect(region), width, height, gap));
             foreach (var placed in new[] { recording, annotation, scroll })

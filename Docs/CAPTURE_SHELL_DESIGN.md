@@ -104,8 +104,9 @@ Phiên bản 1 (2026-12-02). Thay thế điều hướng 6 mục (D7). Tham chi�
 - CAP-50 Có vùng → bảng giữa vùng: nút lớn "Quay" (xanh); "Định dạng: ● MP4 ○ GIF"; công tắc biểu tượng: Loa, Micro (▾ thiết bị),
   Hiệu ứng chuột (▾ con trỏ / hiệu ứng click), Camera (thiết bị/góc/cỡ, mục 2.7). Mặc định lấy từ Cài đặt > Quay màn hình; thay đổi ở đây được nhớ.
 - CAP-51 Bấm Quay → đóng lớp phủ ảnh tĩnh → (đếm ngược theo Cài đặt) → quay vùng qua pipeline hiện có (`CaptureKind.Region` trên màn hình
-  chứa vùng, `RecordingController`). Trong khi quay: tối ngoài vùng (click-through, không ghi vào video), viền vùng, thanh dưới vùng:
-  ⋮⋮ · Tạm dừng/Tiếp tục · "00:00:23 / 01:00:00" · nút đỏ "Dừng". Đủ 1 giờ → tự dừng.
+  chứa vùng, `RecordingController`). Trong khi quay: tối ngoài vùng (click-through, không ghi vào video), viền vùng, thanh một hàng (44 DIP)
+  luôn mở ở góc trên bên phải vùng làm việc của màn hình đang quay: ⋮⋮ · "00:00:23 / 01:00:00" · mức âm · nút biểu tượng Tạm dừng/Tiếp tục ·
+  nút đỏ Dừng. Kéo được nhưng không ra khỏi màn hình; lần quay sau về lại góc. Đủ 1 giờ → tự dừng.
 - CAP-52 Dừng → cửa sổ "Chỉnh sửa bản quay": xem lại (mpv), dòng thời gian có 2 tay nắm cắt đầu/đuôi, nút phát, "00:00:00 / 00:00:24",
   nút "Tải về", "Sao chép vào clipboard", "Mở trong player". Có cắt → ffmpeg tạo bản mới trước khi lưu/sao chép. GIF → ffmpeg chuyển
   (palettegen, ≤ 15 fps, rộng ≤ 960) trước khi lưu/sao chép. Sao chép = clipboard file (CF_HDROP) như cơ chế chia sẻ hiện có.

@@ -2,6 +2,8 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Icon / o tick / hop dieu khien quay (2026-12-23)
+- Chu du an xem ban build moi: bang Quay, o tick trong Cai dat, quay vung + quay toan man hinh (vi tri, kich thuoc, keo hop, tam dung/dung). Dat thi phat hanh 1.0.10 (Version, release-notes, Publish-Release.ps1).
 ## Hy-MT3-1.8B-GGUF (2026-12-16) - TAM HOAN theo chu du an; chi giu ghi chu danh gia, thu muc thu nghiem da don sach
 - Model: tencent/Hy-MT3-1.8B-GGUF, Apache-2.0, kien truc hunyuan-dense, co tieng Viet (102 ngon ngu). Commit 02969629feae5b30a9c084179517a5de188f8862. Hy-MT3-1.8B-Q4_K_M.gguf 1348432160 B sha256 bae6e591103654ff43ef0de7d1492f6e6df1f955505f6bb2cc52e86fc399a942 (da tai that va doi chieu khop); Q8_0 1908528448 B sha256 03e246991a57d31fe01ac203331e032eabd327ffd0098e570411b811f6119af8. Context khuyen nghi 8192; goi y: temperature 0.7, top_p 0.6, top_k 20, repetition_penalty 1.05.
 - May chu du an (RTX 2060 6 GB, i5-8600K AVX2 khong AVX-512, 32 GB RAM): thu that voi llama-cpp-python tu abetlen.github.io/llama-cpp-python/whl: ban cu124 (0.3.37) va ban cpu (0.3.38) CRASH 0xc000001d (lenh CPU khong hop le, dung AVX-512) ngay ca khi n_gpu_layers=0; ban VULKAN 0.3.38 CHAY: nap 1.2 s, VRAM +1.7 GB (1.4->3.1 GB), ~28 token/s trung binh (cau thuong 0.2-0.3 s; 2 cau cham 1.6 s va 3.7 s, nghi la bien dich shader lan dau - chua xac minh), che do CPU cua cung ban cai ~15 token/s (1-2 s/cau). Dich thu 5 cau en->vi va 3 cau zh->vi: tu nhien, giu dung so/ten/phim tat (Ctrl+C, 25%, 31/12/2026).

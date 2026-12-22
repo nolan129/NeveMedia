@@ -1,5 +1,11 @@
 # PROJECT_STATE
 
+## Chua phat hanh (2026-12-23) - icon bang quay, o tick, hop tam dung/dung
+- Icon loa/mic/chuot/mui ten trong bang Quay bi den: SymbolIcon tao bang C# gan thang vao Content khong ke thua Foreground. Sua: RecordingBar.Icon boc trong Border (khong Measure som: se cat net).
+- O tick mat vien khi re chuot: brush hover/pressed cua WPF-UI trong suot. Sua o Theme/Dark.xaml (hover/pressed = mau binh thuong), gom ca nut tron. Do pixel: truoc 396 diem doi, sau 0 (o tick).
+- Hop quay vung qua to va tran man hinh: style Window mac dinh cua WPF-UI ep MinWidth/MinHeight 460x320. Sua: MinWidth/MinHeight = 0; hop 1 hang 312x44 DIP; hop noi (quay toan man hinh/cua so) 340x44. Ca hai mo o goc tren phai WorkingArea cua man hinh dang quay, keo khong ra ngoai duoc.
+- Ma: Services/Capture/RecordingBar.cs (moi), RegionRecordingWindows, FloatingRecorderInterop, FloatingRecorderWindow.xaml. Test: loi 930, recorder 124, Windows 892, render-check 500, 0 loi (2026-12-23).
+- CHUA: quay that bang tay voi hop moi; man hinh DPI khac 100% (chi co test tinh toan); chua tang version/phat hanh.
 ## Phat hanh v1.0.9 (2026-12-16) - khong tai duoc model (loi runtime) + tick chon nhieu model
 - Hien trang may chu du an: %LOCALAPPDATA%\NeveMedia\Runtimes\ai va Models khong con (nguyen nhan mat CHUA xac dinh; da loai tru Defender - chi co 1 .bat khong lien quan). Python 3.12 van co o E:\SOFTWARE\Python\Python312.
 - Loi thiet ke: thong bao 'Mo Cai dat > Model & Tai nguyen de cai runtime' nhung trang do khong co nut cai runtime (chi hien lenh PowerShell khi thieu goi).

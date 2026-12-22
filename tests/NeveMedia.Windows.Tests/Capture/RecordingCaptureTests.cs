@@ -6,19 +6,22 @@ namespace NeveMedia.Windows.Tests.Capture;
 public sealed class RecordingCaptureTests
 {
     [Theory]
-    [InlineData(100, 100, 300)]
-    [InlineData(100, 850, 786)]
-    public void Controls_flip_above_when_bottom_has_no_room(int x, int y, int expectedY)
-    {
-        var position = CaptureRecordingLayout.Controls(new(0, 0, 1920, 1080), new(x, y, 800, 192), 440, 56, 8);
-        Assert.Equal(expectedY, position.Y); Assert.Equal(280, position.X);
-    }
+    [InlineData(0, 0, 1920, 1152, 1596, 12)]        // taskbar at the bottom
+    [InlineData(0, 48, 1920, 1152, 1596, 60)]       // taskbar at the top
+    [InlineData(-1920, 116, 1920, 984, -324, 128)]  // second monitor left of the primary
+    public void Controls_open_in_the_top_right_of_the_work_area(int x, int y, int width, int height, int expectedX, int expectedY) =>
+        Assert.Equal(new(expectedX, expectedY, 312, 44), CaptureRecordingLayout.Controls(new(x, y, width, height), 312, 44, 12));
     [Fact]
-    public void Controls_clamp_to_negative_monitor_without_crossing_another_screen()
-    {
-        var position = CaptureRecordingLayout.Controls(new(-1920, -1200, 1920, 1200), new(-1920, -1200, 100, 1200), 440, 56);
-        Assert.Equal(new(-1920, -1200, 440, 56), position);
-    }
+    public void Controls_shrink_to_a_work_area_smaller_than_the_bar() =>
+        Assert.Equal(new(10, 20, 200, 30), CaptureRecordingLayout.Controls(new(10, 20, 200, 30), 312, 44, 12));
+    [Theory]
+    [InlineData(-5000, 300, -1920, 300)]
+    [InlineData(5000, 300, -312, 300)]
+    [InlineData(-1000, -5000, -1000, 116)]
+    [InlineData(-1000, 5000, -1000, 1056)]
+    [InlineData(-1000, 300, -1000, 300)]
+    public void Dragged_bar_never_leaves_the_work_area(int x, int y, int expectedX, int expectedY) =>
+        Assert.Equal(new(expectedX, expectedY, 312, 44), CaptureRecordingLayout.Clamp(new(-1920, 116, 1920, 984), new(x, y, 312, 44)));
     [Theory]
     [InlineData(0, "00:00:00 / 01:00:00")]
     [InlineData(23_000_000, "00:00:23 / 01:00:00")]

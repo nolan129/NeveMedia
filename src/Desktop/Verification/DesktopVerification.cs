@@ -270,17 +270,34 @@ internal static class DesktopVerification
             flyout.IsOpen = false;
             foreach (var tool in window.ToolWindows.Windows.Values.ToArray()) tool.Close();
             await recorder.Start(model.Record.CreateRequest(model.Record.SelectedSource!, null));
+            RecordingCaptureVerification.RenderRegionBar(output, model, check);
             FloatingRecorderWindow floating = new() { DataContext = new FloatingRecorderViewModel(model), ShowActivated = false, Opacity = 0 };
             List<string> nativeWarnings = [];
             FloatingRecorderInterop.Attach(floating, window, nativeWarnings.Add);
             nint foreground = NativeMethods.GetForegroundWindow();
             floating.Show();
             var floatingRoot = (FrameworkElement)floating.Content;
-            floatingRoot.Measure(new Size(540, 100)); floatingRoot.Arrange(new Rect(0, 0, 540, 100)); floatingRoot.UpdateLayout();
+            floatingRoot.UpdateLayout();
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-            Save(floatingRoot, new(540, 100), Path.Combine(output, "floating.png"));
+            Save(floatingRoot, new(floatingRoot.ActualWidth, floatingRoot.ActualHeight), Path.Combine(output, "floating.png"));
             check(floating.Topmost && !floating.ShowActivated, "floating is topmost and does not request activation");
             nint floatingHandle = new WindowInteropHelper(floating).Handle;
+            NativeMethods.GetWindowRect(floatingHandle, out var bar);
+            var workArea = Services.Capture.RecordingBar.WorkArea(model.ActiveRequest?.Source.Bounds ?? new(bar.Left, bar.Top, bar.Right - bar.Left, bar.Bottom - bar.Top));
+            int inset = workArea.Right - bar.Right;
+            check(inset is >= 12 and <= 48 && bar.Top - workArea.Y == inset && bar.Left >= workArea.X && bar.Bottom <= workArea.Bottom, "floating recorder is pinned to the top-right of the work area");
+            nint outside = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
+            try
+            {
+                System.Runtime.InteropServices.Marshal.StructureToPtr(new NativeMethods.Rect { Left = -90000, Top = -90000, Right = -89660, Bottom = -89956 }, outside, false);
+                NativeMethods.SendMessage(floatingHandle, 0x0216, 0, outside);
+                var kept = System.Runtime.InteropServices.Marshal.PtrToStructure<NativeMethods.Rect>(outside);
+                check(System.Windows.Forms.Screen.AllScreens.Any(x => x.WorkingArea.Contains(System.Drawing.Rectangle.FromLTRB(kept.Left, kept.Top, kept.Right, kept.Bottom))), "dragging cannot move the floating recorder off screen");
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(outside); }
+            var barButtons = Descendants(floatingRoot).OfType<Wpf.Ui.Controls.Button>().ToArray();
+            check(barButtons.Length == 4 && barButtons.All(x => x.ActualWidth == 32 && x.ActualHeight == 32) && barButtons[^1].TranslatePoint(new(32, 0), floatingRoot).X <= floatingRoot.ActualWidth,
+                "floating recorder shows four compact buttons without clipping");
             check((NativeMethods.GetWindowLongPtr(floatingHandle, -20).ToInt64() & 0x08000000) != 0, "native WS_EX_NOACTIVATE set on floating recorder");
             check(NativeMethods.SendMessage(floatingHandle, 0x0021, 0, 0) == 3, "mouse activation returns MA_NOACTIVATE");
             check(NativeMethods.GetForegroundWindow() == foreground, "showing floating recorder leaves foreground unchanged");

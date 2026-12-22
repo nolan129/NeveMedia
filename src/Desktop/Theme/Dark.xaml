@@ -151,6 +151,16 @@
     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#00000000" />
     <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="{StaticResource SystemAccentColor}" />
     <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStroke" Color="{StaticResource SystemAccentColor}" />
+    <!-- Tick boxes and radios have only two looks, checked and unchecked. WPF-UI's hover/pressed fills resolve to
+         transparent here and made the box vanish under the mouse, so pin every hover/pressed state to its resting color. -->
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPointerOver" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillCheckedPressed" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUncheckedPointerOver" Color="Transparent" />
+    <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillUncheckedPressed" Color="Transparent" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseCheckedStrokePointerOver" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseFillPointerOver" Color="#19000000" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseFillPressed" Color="#19000000" />
+    <SolidColorBrush x:Key="RadioButtonOuterEllipseStrokePressed" Color="#8BFFFFFF" />
     <SolidColorBrush x:Key="ProgressBarForeground" Color="{StaticResource SystemAccentColor}" />
     <sys:Double x:Key="IconSize22">22</sys:Double>
     <sys:Double x:Key="IconSize32">32</sys:Double>

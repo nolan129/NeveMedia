@@ -97,7 +97,29 @@ internal static class RecordingCaptureVerification
         await editor.CopyCommand.ExecuteAsync(); check(editor.Status.Contains("Đã sao chép", StringComparison.Ordinal), "CAP-52 unchanged MP4 uses existing CopyForSend");
         await editor.DownloadCommand.ExecuteAsync(); check(editor.Status.Contains("Đã hủy lưu", StringComparison.Ordinal), "CAP-52 SaveAs cancellation leaves editor available");
         await RecordingExportVerification.Run(output, shell, check);
-        if (render) await Render(output, shell, editor, check);
+        if (render) { await Render(output, shell, editor, check); await VerifyLiveBar(check); }
+    }
+    /// <summary>Opens the real region bar on the real display; the fake recorder still captures nothing.</summary>
+    private static async Task VerifyLiveBar(Action<bool, string> check)
+    {
+        List<string> calls = [];
+        using var controller = new Controller(calls); controller.UseClock();
+        var interaction = new Interaction(); var sources = new WindowsCaptureSourceProvider();
+        using var shell = new MainViewModel(controller, new FakeSharingController(interaction), sources, interaction, new Overlays(calls));
+        var monitor = sources.GetScreens()[0];
+        // A region in the bottom-right corner used to push the bar against the screen edge.
+        var region = new PixelRect(monitor.Bounds.Right - 300, monitor.Bounds.Bottom - 200, 300, 200);
+        await shell.StartRegionRecording(monitor, region, new());
+        using (new RegionRecordingWindows(shell))
+        {
+            await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+            var window = System.Windows.Application.Current.Windows.OfType<Window>().Single(w => w.Title == "Điều khiển quay vùng");
+            NativeMethods.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var bar);
+            var area = RecordingBar.WorkArea(region); double scale = VisualTreeHelper.GetDpi(window).DpiScaleX; int margin = (int)Math.Ceiling(RecordingBar.Margin * scale);
+            check(area.Right - bar.Right == margin && bar.Top - area.Y == margin, "CAP-51 bar opens in the top-right corner of the recorded screen");
+            check(bar.Right - bar.Left == (int)Math.Ceiling(RecordingBar.RegionWidth * scale) && bar.Bottom - bar.Top == (int)Math.Ceiling(RecordingBar.Height(shell) * scale), "CAP-51 bar window keeps its compact size");
+        }
+        await shell.StopCommand.ExecuteAsync();
     }
     private static async Task Render(string output, MainViewModel shell, RecordingEditViewModel editor, Action<bool, string> check)
     {
@@ -111,6 +133,10 @@ internal static class RecordingCaptureVerification
             panel.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
             double panelWidth = Math.Max(470, panel.DesiredSize.Width);
             panel.Arrange(new(0, 0, panelWidth, 300)); panel.UpdateLayout(); Save(panel, Path.Combine(output, "capture-record-panel.png"));
+            check(WhiteIcons(panel, 5), "CAP-50 speaker, microphone, mouse and menu icons are white");
+            var accent = (Color)System.Windows.Application.Current.FindResource("SystemAccentColor");
+            check(new[] { "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundFillCheckedPressed", "RadioButtonOuterEllipseCheckedStrokePointerOver" }
+                .All(key => System.Windows.Application.Current.FindResource(key) is SolidColorBrush brush && brush.Color == accent), "tick boxes keep their checked fill under the mouse");
             var start = Descendants(panel).OfType<Button>().Single(b => Equals(b.Content, "Quay"));
             start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(started && !start.IsEnabled, "CAP-50 panel renders and starts only once");
@@ -135,6 +161,23 @@ internal static class RecordingCaptureVerification
             listener.Flush(); check(warnings.ToString().Length == 0, "CAP-50/CAP-52 render without binding warnings");
         }
         finally { PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); }
+    }
+    /// <summary>Called while the fake recorder runs, so Pause and Stop are enabled as in a real recording.</summary>
+    internal static void RenderRegionBar(string output, MainViewModel shell, Action<bool, string> check)
+    {
+        var bar = RecordingBar.CreateRegionBar(shell, out var grip);
+        bar.Measure(new(RecordingBar.RegionWidth, RecordingBar.Height(shell))); bar.Arrange(new(0, 0, RecordingBar.RegionWidth, RecordingBar.Height(shell))); bar.UpdateLayout();
+        Save(bar, Path.Combine(output, "region-recording-bar.png"));
+        var buttons = Descendants(bar).OfType<Wpf.Ui.Controls.Button>().ToArray();
+        check(buttons.Length == 2 && buttons.All(x => x.IsEnabled && x.ActualWidth == 32 && x.ActualHeight == 32) && WhiteIcons(bar, 2) &&
+            grip.TranslatePoint(default, bar).X >= 0 && buttons[1].TranslatePoint(new(32, 0), bar).X <= bar.ActualWidth, "CAP-51 compact bar shows pause and stop without clipping");
+    }
+    // Fluent glyphs are square: a narrower glyph means it was measured with the wrong font and is clipped.
+    private static bool WhiteIcons(DependencyObject root, int count)
+    {
+        var glyphs = Descendants(root).OfType<Wpf.Ui.Controls.SymbolIcon>().Where(i => i.Foreground == Brushes.White)
+            .Select(i => (Icon: i, Text: Descendants(i).OfType<TextBlock>().Single())).ToArray();
+        return glyphs.Length == count && glyphs.All(g => g.Text.Foreground is SolidColorBrush { Color: var color } && color == Colors.White && g.Text.ActualWidth >= g.Icon.FontSize - 0.5);
     }
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

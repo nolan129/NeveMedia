@@ -108,3 +108,8 @@
 - Soft subtitle theo doan: cat nhanh dua tren keyframe that + bu PTS do duoc (khong tin mốc nguoi dung); cat chinh xac ma hoa lai.
 - Nen H.265 theo dung luong dung preset p1 (NVENC p4 hut CBR tren noi dung tinh); doi lai chat luong hinh/bit co the thap hon, chua do VMAF.
 - Dong goi portable dung ffmpeg essentials (gyan.dev, hash doi chieu); khong kem runtime/model/tessdata/khoa.
+
+## Hop dieu khien khi quay (2026-12-23, chu du an chot)
+- Mac dinh luon o goc tren ben phai WorkingArea cua man hinh dang quay (khong bam theo vung quay); keo duoc nhung bi kep trong man hinh, khong luu vi tri giua cac lan quay.
+- O tick/nut tron chi co 2 trang thai mau: khong hieu ung re chuot (Theme/Dark.xaml).
+- `new Window` thuan nho hon 460x320 phai dat MinWidth/MinHeight = 0 (style ngam dinh cua WPF-UI).
