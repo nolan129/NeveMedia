@@ -2,8 +2,8 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
-## Ban sua loi quay (chua phat hanh)
-- Cho chu du an dong y phat hanh 1.0.11. Sau cap nhat: quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
+## Sau v1.0.11
+- Chu du an cap nhat 1.0.10 -> 1.0.11 roi quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
 - Chap chon khi may tai nang: SubtitleJobTests.ProgressAndCancellationKeepReceivedCues (doc Status luc con 'Dang huy...'); testhost cua bo Windows sap 1 lan (01:06, chua ro ly do). Luu y: dotnet test van in 'Passed!' khi testhost sap => phai xem tong so test va 'Aborted'.
 ## Sau v1.0.10
 - Chu du an cap nhat 1.0.9 -> 1.0.10 roi xem: bang Quay, o tick trong Cai dat, quay vung + quay toan man hinh (vi tri, kich thuoc, keo hop, tam dung/dung).
