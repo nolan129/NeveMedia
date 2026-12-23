@@ -3,8 +3,7 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
-- 1.0.12: chu du an dong y thi gop rust-player vao main roi chay packaging/Publish-Release.ps1 -NotesFile packaging/release-notes/1.0.12.md (draft truoc nhu cac ban truoc).
-- Sau phat hanh: chu du an cap nhat 1.0.11 -> 1.0.12, bam dup .mp4, bam Cat, thu keo tha, Unikey, man hinh 150%.
+- Sau v1.0.12: chu du an cap nhat 1.0.11 -> 1.0.12, bam dup .mp4, bam Cat, thu keo tha, Unikey, man hinh 150%.
 - Rust giai doan 2: khay, khoi dong cung Windows, phim nong, cap nhat, cai dat; mo cua so cong cu C# khong kem cua so chinh.
 - Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); NeveMedia va app cai o E:\SOFTWARE chua chuyen luc ghi dong nay. App chuyen bang cach cai lai vao thu muc moi.
 ## Sau v1.0.11

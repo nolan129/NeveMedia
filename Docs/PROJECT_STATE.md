@@ -1,7 +1,7 @@
 # PROJECT_STATE
 
-## 1.0.12 (2026-12-23) - DA DUNG BO CAI, CHUA phat hanh (nhanh rust-player, chua gop main)
-- Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Ban dung thu: C:\Users\sonnt\NeveMedia-Rust-thu\NeveMedia-Setup-1.0.12.exe (SHA-256 d32a29ee...).
+## Phat hanh v1.0.12 (2026-12-23) - trinh phat Rust trong bo cai, khoi dong C# nhanh hon
+- Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Da gop main (393c913); release da xac minh: nhap truoc, tai nguoc ve, SHA-256 c81d8a1e..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.
 - File gan voi NeveMedia.Desktop.exe (HKCU Applications\NeveMedia.Desktop.exe, vi du .mp4 tren may chu du an) van dung: Program.Main chuyen file sang trinh phat truoc khi nap WPF (PlayerHandoff), them ~0,3 s. Khong co trinh phat ben canh thi C# mo nhu cu.
 - Khoi dong C#: tao khay o ContextIdle, quet thiet bi am thanh o ApplicationIdle, lenh tu trinh phat o Input (chay truoc hai viec kia). SSD: cua so chinh 1,4-1,8 s (truoc 3,0-4,8), CPU ~3,2 s (truoc ~5), bam Cat khi C# chua chay ~3 s (truoc 4-6).
 - Thu bo cai that voi AppId rieng: cai, mo qua ca hai exe, cap nhat de khi trinh phat dang chay (WM_ENDSESSION -> tu dong), go sach va giu du lieu.

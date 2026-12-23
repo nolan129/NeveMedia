@@ -1,6 +1,6 @@
 # Phương án chuyển NeveMedia sang Rust
 
-> Trạng thái: **ĐÃ DUYỆT** (2026-12-23). Giai đoạn 1 xong, trình phát nằm trong bộ cài 1.0.12 (chưa phát hành); chi tiết ở `PROJECT_STATE.md`. Giai đoạn 0 còn lớp phủ trong suốt, chuyển sang đầu giai đoạn 4.
+> Trạng thái: **ĐÃ DUYỆT** (2026-12-23). Giai đoạn 1 xong, trình phát đã phát hành trong 1.0.12; chi tiết ở `PROJECT_STATE.md`. Giai đoạn 0 còn lớp phủ trong suốt, chuyển sang đầu giai đoạn 4.
 
 ## 1. Kết luận ngắn
 
