@@ -1,10 +1,16 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.15 (2026-12-24) - bo go cai dat dong app va khay truoc khi xoa
+- NeveMedia.iss (CloseRunningApp, Restart Manager): go cai dat khong con sot NeveMediaPlayer.exe khi khay dang chay. main = 1f2bd0b, ma ung dung giong 1.0.14.
+- Thu voi AppId rieng: cai bang kich ban 1.0.14, cap nhat len 1.0.15 khi app + khay dang chay, go ra sach; ban NeveMedia khac dang mo khong bi dong.
+- Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 0132709c..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh.
+- Chua thu: ban 1.0.13 DANG CHAY tu cap nhat (may chu du an van la 1.0.13), app tu mo lai (/RELAUNCH=1), UAC, go khi dang quay.
+
 ## Phat hanh v1.0.14 (2026-12-24) - khay va phim nong nhe, luon san sang, cong tac khong doi mau
 - Gom Rust giai doan 2 (muc duoi), sua mau cong tac, bo tuy chon CloseToTray. main = 10d82ab.
 - Thu bo cai voi AppId rieng (file dung ban phat hanh): 1.0.13 -> 1.0.14 khi khong chay; cai de khi C# + khay cung chay va khi chi co khay: Restart Manager tu dong ca hai, exit 0, khong doi khoi dong lai may, mo lai chay. Chua thu: ban 1.0.13 DANG CHAY tu cap nhat len 1.0.14, bo cai tu mo lai app (/RELAUNCH=1), UAC.
 - Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 01540d21..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh.
-- Loi nho cua 1.0.14: go cai dat khi khay dang chay thi con sot NeveMediaPlayer.exe va khay van chay. DA SUA trong ma (NeveMedia.iss, CloseRunningApp: bo go dong app, khay, worker qua Restart Manager truoc khi xoa file), CHUA phat hanh, co hieu luc tu ban ke tiep. Thu that voi AppId rieng: app + khay, chi khay, khong chay gi deu go sach, ban NeveMedia khac dang mo khong bi dong.
+- Loi nho cua 1.0.14: go cai dat khi khay dang chay thi con sot NeveMediaPlayer.exe va khay van chay; da sua o 1.0.15.
 
 ## Rust giai doan 2 (2026-12-23) - khay, phim nong, khoi dong cung Windows: XONG, nam trong 1.0.14
 - Khay la tien trinh rieng `NeveMediaPlayer.exe --tray` (rust/nm-app/src/tray.rs, hotkey.rs): bieu tuong, menu, phim nong, ~12 MB RAM (C# ~190-230 MB). C# (Services/TrayAgent.cs) noi vao qua pipe NeveMedia.Tray.<suffix>: khi C# chay thi C# giu phim nong, C# ket thuc thi khay lay lai. Khong co trinh phat ben canh (ban dev) thi C# tu hien khay nhu cu.
