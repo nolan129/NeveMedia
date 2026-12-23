@@ -118,3 +118,10 @@
 - Moi noi tim FFmpeg/ffprobe dung MediaToolLocator (Tools\ kem app truoc, PATH sau, luon tra ve file that chu khong phai symlink).
 - Khong duoc de loi cong cu ngoai lam mat ban quay: FFmpeg khong chay duoc thi xuat thang ban da quay.
 - Bo cai mo app qua explorer.exe, khong mo truc tiep (tranh ke thua RedirectionGuard). Khong tat RedirectionGuard cua bo cai.
+
+
+## Chuyen sang Rust tung phan (2026-12-23, chu du an duyet)
+- Theo Docs/RUST_MIGRATION_PLAN.md: trinh phat truoc, giu C# cho quay/AI/bien tap. Giao dien Slint, renderer software (nhe, khong can GPU cho UI); se xem lai neu lop phu/DPI khong dat.
+- Trinh phat Rust noi voi C# bang lenh "shellcmd" tren pipe single-instance san co (khong tao kenh moi); C# chi nhan danh sach action co dinh va kiem lai duong dan file. App C# van la noi duy nhat ghi metadata.sqlite.
+- Cua so video la HWND con bi vo hieu hoa (WS_DISABLED) de chuot/keo tha ve Slint; goi y nut va menu toc do dung loai goc cua Windows vi popup cua Slint bi video che.
+- Menu gan day cua Rust chi lay artifact Ready: khong bao gio phat capture.partial tu cache.

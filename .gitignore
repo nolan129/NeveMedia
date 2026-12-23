@@ -27,3 +27,5 @@ packaging/artifacts/
 
 # local verification output
 src/Desktop/artifacts/
+# Rust
+target/

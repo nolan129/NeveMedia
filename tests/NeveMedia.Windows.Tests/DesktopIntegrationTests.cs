@@ -175,6 +175,32 @@ public sealed class DesktopIntegrationTests
         BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(8), 1); frame[12] = 0xff;
         await Assert.ThrowsAsync<DecoderFallbackException>(() => SingleInstance.ReadRequestAsync(new MemoryStream(frame)));
     }
+    private static byte[] ShellFrame(string json)
+    {
+        var text = System.Text.Encoding.UTF8.GetBytes(json);
+        var frame = new byte[12 + text.Length]; "shellcmd"u8.CopyTo(frame);
+        BinaryPrimitives.WriteInt32LittleEndian(frame.AsSpan(8), text.Length); text.CopyTo(frame, 12);
+        return frame;
+    }
+    [Fact]
+    public async Task ShellCommandCarriesFileAndRange()
+    {
+        using var f = new SharingFixture(); await File.WriteAllTextAsync(f.SavePath, "video");
+        // Same shape as the Rust player writes (rust/nm-app/src/ipc.rs, requests_are_valid_json).
+        var json = $"{{\"action\":\"editor\",\"file\":{System.Text.Json.JsonSerializer.Serialize(f.SavePath)},\"tab\":\"trim\",\"startUs\":1,\"endUs\":2,\"durationUs\":9}}";
+        var (path, command) = await SingleInstance.ReadAsync(new MemoryStream(ShellFrame(json)));
+        Assert.Null(path);
+        Assert.Equal(new ShellRequest("editor", f.SavePath, "trim", 1, 2, 9), command);
+        Assert.Equal(new ShellRequest("live"), (await SingleInstance.ReadAsync(new MemoryStream(ShellFrame("{\"action\":\"live\"}")))).Command);
+    }
+    [Theory]
+    [InlineData("{}")] [InlineData("null")] [InlineData("[")] [InlineData("{\"action\":\"delete\"}")] [InlineData("{\"action\":\"settings\",\"tab\":\"x\"}")]
+    [InlineData("{\"action\":\"export-subtitled\"}")] [InlineData("{\"action\":\"editor\",\"startUs\":5}")] [InlineData("{\"action\":\"editor\",\"startUs\":5,\"endUs\":5}")]
+    public async Task ShellCommandRejectsAnythingUnexpected(string json)
+    { await Assert.ThrowsAsync<InvalidDataException>(() => SingleInstance.ReadAsync(new MemoryStream(ShellFrame(json)))); }
+    [Fact]
+    public async Task ShellCommandRejectsMissingFile()
+    { await Assert.ThrowsAsync<FileNotFoundException>(() => SingleInstance.ReadAsync(new MemoryStream(ShellFrame("{\"action\":\"editor\",\"file\":\"C:\\\\khong-co.mp4\"}")))); }
     [Fact]
     public async Task SecondInstanceForwardsPathAfterMalformedClient()
     {

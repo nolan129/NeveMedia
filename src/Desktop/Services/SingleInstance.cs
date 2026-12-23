@@ -30,7 +30,8 @@ internal sealed class SingleInstance : IDisposable
         catch (AbandonedMutexException) { IsPrimary = true; }
     }
     public void Listen(Action activate) => Listen(_ => activate());
-    public void Listen(Action<string?> activate)
+    public void Listen(Action<string?> activate) => Listen(activate, null);
+    public void Listen(Action<string?> activate, Action<ShellRequest>? command)
     {
         if (!IsPrimary || listener is not null) throw new InvalidOperationException("Only the primary may start one activation listener.");
         listener = Task.Run(async () =>
@@ -44,8 +45,10 @@ internal sealed class SingleInstance : IDisposable
                 await server.WaitForConnectionAsync(lifetime.Token);
                 using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 readTimeout.CancelAfter(TimeSpan.FromSeconds(2));
-                var path = await ReadRequestAsync(server, readTimeout.Token);
-                activate(path);
+                var (path, request) = await ReadAsync(server, readTimeout.Token);
+                if (request is null) activate(path);
+                else if (command is not null) command(request);
+                else throw new InvalidDataException("Shell commands are not accepted here.");
                 await server.WriteAsync(new byte[] { 1 }, readTimeout.Token);
                 await server.FlushAsync(readTimeout.Token);
             }
@@ -108,19 +111,23 @@ internal sealed class SingleInstance : IDisposable
         bytes.CopyTo(request, 12);
         return request;
     }
-    internal static async Task<string?> ReadRequestAsync(Stream stream, CancellationToken cancellationToken = default)
+    internal static async Task<string?> ReadRequestAsync(Stream stream, CancellationToken cancellationToken = default) =>
+        (await ReadAsync(stream, cancellationToken).ConfigureAwait(false)).Path;
+    internal static async Task<(string? Path, ShellRequest? Command)> ReadAsync(Stream stream, CancellationToken cancellationToken = default)
     {
         var header = new byte[8];
         await stream.ReadExactlyAsync(header, cancellationToken).ConfigureAwait(false);
-        if (header.AsSpan().SequenceEqual("activate"u8)) return null;
-        if (!header.AsSpan().SequenceEqual("openfile"u8)) throw new InvalidDataException("Unknown activation command.");
+        if (header.AsSpan().SequenceEqual("activate"u8)) return (null, null);
+        bool command = header.AsSpan().SequenceEqual("shellcmd"u8);
+        if (!command && !header.AsSpan().SequenceEqual("openfile"u8)) throw new InvalidDataException("Unknown activation command.");
         var size = new byte[4];
         await stream.ReadExactlyAsync(size, cancellationToken).ConfigureAwait(false);
         var length = BinaryPrimitives.ReadInt32LittleEndian(size);
         if (length is <= 0 or > MaxPathBytes) throw new InvalidDataException("Activation path outside payload bounds.");
         var payload = new byte[length];
         await stream.ReadExactlyAsync(payload, cancellationToken).ConfigureAwait(false);
-        return ValidateFilePath(StrictUtf8.GetString(payload));
+        var text = StrictUtf8.GetString(payload);
+        return command ? (null, ShellRequest.Parse(text)) : (ValidateFilePath(text), null);
     }
     public void Dispose()
     {

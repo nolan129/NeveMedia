@@ -1,5 +1,20 @@
 # PROJECT_STATE
 
+## Rust giai doan 1 (2026-12-23) - trinh phat DA VIET, co ban dung thu; CHUA phat hanh (ma o nhanh rust-player, chua gop main)
+- rust/: nm-player (libmpv nap dong, 1 luong giu moi lenh mpv), nm-storage (chi doc metadata.sqlite + player-recent.txt rieng), nm-app = NeveMediaPlayer.exe (17 MB; Slint 1.19.1 renderer software, video trong HWND con, menu that cua Windows).
+- Du: mo/keo tha/gan day, phat, tua, tung khung, toc do, lap, track tieng/phu de, tai phu de, ti le, luon tren cung, chup khung, toan man hinh tu an thanh dieu khien, chon doan vao/ra, phim tat nhu ban C#, 1 cua so duy nhat.
+- Noi voi C#: lenh "shellcmd" (JSON) tren pipe SingleInstance (ShellRequest.cs, ShellRequestRunner.cs): capture, live, settings, models, recent, batch, editor, subtitles, export-subtitled, opened. App C# chua chay thi mo bang --tray. Ban C# cu (<=1.0.11) khong hieu lenh => chi mo file/dua cua so len.
+- Sua loi co san cua C#: lan dau mo cua so Cat bi mat doan da chon (MediaEditorGateway.Open doc PendingRange sau khi view moi da xoa).
+- Do tren SSD, video 1080p: khung hinh dau 0,74-0,78 s (may ban 0,8-1,0; lan chay dau 1,4); RAM ~170 MB (C# ~300), khong mo video 38 MB; CPU 10 s phat 0,8-1,1 s (C# 1,5).
+- Test: Rust 19 dat; C# 1.961 dat, 0 loi, 11 bo qua (opt-in). Da chay that noi 2 app bang ban C# rieng (du lieu rieng): Cat dung doan, Cai dat, Phu de, Hang doi, Xuat phu de deu mo.
+- CHUA thu: keo tha that, luu khung qua hop thoai that, man hinh that o DPI 150% (chi gia lap 1,5), Unikey that, lop phu trong suot (chuyen sang dau giai doan 4), noi voi app 1.0.11 that dang chay (chi gia lap).
+- Da biet: chuc nang goi sang C# van hien ca cua so chinh C#; phu de AI tao xong phai tu tai vao trinh phat Rust.
+- Ban dung thu: C:\Users\sonnt\NeveMedia-Rust-thu (ngoai repo).
+## Kiem tra khoi dong cham + phuong an Rust (2026-12-23) - CHUA sua ma nguon
+- NGUY CO: o E: (Hitachi HTS543225A7A384, chua ca ban cai lan repo nay) bi Windows bao Predictive Failure; 15 canh bao disk event 52 trong 30 ngay. Can sao luu va chuyen khoi o nay.
+- Nguyen nhan mo video lan dau cham, theo thu tu anh huong: (1) app cai tren o E: la HDD cu: lan chay dau 46 s, cung ban do tren SSD C: ~4-8 s. (2) Ma khoi dong lam tuan tu truoc khi hien cua so: tao ContextMenuStrip/NotifyIcon ~0,55 s (DesktopHost), quet thiet bi am thanh + tien trinh cho phu de live ~0,75 s (CompositionRoot, live.RefreshAsync). (3) Ban phat hanh khong bat ReadyToRun: JIT ~5.000 phuong thuc, ~1 s CPU. (4) libmpv 116 MB nap lan dau: 2-3 s tren HDD.
+- Ban thu (thu muc tam, da bo): hoan (2) toi sau khi hien cua so, bat ReadyToRun, kiem single-instance truoc khi nap WPF, nap truoc libmpv => SSD 3,1 -> 2,1 s, CPU 3,9 -> 2,6 s. Khong cai thien lan chay dau tren HDD. Chua chay bo test voi ban thu.
+- Phuong an Rust: Docs/RUST_MIGRATION_PLAN.md (de xuat, cho duyet). Rust toi gian + libmpv: ~0,8 s, RAM ~150 MB (ban hien tai ~300 MB).
 ## Phat hanh v1.0.11 (2026-12-23) - quay xong khong mo duoc video, bao 'untrusted mount point' + canh bao 80% sai
 - Nguyen nhan (tai hien duoc): Inno Setup 6.7 bat Windows RedirectionGuard cho chinh no, app do bo cai mo lai ke thua co nay (PID cua chu du an: flags=1) => khong di qua duoc symlink WinGet\Links\ffmpeg.exe (loi 448). RecordingFinalizer (Recorder.Worker) chi tim FFmpeg trong PATH, bo qua ban kem app o Tools\.
 - Sua: MediaToolLocator (moi, chung cho worker va FfmpegLocator): Tools\ cua app truoc (worker chay tu <app>\Recorder), roi PATH; symlink duoc giai tung nac thanh file that. FFmpeg/ffprobe khong khoi dong duoc => van xuat MP4 (fragmented) thay vi mat ban quay. NeveMedia.iss mo app qua explorer.exe (khong ke thua co).

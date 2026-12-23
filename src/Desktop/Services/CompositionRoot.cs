@@ -80,12 +80,23 @@ internal sealed class CompositionRoot : IDisposable
             var dispatcher = System.Windows.Application.Current.Dispatcher;
             string? pendingPath = activationPath;
             bool pendingActivation = false;
+            var pendingCommands = new List<ShellRequest>();
+            async Task RunShellRequest(ShellRequest request)
+            {
+                try { await request.Run(model!, interaction); }
+                catch (Exception error) when (request.Action == "opened") { System.Diagnostics.Trace.WriteLine(error); }
+                catch (Exception error) { interaction.ShowMain(); model!.ReportError(error); }
+            }
             instance.Listen(path => dispatcher.BeginInvoke(() =>
             {
                 if (model is null || System.Windows.Application.Current.MainWindow is null)
                 { pendingActivation = true; if (path is not null) pendingPath = path; return; }
                 try { interaction.ShowMain(); if (path is not null) model.OpenMedia(path); }
                 catch (Exception error) { model.ReportError(error); }
+            }), request => dispatcher.BeginInvoke(() =>
+            {
+                if (model is null || System.Windows.Application.Current.MainWindow is null) pendingCommands.Add(request);
+                else _ = RunShellRequest(request);
             }));
             storage = await RecordingStorage.Current;
             clipboardApi = new NativeClipboardApi();
@@ -251,6 +262,7 @@ internal sealed class CompositionRoot : IDisposable
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();
             if (pendingPath is not null) model.OpenMedia(pendingPath);
+            foreach (var request in pendingCommands) _ = RunShellRequest(request);
             if (args.Contains("--capture-demo")) _ = dispatcher.BeginInvoke(capture.Open);
         }
         catch (Exception error)

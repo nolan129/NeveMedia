@@ -1,0 +1,13 @@
+import { Slider, LineEdit, Button } from "std-widgets.slint";
+export component Main inherits Window {
+  title: "NeveMedia Slint PoC"; preferred-width: 1000px; preferred-height: 760px; background: #151924;
+  out property <length> vx: video.x; out property <length> vy: video.y; out property <length> vw: video.width; out property <length> vh: video.height;
+  callback geometry(); in-out property <string> typed <=> edit.text; in property <string> time: "0:00 / 0:15";
+  public function focus-edit() { edit.focus(); }
+  MenuBar { Menu { title: "Tệp"; MenuItem { title: "Mở file…"; } MenuSeparator {} MenuItem { title: "Thoát"; } } Menu { title: "Phát lại"; MenuItem { title: "Tốc độ"; } } }
+  video := Rectangle { x: 8px; y: 8px; width: root.width - 16px; height: root.height - 116px; background: black; border-radius: 8px;
+    changed width => { root.geometry(); } changed height => { root.geometry(); } }
+  VerticalLayout { y: root.height - 100px; height: 100px; padding: 12px; spacing: 6px;
+    Slider { minimum: 0; maximum: 100; value: 30; }
+    HorizontalLayout { spacing: 10px; Button { text: "Phát"; } Text { text: root.time; color: white; vertical-alignment: center; } edit := LineEdit { placeholder-text: "Gõ tiếng Việt: Đường dẫn, thuật ngữ…"; } } }
+}

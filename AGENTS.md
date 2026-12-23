@@ -8,3 +8,4 @@
 - Cấu trúc mã: theo mục 11.5 đặc tả (`src/`, `native/`, `workers/`, `contracts/`, `tests/`, `packaging/`).
 - Quy ước: UI/ViewModel không gọi trực tiếp FFmpeg, xóa cache hay sửa clipboard; không xóa file `UserSaved`/`ImportedReference`; không ghi đè artifact đã chia sẻ; AI không được block recorder.
 - Build: `dotnet build NeveMedia.sln` (SDK 10.0.x, Windows).
+- Rust (`rust/`, trình phát mới, theo `Docs/RUST_MIGRATION_PLAN.md`): chạy `cargo test` / `cargo build --release -p nm-app` trong `rust/`, đặt `CARGO_TARGET_DIR` trên ổ C:. Test phát thật cần `NM_LIBMPV` và `NM_FFMPEG`, thiếu thì tự bỏ qua. Rust chỉ đọc `metadata.sqlite`; mọi ghi đi qua C#.

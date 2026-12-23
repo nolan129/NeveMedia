@@ -1,0 +1,345 @@
+import { Palette } from "std-widgets.slint";
+
+export struct Choice { id: string, title: string, checked: bool }
+
+global Theme {
+    out property <color> text: #F4F4FA;
+    out property <color> muted: #B1B5C6;
+    out property <color> line: #383D50;
+    out property <color> hover: #2B3041;
+    out property <color> pressed: #433B7C;
+    out property <color> accent: #8664F5;
+    out property <color> accent-light: #A68BFF;
+    out property <color> danger: #F17883;
+}
+
+// Tooltips are native windows: anything Slint draws would be hidden behind the video.
+export global Tip {
+    callback show(string, length, length);
+    callback hide();
+}
+
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <string> tip;
+    in property <bool> enabled: true;
+    out property <bool> has-hover: ta.has-hover;
+    callback clicked();
+    width: label != "" ? 44px : 32px;
+    height: 32px;
+    border-radius: 6px;
+    background: !enabled ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: button;
+    accessible-label: tip;
+    accessible-enabled: enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    Text {
+        text: root.label != "" ? root.label : root.icon;
+        font-family: root.label != "" ? "Segoe UI" : "Segoe MDL2 Assets";
+        font-size: root.label != "" ? 13px : 15px;
+        color: root.enabled ? Theme.text : Theme.muted.with-alpha(0.45);
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { Tip.hide(); root.clicked(); }
+        changed has-hover => { if (!self.has-hover) { Tip.hide(); } }
+    }
+    Timer {
+        interval: 600ms;
+        running: ta.has-hover && !ta.pressed && root.tip != "";
+        triggered => { Tip.show(root.tip, root.absolute-position.x + root.width / 2, root.absolute-position.y); }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <string> name;
+    in property <float> value;
+    in property <bool> enabled: true;
+    in property <float> mark-start;
+    in property <float> mark-end;
+    in property <bool> has-mark;
+    out property <bool> dragging: ta.pressed;
+    out property <bool> has-hover: ta.has-hover;
+    callback moved(float);
+    callback released(float);
+    callback step(float);
+    property <float> drag;
+    property <float> shown: clamp(ta.pressed ? drag : value, 0, 1);
+    property <length> inner: max(1px, self.width - 14px);
+    function at(x: length) -> float { return clamp((x - 7px) / inner, 0, 1); }
+    height: 20px;
+    accessible-role: slider;
+    accessible-label: name;
+    accessible-value: round(shown * 100);
+    Rectangle {
+        x: 7px; width: root.inner; height: 4px; border-radius: 2px; background: Theme.line;
+        Rectangle { x: 0; width: parent.width * root.shown; border-radius: 2px; background: root.enabled ? Theme.accent : Theme.line; }
+    }
+    if root.has-mark: Rectangle {
+        x: 7px + root.inner * root.mark-start; width: max(2px, root.inner * (root.mark-end - root.mark-start));
+        height: 10px; border-radius: 2px; background: Theme.accent-light.with-alpha(0.45); border-width: 1px; border-color: Theme.accent-light;
+    }
+    if root.enabled: Rectangle {
+        property <length> size: ta.has-hover || ta.pressed ? 14px : 12px;
+        x: 7px + root.inner * root.shown - self.size / 2; width: size; height: size; border-radius: size / 2;
+        background: ta.has-hover || ta.pressed ? Theme.accent-light : Theme.accent;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) { root.drag = root.at(self.mouse-x); root.moved(root.drag); }
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) { root.released(root.drag); }
+        }
+        moved => { if (self.pressed) { root.drag = root.at(self.mouse-x); root.moved(root.drag); } }
+        scroll-event(event) => { root.step(event.delta-y > 0 ? 1 : -1); accept }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <string> caption: "NeveMedia";
+    title: caption;
+    icon: @image-url("../../../src/Desktop/Assets/NeveMedia-256.png");
+    preferred-width: 1000px;
+    preferred-height: 760px;
+    min-width: 820px;
+    min-height: 620px;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    background: fullscreen ? black : @linear-gradient(180deg, #1D2230 0%, #10131B 100%);
+
+    in property <bool> has-media;
+    in property <bool> has-file;
+    in property <bool> playing;
+    in property <bool> desktop-ready: true;
+    in property <float> position;
+    in property <string> time: "0:00 / 0:00";
+    in property <float> volume: 1;
+    in property <string> speed: "1x";
+    in property <string> status;
+    in property <bool> status-error;
+    in property <string> in-tip;
+    in property <string> out-tip;
+    in property <string> cut-tip;
+    in property <bool> has-selection;
+    in property <float> selection-start;
+    in property <float> selection-end;
+    in property <bool> fullscreen;
+    in property <bool> controls-visible: true;
+    // MenuItem flips these itself; the application puts the real state back after every command.
+    in-out property <bool> looping;
+    in-out property <bool> mute;
+    in-out property <bool> fullscreen-check;
+    in-out property <bool> topmost;
+    in property <[Choice]> recent;
+    in property <[Choice]> speeds;
+    in property <[Choice]> aspects;
+    in property <[Choice]> audio;
+    in property <[Choice]> subtitles;
+
+    callback command(string);
+    callback key(string, bool, bool, bool) -> bool;
+    callback scrub(float);
+    callback seek(float);
+    callback set-volume(float);
+    callback speed-menu(length, length);
+    callback layout-changed();
+
+    out property <length> video-x: video.x;
+    out property <length> video-y: video.y;
+    out property <length> video-width: video.width;
+    out property <length> video-height: video.height;
+
+    init => { Palette.color-scheme = ColorScheme.dark; keys.focus(); }
+
+    MenuBar {
+        visible: !root.fullscreen;
+        Menu {
+            title: "&Tệp";
+            MenuItem { title: "Mở file…\u{9}Ctrl+O"; activated => { root.command("open"); } }
+            Menu {
+                title: "Mở gần đây";
+                for file in root.recent: MenuItem { title: file.title; enabled: file.id != ""; activated => { root.command(file.id); } }
+                MenuSeparator { }
+                MenuItem { title: "Xem tất cả file gần đây…"; activated => { root.command("desktop:recent"); } }
+            }
+            MenuItem { title: "Đóng file\u{9}Ctrl+W"; enabled: root.has-file; activated => { root.command("close"); } }
+            MenuSeparator { }
+            MenuItem { title: "Chụp / quay màn hình"; activated => { root.command("desktop:capture"); } }
+            MenuSeparator { }
+            MenuItem { title: "Thoát"; activated => { root.command("exit"); } }
+        }
+        Menu {
+            title: "&Phát lại";
+            MenuItem { title: "Phát / Tạm dừng\u{9}Space"; enabled: root.has-media; activated => { root.command("toggle"); } }
+            MenuItem { title: "Dừng"; enabled: root.has-media; activated => { root.command("stop"); } }
+            MenuSeparator { }
+            MenuItem { title: "Tua lui 5 giây\u{9}←"; enabled: root.has-media; activated => { root.command("back"); } }
+            MenuItem { title: "Tua tới 5 giây\u{9}→"; enabled: root.has-media; activated => { root.command("forward"); } }
+            MenuItem { title: "Khung hình trước\u{9},"; enabled: root.has-media; activated => { root.command("prev-frame"); } }
+            MenuItem { title: "Khung hình sau\u{9}."; enabled: root.has-media; activated => { root.command("next-frame"); } }
+            MenuSeparator { }
+            Menu {
+                title: "Tốc độ";
+                enabled: root.has-media;
+                for item in root.speeds: MenuItem { title: item.title; checkable: true; checked: item.checked; activated => { root.command(item.id); } }
+            }
+            MenuItem { title: "Lặp lại"; checkable: true; checked <=> root.looping; activated => { root.command("loop"); } }
+            MenuSeparator { }
+            MenuItem { title: "Chụp khung hình…"; enabled: root.has-media; activated => { root.command("capture"); } }
+        }
+        Menu {
+            title: "Âm th&anh";
+            MenuItem { title: "Tăng âm lượng\u{9}↑"; activated => { root.command("vol-up"); } }
+            MenuItem { title: "Giảm âm lượng\u{9}↓"; activated => { root.command("vol-down"); } }
+            MenuItem { title: "Tắt tiếng\u{9}M"; checkable: true; checked <=> root.mute; activated => { root.command("mute"); } }
+            MenuSeparator { }
+            Menu {
+                title: "Track âm thanh";
+                enabled: root.has-media;
+                for item in root.audio: MenuItem { title: item.title; checkable: true; checked: item.checked; activated => { root.command(item.id); } }
+            }
+        }
+        Menu {
+            title: "&Video";
+            MenuItem { title: "Toàn màn hình\u{9}F / Enter"; checkable: true; checked <=> root.fullscreen-check; activated => { root.command("fullscreen"); } }
+            MenuItem { title: "Luôn ở trên cùng"; checkable: true; checked <=> root.topmost; activated => { root.command("topmost"); } }
+            MenuSeparator { }
+            Menu {
+                title: "Tỉ lệ khung hình";
+                enabled: root.has-media;
+                for item in root.aspects: MenuItem { title: item.title; checkable: true; checked: item.checked; activated => { root.command(item.id); } }
+            }
+        }
+        Menu {
+            title: "Phụ &đề";
+            Menu {
+                title: "Track phụ đề";
+                enabled: root.has-media;
+                for item in root.subtitles: MenuItem { title: item.title; checkable: true; checked: item.checked; activated => { root.command(item.id); } }
+            }
+            MenuItem { title: "Tải phụ đề từ file…"; enabled: root.has-media; activated => { root.command("load-subtitle"); } }
+            MenuSeparator { }
+            MenuItem { title: "Tạo / chỉnh sửa phụ đề AI cho video này…"; enabled: root.has-media; activated => { root.command("desktop:subtitles"); } }
+            MenuItem { title: "Xuất video có phụ đề…"; enabled: root.has-media; activated => { root.command("desktop:export-subtitled"); } }
+            MenuSeparator { }
+            MenuItem { title: "Phụ đề trực tiếp\u{9}Ctrl+Alt+L"; activated => { root.command("desktop:live"); } }
+            MenuItem { title: "Tạo phụ đề cho file khác…"; activated => { root.command("desktop:other-subtitles"); } }
+        }
+        Menu {
+            title: "&Công cụ";
+            MenuItem { title: "Hàng đợi hàng loạt…"; activated => { root.command("desktop:batch"); } }
+            MenuItem { title: "Nén / Cắt / Chuyển đổi…"; activated => { root.command("desktop:editor"); } }
+            MenuItem { title: "File gần đây…"; activated => { root.command("desktop:recent"); } }
+            MenuItem { title: "Model & Tài nguyên AI…"; activated => { root.command("desktop:models"); } }
+        }
+        Menu {
+            title: "Cài đặ&t";
+            MenuItem { title: "Mở cài đặt…\u{9}Ctrl+,"; activated => { root.command("desktop:settings"); } }
+        }
+        Menu {
+            title: "Trợ &giúp";
+            MenuItem { title: "Phím tắt"; activated => { root.command("desktop:hotkeys"); } }
+            MenuItem { title: "Giới thiệu"; activated => { root.command("desktop:about"); } }
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.modifiers.control, event.modifiers.alt, event.modifiers.shift) ? accept : reject
+        }
+    }
+
+    property <length> edge: fullscreen ? 0px : 12px;
+    property <length> controls-height: controls-visible ? controls.preferred-height : 0px;
+
+    video := Rectangle {
+        x: root.edge;
+        y: root.edge;
+        width: root.width - 2 * root.edge;
+        height: max(1px, root.height - root.edge - root.controls-height);
+        background: black;
+        border-width: root.fullscreen ? 0px : 1px;
+        border-color: Theme.line;
+        changed width => { root.layout-changed(); }
+        changed height => { root.layout-changed(); }
+        changed x => { root.layout-changed(); }
+        changed y => { root.layout-changed(); }
+        if !root.has-file: Text {
+            text: "Kéo thả video vào đây hoặc Tệp > Mở file… (Ctrl+O)";
+            color: Theme.muted;
+            font-size: 14px;
+        }
+        TouchArea { double-clicked => { root.command(root.has-file ? "fullscreen" : "open"); } }
+    }
+
+    controls := VerticalLayout {
+        visible: root.controls-visible;
+        x: 0;
+        y: root.height - self.preferred-height;
+        width: root.width;
+        height: self.preferred-height;
+        padding-left: 12px; padding-right: 12px; padding-top: 6px; padding-bottom: 10px;
+        spacing: 4px;
+        Bar {
+            name: "Vị trí phát";
+            enabled: root.has-media;
+            value: root.position;
+            has-mark: root.has-selection;
+            mark-start: root.selection-start;
+            mark-end: root.selection-end;
+            moved(v) => { root.scrub(v); }
+            released(v) => { root.seek(v); }
+            step(d) => { root.command(d > 0 ? "forward" : "back"); }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            IconButton {
+                icon: root.playing ? "\u{E769}" : "\u{E768}";
+                tip: root.playing ? "Tạm dừng (Space)" : "Phát (Space)";
+                enabled: root.has-media;
+                clicked => { root.command("toggle"); }
+            }
+            IconButton { icon: "\u{E71A}"; tip: "Dừng và về đầu"; enabled: root.has-media; clicked => { root.command("stop"); } }
+            mute-button := IconButton {
+                icon: root.mute ? "\u{E74F}" : "\u{E767}";
+                tip: root.mute ? "Bật tiếng (M)" : "Tắt tiếng (M)";
+                clicked => { root.command("mute"); }
+            }
+            Rectangle {
+                width: mute-button.has-hover || volume-bar.has-hover || volume-bar.dragging ? 104px : 0px;
+                animate width { duration: 120ms; easing: ease-out; }
+                clip: true;
+                volume-bar := Bar {
+                    x: 0; width: 104px;
+                    name: "Âm lượng";
+                    value: root.volume;
+                    moved(v) => { root.set-volume(v); }
+                    released(v) => { root.set-volume(v); }
+                    step(d) => { root.command(d > 0 ? "vol-up" : "vol-down"); }
+                }
+            }
+            Text { text: root.time; color: Theme.text; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            IconButton { label: "["; tip: root.in-tip; enabled: root.has-media; clicked => { root.command("mark-in"); } }
+            IconButton { label: "]"; tip: root.out-tip; enabled: root.has-media; clicked => { root.command("mark-out"); } }
+            IconButton { icon: "\u{E8C6}"; tip: root.cut-tip; enabled: root.has-selection; clicked => { root.command("desktop:cut"); } }
+            speed-button := IconButton {
+                label: root.speed; tip: "Tốc độ phát"; enabled: root.has-media;
+                clicked => { root.speed-menu(self.absolute-position.x + self.width, self.absolute-position.y); }
+            }
+            IconButton {
+                icon: root.fullscreen ? "\u{E73F}" : "\u{E740}";
+                tip: root.fullscreen ? "Thoát toàn màn hình (Esc)" : "Toàn màn hình (F)";
+                clicked => { root.command("fullscreen"); }
+            }
+        }
+        if root.status != "": Text {
+            text: root.status;
+            color: root.status-error ? Theme.danger : Theme.muted;
+            overflow: elide;
+        }
+    }
+}

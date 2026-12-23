@@ -111,12 +111,12 @@ public sealed class MediaEditorGateway
         var gateway = For(shell);
         if (gateway.Editor?.IsBusy == true) throw new InvalidOperationException("Đang xử lý video. Hãy đợi hoặc hủy tác vụ trước.");
         if (startUs.HasValue && endUs.HasValue) EditorTime.ValidateRange(startUs.Value, endUs.Value, source.Artifact.DurationMicroseconds);
-        gateway.PendingSource = source;
-        gateway.PendingRange = startUs.HasValue && endUs.HasValue ? (startUs.Value, endUs.Value) : null;
+        (long Start, long End)? range = startUs.HasValue && endUs.HasValue ? (startUs.Value, endUs.Value) : null;
+        gateway.PendingSource = source; gateway.PendingRange = range;
         shell.OpenWindow(tab == 1 ? "editor:trim" : "editor:compress");
         if (gateway.Editor is { } editor)
         {
-            editor.TabIndex = tab; editor.Load(source, gateway.PendingRange);
+            editor.TabIndex = tab; editor.Load(source, range); // a view created just now has already consumed PendingRange
             gateway.PendingSource = null; gateway.PendingRange = null;
         }
     }
