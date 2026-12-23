@@ -6,13 +6,14 @@
 
   What goes into the installer:
     - Desktop publish (self-contained, incl. NAudio.Wasapi and the x64 Tesseract/Leptonica OCR DLLs; tessdata is NOT bundled).
+    - NeveMediaPlayer.exe (Rust video player from rust/, built with cargo) + licenses\rust-crates.txt.
     - Recorder\ (self-contained Recorder worker) + libmpv-2.dll from poc/PoC2-Mpv/deps.
     - Tools\ffmpeg.exe + Tools\ffprobe.exe (-FfmpegSource <dir>, e.g. the bin\ of a gyan.dev "essentials" build; else PATH/WinGet).
     - workers\ai\ Python sources only (the Python runtime and AI models are created/downloaded on demand, never bundled).
     - LICENSE, README.md, THIRD_PARTY_NOTICES.md.
   The installer lets the user pick the install folder (see packaging/installer/NeveMedia.iss).
 
-  Requirements: .NET 10 SDK, Inno Setup 6.5+ (ISCC.exe; searched in -IsccPath, PATH, %LOCALAPPDATA%\Programs and Program Files).
+  Requirements: .NET 10 SDK, Rust (stable, MSVC toolchain), Inno Setup 6.5+ (ISCC.exe; searched in -IsccPath, PATH, %LOCALAPPDATA%\Programs and Program Files).
   Uses --artifacts-path so it never fights with a running IDE/test build over src/**/bin|obj.
   Packaging notes: packaging/README-build.md
 #>
@@ -57,13 +58,31 @@ function Resolve-HostTool([string]$name) {
 Write-Host "== Version $Version"
 Write-Host '== Publish Desktop (self-contained win-x64)'
 dotnet publish "$root/src/Desktop/NeveMedia.Desktop.csproj" -c Release -r win-x64 --self-contained true `
-    --artifacts-path "$art/desktop" -o $app -p:DebugType=none -p:DebugSymbols=false -p:SkipRecorderWorkerCopy=true -p:Version=$Version
+    --artifacts-path "$art/desktop" -o $app -p:DebugType=none -p:DebugSymbols=false -p:SkipRecorderWorkerCopy=true -p:PublishReadyToRun=true -p:Version=$Version
 if ($LASTEXITCODE) { throw 'Desktop publish failed' }
 
 Write-Host '== Publish Recorder worker (self-contained, next to the app in Recorder\)'
 dotnet publish "$root/src/Recorder.Worker/NeveMedia.Recorder.Worker.csproj" -c Release -r win-x64 --self-contained true `
     -p:Platform=x64 --artifacts-path "$art/worker" -o (Join-Path $app 'Recorder') -p:DebugType=none -p:DebugSymbols=false -p:Version=$Version
 if ($LASTEXITCODE) { throw 'Worker publish failed' }
+
+Write-Host '== Build the Rust player'
+$cargo = (Get-Command cargo -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source)
+if (-not $cargo) { $cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe' }
+if (-not (Test-Path -LiteralPath $cargo)) { throw 'cargo not found. Install Rust (winget install Rustlang.Rustup).' }
+$rust = Join-Path $root 'rust'
+$rustTarget = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $art 'rust' }
+$rustVersion = [regex]::Match((Get-Content -LiteralPath (Join-Path $rust 'Cargo.toml') -Raw), '(?m)^version\s*=\s*"([^"]+)"').Groups[1].Value
+if ($rustVersion -ne $Version) { throw "rust/Cargo.toml has version $rustVersion, expected $Version." }
+Push-Location $rust   # cargo reads the toolchain and lock file from here
+try {
+    & $cargo build --release --locked -p nm-app --target-dir $rustTarget
+    if ($LASTEXITCODE) { throw 'Rust player build failed' }
+    $metadata = & $cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json -AsHashtable
+    if ($LASTEXITCODE) { throw 'cargo metadata failed' }
+} finally { Pop-Location }
+Copy-Item -LiteralPath (Join-Path $rustTarget 'release/NeveMediaPlayer.exe') $app -Force
+& (Join-Path $PSScriptRoot 'Write-RustNotices.ps1') -Metadata $metadata -OutputPath (Join-Path $app 'licenses\rust-crates.txt')
 
 $mpv = Join-Path $root 'poc/PoC2-Mpv/deps/libmpv-2.dll'
 if (-not (Test-Path -LiteralPath $mpv)) {
@@ -130,6 +149,8 @@ function Require-PackageItem([string]$relative, [string]$why) {
     if (-not (Test-Path -LiteralPath (Join-Path $app $relative))) { $missing.Add("$relative  ($why)") }
 }
 Require-PackageItem 'NeveMedia.Desktop.exe' 'app entry point'
+Require-PackageItem 'NeveMediaPlayer.exe' 'video player'
+Require-PackageItem 'licenses\rust-crates.txt' 'licenses of the Rust libraries in the player'
 Require-PackageItem 'LICENSE' 'MIT license'
 Require-PackageItem 'THIRD_PARTY_NOTICES.md' 'third-party notices (GPL components)'
 Require-PackageItem 'README.md' 'readme'

@@ -30,6 +30,7 @@
     <Compile Include="..\..\src\Desktop\Services\Sharing\*.cs" Link="Desktop\Sharing\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Desktop\Services\SingleInstance.cs" Link="Desktop\SingleInstance.cs" />
     <Compile Include="..\..\src\Desktop\Services\ShellRequest.cs" Link="Desktop\ShellRequest.cs" />
+    <Compile Include="..\..\src\Desktop\Services\PlayerHandoff.cs" Link="Desktop\PlayerHandoff.cs" />
     <Compile Include="..\..\src\Desktop\Services\NativeMethods.cs" Link="Desktop\NativeMethods.cs" />
     <Compile Include="..\..\src\Desktop\ViewModels\MainIntegration.cs" Link="Desktop\MainIntegration.cs" />
     <Compile Include="..\..\src\Desktop\ViewModels\ResultActions.cs" Link="Desktop\ResultActions.cs" />

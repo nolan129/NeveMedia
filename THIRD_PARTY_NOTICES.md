@@ -10,6 +10,8 @@ under the GPL; see below.
 |---|---|---|---|
 | FFmpeg (gyan.dev "essentials" build) | compress / cut / convert / subtitle burn-in, run as a separate process | **GPL-3.0** (build is configured with `--enable-gpl`) | <https://www.gyan.dev/ffmpeg/builds/> · source: <https://ffmpeg.org/download.html> |
 | libmpv (shinchiro mpv-winbuild) | video player engine, loaded as `libmpv-2.dll` | **GPL-2.0-or-later** (the published dev builds link GPL components) | <https://github.com/shinchiro/mpv-winbuild-cmake> · source: <https://github.com/mpv-player/mpv> |
+| Slint 1.19.1 | user interface of the video player `NeveMediaPlayer.exe` | **GPL-3.0-only** (one of the licenses Slint offers) | <https://github.com/slint-ui/slint> |
+| Other Rust crates in `NeveMediaPlayer.exe` | windowing, storage, system calls | MIT / Apache-2.0 / BSD / Zlib and similar; full list with texts in `licenses\rust-crates.txt` of the installation | <https://crates.io> |
 | ScreenRecorderLib 7.0.1 | screen/audio capture and encoding | MIT | <https://github.com/sskodje/ScreenRecorderLib> |
 | WPF-UI 4.3.0 | user interface controls | MIT | <https://github.com/lepoco/wpfui> |
 | NAudio (NAudio.Wasapi 2.2.1) | WASAPI audio capture for live subtitles | MIT | <https://github.com/naudio/NAudio> |
@@ -18,7 +20,8 @@ under the GPL; see below.
 | Microsoft.Data.Sqlite, System.Security.Cryptography.ProtectedData, .NET runtime | storage, key protection, runtime | MIT | <https://github.com/dotnet> |
 
 Because the installer ships the GPL components above unmodified, the corresponding source code is available from the
-upstream links in the table. The MIT-licensed NeveMedia code is combined with them as separate programs/libraries;
+upstream links in the table. `NeveMediaPlayer.exe` as a binary is distributed under GPL-3.0 because it links Slint and loads
+libmpv; its complete source is in [`rust/`](https://github.com/nolan129/NeveMedia/tree/main/rust) (MIT). The other MIT-licensed NeveMedia code is combined with them as separate programs/libraries;
 redistribution of the installer must keep these notices and honour the GPL for those components.
 
 ## Downloaded on demand (not bundled)

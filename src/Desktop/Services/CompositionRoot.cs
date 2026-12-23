@@ -55,7 +55,7 @@ internal sealed class CompositionRoot : IDisposable
                 await DesktopVerification.Run(output, args.Contains("--render-check"), args.Contains("--update-only"));
                 System.Windows.Application.Current.Shutdown(0); return;
             }
-            instance = new();
+            instance = Program.Instance ?? new();
             string? activationPath = null;
             Exception? activationError = null;
             bool startInTray = args.Contains("--tray");
@@ -232,7 +232,13 @@ internal sealed class CompositionRoot : IDisposable
                 translationSettings.PropertyChanged += LiveTranslationChanged;
                 UpdateLiveEngine();
                 liveOverlay = new(live, liveOverlaySettings);
-                await live.RefreshAsync();
+                // Listing audio devices and applications takes most of a second and only the live subtitle window needs it.
+                var refreshed = live;
+                _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, async () =>
+                {
+                    try { if (!disposed) await refreshed.RefreshAsync(); }
+                    catch (Exception error) { if (!disposed) model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
+                });
             }
             catch (Exception error) { model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
             var batchRunner = new NeveMedia.Application.Batch.ServiceBatchJobRunner(async (path, ct) =>

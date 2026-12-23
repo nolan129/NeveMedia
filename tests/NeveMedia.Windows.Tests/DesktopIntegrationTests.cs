@@ -230,6 +230,22 @@ public sealed class DesktopIntegrationTests
         }
         finally { stop.Set(); await primaryTask.WaitAsync(TimeSpan.FromSeconds(10)); }
     }
+    [Fact]
+    public void OnlyOneExistingFileIsHandedToThePlayer()
+    {
+        var folder = Directory.CreateTempSubdirectory("nm-handoff-").FullName;
+        try
+        {
+            string video = Path.Combine(folder, "phim tiếng Việt.mp4"), player = Path.Combine(folder, PlayerHandoff.PlayerExe);
+            File.WriteAllText(video, "x");
+            Assert.Null(PlayerHandoff.Plan([video], folder)); // no player installed: this application opens it
+            File.WriteAllText(player, "x");
+            Assert.Equal((player, video), PlayerHandoff.Plan([video], folder));
+            foreach (string[] args in new string[][] { [], ["--tray"], ["--tray", video], [video, video], ["phim tiếng Việt.mp4"], [Path.Combine(folder, "missing.mp4")], [folder], [""] })
+                Assert.Null(PlayerHandoff.Plan(args, folder));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
     private sealed class CountingLease : IDisposable { public int Releases; public void Dispose() => Releases++; }
     private sealed class Interaction : IUserInteraction
     {

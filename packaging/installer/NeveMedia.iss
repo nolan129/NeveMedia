@@ -15,6 +15,7 @@
 
 #define AppName "NeveMedia"
 #define AppExe "NeveMedia.Desktop.exe"
+#define PlayerExe "NeveMediaPlayer.exe"
 #define AppUrl "https://github.com/nolan129/NeveMedia"
 
 [Setup]
@@ -58,7 +59,7 @@ CloseApplications=yes
 RestartApplications=no
 CloseApplicationsFilter=*.exe,*.dll
 AllowNoIcons=yes
-ChangesAssociations=no
+ChangesAssociations=yes
 
 [Languages]
 Name: "vietnamese"; MessagesFile: "{#SourcePath}\Languages\Vietnamese.isl"
@@ -73,6 +74,19 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdi
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Registry]
+; Offers the player in Windows' "Open with" list. It never takes over a file type by itself; the user chooses that.
+; Files already opened with {#AppExe} keep working: it passes them on to the player.
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#PlayerExe}"" ""%1"""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".mp4"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".mkv"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".mov"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".avi"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".webm"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".m4v"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\Applications\{#PlayerExe}\SupportedTypes"; ValueType: string; ValueName: ".ts"; ValueData: ""
 
 [Run]
 ; Interactive install: offer to start the app. Silent update (/SILENT /RELAUNCH=1): start it automatically.

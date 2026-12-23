@@ -122,6 +122,8 @@ unsafe extern "system" fn subclass(window: HWND, message: u32, w: WPARAM, l: LPA
         }
         return 0;
     }
+    // The installer (Restart Manager) and Windows ask for the end this way; winit only answers, so close here.
+    if message == WM_ENDSESSION && w != 0 { PostMessageW(window, WM_CLOSE, 0, 0); return 0; }
     // The empty video area is black, not the light grey of a static control.
     if message == WM_CTLCOLORSTATIC { return GetStockObject(BLACK_BRUSH) as LRESULT; }
     // winit swallows Alt+letter; the menu bar needs it for its mnemonics (Alt+T opens "Tệp").

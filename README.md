@@ -9,7 +9,7 @@
 ## Tính năng
 
 - **Chụp / quay màn hình** (phím tắt mặc định `Ctrl+Shift+A`): chụp vùng/cửa sổ/màn hình, **chụp cuộn**, quay MP4/GIF (loa, micro, ứng dụng riêng, con trỏ, camera hình-trong-hình), chú thích (hình, mũi tên, chữ, mosaic, dạ quang, watermark), ghim ảnh lên màn hình, ảnh thành văn bản (OCR), dịch văn bản trong ảnh, đọc mã QR.
-- **Phát video** (libmpv): chọn điểm vào/ra, cắt nhanh, chụp khung hình, điều khiển gọn kiểu trình phát hiện đại.
+- **Phát video** (libmpv): trình phát riêng viết bằng Rust, mở nhanh và nhẹ; chọn điểm vào/ra, cắt nhanh, chụp khung hình, điều khiển gọn kiểu trình phát hiện đại.
 - **Nén / cắt / chuyển đổi** (FFmpeg, NVENC nếu có GPU NVIDIA): nén theo dung lượng mục tiêu (H.264/H.265), cắt nhanh hoặc chính xác, hàng đợi xử lý hàng loạt.
 - **Phụ đề AI chạy cục bộ**: nhận dạng giọng nói (Whisper), dịch (NLLB / Qwen), phụ đề **trực tiếp** từ âm thanh hệ thống, một ứng dụng cụ thể hoặc micro (có lớp phủ nổi), trình sửa phụ đề, **thuật ngữ** tùy chỉnh, xuất SRT/VTT/TXT, nhúng track phụ đề hoặc gắn chữ vào hình (cả đoạn đã chọn).
 - **Tự cập nhật qua GitHub**: kiểm tra phiên bản trong *Cài đặt > Giới thiệu* và khi mở app; bản cập nhật được kiểm chữ ký số trước khi cài.
@@ -34,7 +34,7 @@ App tự kiểm tra bản mới khi mở (có thể tắt trong *Cài đặt > G
 
 ## Build từ mã nguồn
 
-Cần .NET 10 SDK và Windows.
+Cần .NET 10 SDK và Windows. Trình phát video nằm trong `rust/` và cần thêm Rust (toolchain MSVC): `cargo build --release -p nm-app`.
 
 ```powershell
 dotnet build NeveMedia.sln
@@ -49,4 +49,4 @@ dotnet test tests/NeveMedia.Windows.Tests
 
 ## Giấy phép
 
-Mã nguồn NeveMedia: [MIT](LICENSE). Bộ cài kèm FFmpeg và libmpv (GPL) và có thể tải các model theo giấy phép riêng, trong đó **NLLB-200 chỉ dùng phi thương mại (CC-BY-NC-4.0)**. Xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Mã nguồn NeveMedia: [MIT](LICENSE). Bộ cài kèm FFmpeg, libmpv và trình phát dùng Slint (GPL) và có thể tải các model theo giấy phép riêng, trong đó **NLLB-200 chỉ dùng phi thương mại (CC-BY-NC-4.0)**. Xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
