@@ -7,7 +7,7 @@ namespace NeveMedia.Desktop.Services;
 internal sealed record ShellRequest(string Action, string? File = null, string? Tab = null, long? StartUs = null, long? EndUs = null, long DurationUs = 0)
 {
     private static readonly HashSet<string> Actions =
-        ["capture", "live", "settings", "models", "recent", "batch", "editor", "subtitles", "export-subtitled", "opened"];
+        ["capture", "record", "live", "exit", "settings", "models", "recent", "batch", "editor", "subtitles", "export-subtitled", "opened"];
     private static readonly HashSet<string> Tabs = ["general", "hotkeys", "about", "trim", "compress"];
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     public bool NeedsFile => Action is "export-subtitled" or "opened";

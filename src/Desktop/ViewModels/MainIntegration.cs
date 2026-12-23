@@ -8,7 +8,7 @@ namespace NeveMedia.Desktop.ViewModels;
 
 public sealed record RecordingPreferences(AfterRecordingAction Action, string? SaveDirectory,
     int RetentionHours = 24, long QuotaBytes = QuotaPolicy.DefaultQuotaBytes, bool StartupEnabled = false,
-    bool CloseToTray = true, bool StartInTray = true);
+    bool CloseToTray = true, bool StartInTray = true, bool KeepReady = false);
 
 public sealed class MainRecordingPreferences(IArtifactStore store, SharingService sharing,
     Action<TemporaryStorageOptions>? configureStorage = null, IStartupRegistration? startup = null)
@@ -18,6 +18,8 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
     public const string QuotaSetting = "storage.quotaBytes";
     public const string CloseToTraySetting = "app.closeToTray";
     public const string StartInTraySetting = "app.startInTray";
+    /// <summary>Also read by the tray process (rust/nm-app/src/tray.rs).</summary>
+    public const string KeepReadySetting = "app.keepReady";
     public Task<RecordingPreferences> Load() => store.ExecuteAsync(s =>
     {
         bool closeToTray = s.GetSetting(CloseToTraySetting) != "false", startInTray = s.GetSetting(StartInTraySetting) != "false";
@@ -30,10 +32,12 @@ public sealed class MainRecordingPreferences(IArtifactStore store, SharingServic
             bytes <= 1024 * TemporaryStorageOptions.BytesPerGiB && bytes % TemporaryStorageOptions.BytesPerGiB == 0
             ? bytes : QuotaPolicy.DefaultQuotaBytes;
         return Task.FromResult(new RecordingPreferences(action, s.GetSetting(SharingService.AutoSaveDirectorySetting),
-            retention, quota, startup?.IsEnabled ?? false, closeToTray, startInTray));
+            retention, quota, startup?.IsEnabled ?? false, closeToTray, startInTray, s.GetSetting(KeepReadySetting) == "true"));
     });
     public Task SetCloseToTray(bool enabled) => store.ExecuteAsync(s =>
     { s.SetSetting(CloseToTraySetting, enabled ? "true" : "false"); return Task.FromResult(true); });
+    public Task SetKeepReady(bool enabled) => store.ExecuteAsync(s =>
+    { s.SetSetting(KeepReadySetting, enabled ? "true" : "false"); return Task.FromResult(true); });
     public async Task SetStartInTray(bool enabled)
     {
         await store.ExecuteAsync(s => { s.SetSetting(StartInTraySetting, enabled ? "true" : "false"); return Task.FromResult(true); }).ConfigureAwait(false);

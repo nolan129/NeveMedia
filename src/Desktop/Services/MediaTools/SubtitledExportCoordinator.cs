@@ -55,7 +55,7 @@ public sealed class SubtitledExportCoordinator(MainViewModel shell)
             }
             var snapshot = await Load(CancellationToken.None);
             var vm = new SubtitledExportViewModel(media.Service, snapshot, Load, () => Task.FromResult(
-                System.Windows.MessageBox.Show(window ?? System.Windows.Application.Current.MainWindow,
+                System.Windows.MessageBox.Show(window ?? DialogOwner.Current,
                     "Editor có thay đổi chưa lưu. Xuất bằng bản phụ đề đã lưu mới nhất?\nBản nháp vẫn được giữ nguyên. Muốn đưa thay đổi vào video, chọn Không rồi lưu trong editor.",
                     "Xuất bản đã lưu", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question,
                     System.Windows.MessageBoxResult.No) == System.Windows.MessageBoxResult.Yes),

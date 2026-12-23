@@ -27,19 +27,20 @@ internal sealed class GlobalHotkeys : IDisposable
         if (message != 0x0312) return 0;
         if ((int)wParam == 1) { model.ToggleRecordingCommand.Execute(null); handled = true; }
         else if ((int)wParam == 2) { model.PauseCommand.Execute(null); handled = true; }
-        else if ((int)wParam == 3)
-        {
-            var live = SubtitleGateway.For(model).Live;
-            if (live is null) model.AddPlatformNotice("Phụ đề trực tiếp chưa khả dụng. Mở Cài đặt > Model & Tài nguyên.");
-            else if (!live.IsTransitioning)
-            {
-                if (live.CanStop) live.StopCommand.Execute(null);
-                else if (live.CanStart) live.StartCommand.Execute(null);
-                else model.AddPlatformNotice(live.UnavailableReason);
-            }
-            handled = true;
-        }
+        else if ((int)wParam == 3) { ToggleLive(model); handled = true; }
         return 0;
+    }
+    /// <summary>Unlike the menu command this says why nothing happens: the user may not be looking at the application.</summary>
+    internal static void ToggleLive(MainViewModel model)
+    {
+        var live = SubtitleGateway.For(model).Live;
+        if (live is null) model.AddPlatformNotice("Phụ đề trực tiếp chưa khả dụng. Mở Cài đặt > Model & Tài nguyên.");
+        else if (!live.IsTransitioning)
+        {
+            if (live.CanStop) live.StopCommand.Execute(null);
+            else if (live.CanStart) live.StartCommand.Execute(null);
+            else model.AddPlatformNotice(live.UnavailableReason);
+        }
     }
     public void Dispose()
     {

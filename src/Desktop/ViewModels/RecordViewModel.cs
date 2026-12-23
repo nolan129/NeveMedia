@@ -103,9 +103,11 @@ public sealed partial class RecordViewModel : PageViewModel
     public string SourceDescription => SelectedSource?.Label ?? UiText.Get("SourceMissing");
     public int SourceIndex { get => sourceIndex; set { if (value is < 0 or > 2 || !Shell.CanConfigure) return; if (Set(ref sourceIndex, value)) { Changed(nameof(IsRegionTab)); Changed(nameof(RegionSummary)); RefreshSources(true); } } }
     public ICommand RefreshSourcesCommand { get; }
+    /// <summary>Ends when the last refresh of the sources has been shown; never fails.</summary>
+    public Task SourcesLoaded { get; private set; } = Task.CompletedTask;
     public void RefreshSources(bool selectFirst = false)
     {
-        if (sources is WorkerCaptureSourceProvider worker) { _ = RefreshWorkerSources(worker, selectFirst); return; }
+        if (sources is WorkerCaptureSourceProvider worker) { SourcesLoaded = RefreshWorkerSources(worker, selectFirst); return; }
         ApplySources(selectFirst);
     }
     private async Task RefreshWorkerSources(WorkerCaptureSourceProvider worker, bool selectFirst)

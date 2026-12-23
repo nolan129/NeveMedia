@@ -119,6 +119,17 @@ public sealed class SettingsIntegrationTests
         Assert.Equal("untouched.exe", values.Values["UnrelatedApp"]);
     }
     [Fact]
+    public async Task KeepingTheApplicationReadyIsOffUntilChosenAndSurvivesReload()
+    {
+        using var f = new SharingFixture(); var prefs = new MainRecordingPreferences(f.Store, f.Sharing);
+        Assert.False((await prefs.Load()).KeepReady);
+        await prefs.SetKeepReady(true);
+        Assert.True((await new MainRecordingPreferences(f.Store, f.Sharing).Load()).KeepReady);
+        // The tray process compares with this exact text (rust/nm-app/src/tray.rs).
+        Assert.Equal("true", await f.Store.ExecuteAsync(s => Task.FromResult(s.GetSetting("app.keepReady"))));
+        await prefs.SetKeepReady(false); Assert.False((await prefs.Load()).KeepReady);
+    }
+    [Fact]
     public async Task StartupInTrayAddsTrayArgumentAndIsRewrittenWhenToggled()
     {
         using var f = new SharingFixture(); var exe = Path.Combine(f.Root, "NeveMedia.exe"); await File.WriteAllTextAsync(exe, "fixture");

@@ -11,6 +11,17 @@ internal static class NativeMethods
     [DllImport("user32.dll")] internal static extern bool EnumWindows(EnumWindowsCallback callback, nint parameter);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] internal static extern bool IsIconic(nint window);
+    /// <summary>Any window of this process the user can see, including message boxes and file dialogs.</summary>
+    internal static bool HasVisibleWindow()
+    {
+        bool found = false;
+        EnumWindows((window, _) =>
+        {
+            GetWindowThreadProcessId(window, out uint process);
+            return !(found = process == (uint)Environment.ProcessId && IsWindowVisible(window));
+        }, 0);
+        return found;
+    }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] internal static extern int GetWindowText(nint window, StringBuilder text, int count);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("user32.dll")] internal static extern bool GetWindowRect(nint window, out Rect rect);

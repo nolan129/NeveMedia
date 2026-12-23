@@ -23,7 +23,7 @@ internal sealed class ShellWindows : IDisposable
     {
         if (!owner.IsVisible)
         {
-            foreach (var window in windows.Values.Where(w => w.IsVisible)) { hiddenWithOwner.Add(window); window.Hide(); }
+            foreach (var window in windows.Values.Where(w => w.IsVisible && w.Owner == owner)) { hiddenWithOwner.Add(window); window.Hide(); }
         }
         else
         {
@@ -31,22 +31,27 @@ internal sealed class ShellWindows : IDisposable
             hiddenWithOwner.Clear();
         }
     }
+    /// <summary>
+    /// With the main window out of sight (in the tray, minimized) a tool window opens on its own: asking for one from the player or the
+    /// tray must not bring the main window up. Such a window stays independent until it is closed.
+    /// </summary>
     internal void Open(string key, string? tab)
     {
         if (key == "recording-edit") key += ":" + model.RecordingEdit.Artifact!.Id;
-        if (!owner.IsVisible) owner.Show();
-        if (owner.WindowState == WindowState.Minimized) owner.WindowState = WindowState.Normal;
+        bool alone = !owner.IsVisible || owner.WindowState == WindowState.Minimized;
         if (!windows.TryGetValue(key, out var window))
         {
             window = key == "settings" ? new SettingsWindow { DataContext = model.Settings }
                 : key.StartsWith("recording-edit:", StringComparison.Ordinal) ? new Views.Capture.RecordingEditWindow(model.RecordingEdit) : CreateTool(key);
-            window.Owner = owner;
+            if (alone) window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            else window.Owner = owner;
             windows.Add(key, window);
             window.Closed += (_, _) => { windows.Remove(key); hiddenWithOwner.Remove(window); if (key == "result") model.Result.Leave(); };
             if (key == "result") window.IsVisibleChanged += (_, _) => { if (window.IsVisible) model.Result.Enter(); else model.Result.Leave(); };
             // Mirror hidden verification windows without flashing an interactive tool window.
             window.ShowActivated = owner.ShowActivated; window.Opacity = owner.Opacity;
         }
+        else if (alone && window.Owner is not null) { window.Owner = null; hiddenWithOwner.Remove(window); }
         if (window is SettingsWindow settings) settings.OpenTab(tab);
         if (key == "recent") _ = model.Recent.RefreshFiles();
         if (!window.IsVisible) window.Show();

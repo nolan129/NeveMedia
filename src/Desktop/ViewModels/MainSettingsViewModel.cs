@@ -184,6 +184,18 @@ public sealed class SettingsViewModel : PageViewModel
             _ = Enqueue(() => Task.Run(() => preferences.SetStartInTray(value)));
         }
     }
+    private bool keepReady;
+    /// <summary>Stays in memory when idle, so that a capture starts at once. Otherwise only the tray process stays (IdleExit).</summary>
+    public bool KeepReady
+    {
+        get => keepReady;
+        set
+        {
+            if (value == keepReady || preferences is null) return;
+            keepReady = value; Changed();
+            _ = Enqueue(() => Task.Run(() => preferences.SetKeepReady(value)));
+        }
+    }
     public string SaveDirectory => saveDirectory;
     public AsyncCommand ChooseFolderCommand { get; }
     public AsyncCommand CleanupCommand { get; }
@@ -210,9 +222,9 @@ public sealed class SettingsViewModel : PageViewModel
         actionIndex = (int)current.Action; saveDirectory = current.SaveDirectory ?? "";
         retentionIndex = Array.IndexOf(RetentionHours, current.RetentionHours);
         quotaGiB = checked((int)(current.QuotaBytes / TemporaryStorageOptions.BytesPerGiB));
-        startupEnabled = current.StartupEnabled; closeToTray = current.CloseToTray; startInTray = current.StartInTray;
+        startupEnabled = current.StartupEnabled; closeToTray = current.CloseToTray; startInTray = current.StartInTray; keepReady = current.KeepReady;
         foreach (var property in new[] { nameof(ActionIndex), nameof(SaveDirectory), nameof(RetentionIndex),
-            nameof(QuotaGiB), nameof(StartupEnabled), nameof(CloseToTray), nameof(StartInTray), nameof(CanEdit) }) Changed(property);
+            nameof(QuotaGiB), nameof(StartupEnabled), nameof(CloseToTray), nameof(StartInTray), nameof(KeepReady), nameof(CanEdit) }) Changed(property);
     }
     private Task<bool> Enqueue(Func<Task> operation)
     {

@@ -28,7 +28,7 @@ public sealed class AiModelsViewModel : ObservableObject, IDisposable
         ChooseDirectoryCommand = new(async () =>
         {
             var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Chọn thư mục lưu model AI", Multiselect = false, InitialDirectory = System.IO.Directory.Exists(gateway.ModelDirectory) ? gateway.ModelDirectory : null };
-            if (dialog.ShowDialog(System.Windows.Application.Current.MainWindow) != true) return;
+            if (dialog.ShowDialog(NeveMedia.Desktop.Services.DialogOwner.Current) != true) return;
             await gateway.ChangeModelDirectoryAsync(dialog.FolderName);
             Changed(nameof(Directory));
             await State.RefreshAsync();                      // existing models in the old folder are NOT moved; the list shows what the new folder contains

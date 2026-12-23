@@ -1,7 +1,10 @@
 #![windows_subsystem = "windows"]
 //! NeveMedia player: opens a video quickly, with little memory. Capture, cutting, AI and settings stay in the C# application (see ipc.rs).
+//! Started with "--tray" it is the notification area icon instead (see tray.rs).
+mod hotkey;
 mod ipc;
 mod logic;
+mod tray;
 mod win;
 
 use ipc::{Answer, Instance, Request};
@@ -57,6 +60,10 @@ struct App {
 
 fn main() {
     perf("main");
+    let arguments: Vec<_> = std::env::args().skip(1).collect();
+    if arguments.first().is_some_and(|a| a == "--tray") {
+        return tray::run(arguments.iter().skip_while(|a| *a != "--attached").nth(1).and_then(|p| p.parse().ok()));
+    }
     let file = std::env::args_os().skip(1).map(PathBuf::from).find(|a| !a.to_string_lossy().starts_with("--")).map(|p| std::path::absolute(&p).unwrap_or(p));
     let instance = match Instance::acquire() {
         Ok(instance) => instance,

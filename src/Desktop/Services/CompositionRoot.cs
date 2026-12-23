@@ -43,6 +43,7 @@ internal sealed class CompositionRoot : IDisposable
     private LiveSubtitleOverlayController? liveOverlay;
     private CaptureService? capture;
     private Update.DesktopUpdateController? updater;
+    private IdleExit? idleExit;
     private bool disposed;
     public async Task Start(string[] args)
     {
@@ -55,11 +56,11 @@ internal sealed class CompositionRoot : IDisposable
                 await DesktopVerification.Run(output, args.Contains("--render-check"), args.Contains("--update-only"));
                 System.Windows.Application.Current.Shutdown(0); return;
             }
-            instance = Program.Instance ?? new();
+            instance = Program.Instance ?? new(SingleInstance.Scope);
             string? activationPath = null;
             Exception? activationError = null;
-            bool startInTray = args.Contains("--tray");
-            var fileArgs = args.Where(arg => arg != "--capture-demo" && arg != "--tray").ToArray();
+            bool hidden = Program.HiddenArguments.Any(args.Contains);
+            var fileArgs = args.Where(arg => arg != "--capture-demo" && !Program.HiddenArguments.Contains(arg)).ToArray();
             if (fileArgs.Length > 0)
             {
                 try { activationPath = SingleInstance.ValidateFilePath(fileArgs.Single()); }
@@ -69,7 +70,7 @@ internal sealed class CompositionRoot : IDisposable
             if (!instance.IsPrimary)
             {
                 // A second "start with Windows" launch must stay silent; only an explicit launch brings the running app forward.
-                if (startInTray && fileArgs.Length == 0) { System.Windows.Application.Current.Shutdown(0); return; }
+                if (hidden && fileArgs.Length == 0) { System.Windows.Application.Current.Shutdown(0); return; }
                 bool activated = false, elevated = false;
                 try { activated = activationError is null && await instance.ActivateExisting(activationPath); }
                 catch (UnauthorizedAccessException) { elevated = true; } // the running copy belongs to a higher integrity level (started as Administrator)
@@ -81,23 +82,40 @@ internal sealed class CompositionRoot : IDisposable
             string? pendingPath = activationPath;
             bool pendingActivation = false;
             var pendingCommands = new List<ShellRequest>();
+            int runningRequests = 0;
+            Task<DesktopSnapshot>? frozenScreen = null;
             async Task RunShellRequest(ShellRequest request)
             {
-                try { await request.Run(model!, interaction); }
+                runningRequests++;
+                try
+                {
+                    if (idleExit is not null) idleExit.Grace = IdleExit.Normal;
+                    if (request.Action == "capture" && frozenScreen is { } taken) { frozenScreen = null; capture!.Open(taken); }
+                    else await request.Run(model!);
+                }
                 catch (Exception error) when (request.Action == "opened") { System.Diagnostics.Trace.WriteLine(error); }
                 catch (Exception error) { interaction.ShowMain(); model!.ReportError(error); }
+                finally { runningRequests--; }
             }
-            instance.Listen(path => dispatcher.BeginInvoke(() =>
+            void Listen() => instance.Listen(path => dispatcher.BeginInvoke(() =>
             {
                 if (model is null || System.Windows.Application.Current.MainWindow is null)
                 { pendingActivation = true; if (path is not null) pendingPath = path; return; }
                 try { interaction.ShowMain(); if (path is not null) model.OpenMedia(path); }
                 catch (Exception error) { model.ReportError(error); }
-            }), request => dispatcher.BeginInvoke(() =>
+            }), request =>
             {
-                if (model is null || System.Windows.Application.Current.MainWindow is null) pendingCommands.Add(request);
-                else _ = RunShellRequest(request);
-            }));
+                // The rest of the start takes a second or two; the user wants the screen as it is now.
+                if (request.Action == "capture" && System.Threading.Volatile.Read(ref host) is null) frozenScreen ??= Task.Run(DesktopSnapshot.Take);
+                dispatcher.BeginInvoke(() =>
+                {
+                    if (model is null || System.Windows.Application.Current.MainWindow is null) pendingCommands.Add(request);
+                    else _ = RunShellRequest(request);
+                });
+            });
+            Listen();
+            // Before any hotkey is registered below: the tray process gives them up for as long as this one runs.
+            var attaching = Task.Run(TrayAgent.AttachAsync);
             storage = await RecordingStorage.Current;
             clipboardApi = new NativeClipboardApi();
             var files = new ArtifactFileSystem(storage.Roots);
@@ -106,10 +124,12 @@ internal sealed class CompositionRoot : IDisposable
             var sharingService = new SharingService(storage.Store, storage.Leases, storage.Clock, files, storage.Roots,
                 new ClipboardShareService(clipboardApi), new NativeSaveFileDialog(), new StreamingSaveFileOperations(storage.Roots),
                 ProcessLivenessProbe.Current);
+            // A build tried beside the installed one must leave the user's startup entry and file associations alone.
+            bool trial = SingleInstance.Scope is not null;
             var preferences = new MainRecordingPreferences(storage.Store, sharingService, storage.ConfigureTemporaryStorage,
-                new WindowsStartupRegistration(new RegistryStartupValueStore(), Path.Combine(AppContext.BaseDirectory, "NeveMedia.Desktop.exe")));
+                trial ? null : new WindowsStartupRegistration(new RegistryStartupValueStore(), Path.Combine(AppContext.BaseDirectory, "NeveMedia.Desktop.exe")));
             await Task.Run(preferences.InitializeStorage);
-            _ = Task.Run(FileOpenRegistration.ForCurrentUser(Path.Combine(AppContext.BaseDirectory, PlayerHandoff.PlayerExe)).Refresh);
+            if (!trial) _ = Task.Run(FileOpenRegistration.ForCurrentUser(Path.Combine(AppContext.BaseDirectory, PlayerHandoff.PlayerExe)).Refresh);
             // A1's recovery pipeline ends in an injected cleanup. Defer that phase until startup recovery
             // has returned and the host can reconcile uncertain Publishing packets before actual cleanup.
             var recovery = new RecoveryService(storage.Store, storage.Clock, storage.Roots, new SessionManifestStore(storage.Roots),
@@ -133,6 +153,7 @@ internal sealed class CompositionRoot : IDisposable
             model = new(recording, sharing, new WorkerCaptureSourceProvider(), interaction, new RecordingOverlays(), integration);
             await model.Settings.InitializeAsync();
             await model.Record.InitializeCaptureSettings(storage.Store);
+            var tray = await attaching;
             capture = new(storage.Store, message => model.AddPlatformNotice(message), new NeveMedia.Infrastructure.Ocr.OcrService())
             { IsRecordingActive = () => model.IsRecordingActive || model.IsPreparing || model.State == RecordingState.Finalizing };
             CaptureGateway.Attach(model, capture);
@@ -234,10 +255,11 @@ internal sealed class CompositionRoot : IDisposable
                 UpdateLiveEngine();
                 liveOverlay = new(live, liveOverlaySettings);
                 // Listing audio devices and applications takes most of a second and only the live subtitle window needs it.
-                var refreshed = live;
+                var refreshed = new Lazy<Task>(live.RefreshAsync);
+                subtitleGateway.EnsureLiveReady = () => refreshed.Value;
                 _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, async () =>
                 {
-                    try { if (!disposed) await refreshed.RefreshAsync(); }
+                    try { if (!disposed) await refreshed.Value; }
                     catch (Exception error) { if (!disposed) model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
                 });
             }
@@ -259,18 +281,29 @@ internal sealed class CompositionRoot : IDisposable
             PresentCleanupStatus(cleanupHost.Status);
             MainWindow window = new() { DataContext = model };
             System.Windows.Application.Current.MainWindow = window;
-            host = new(window, model, interaction, StopLiveForWindow);
-            if (startInTray && pendingPath is null && !pendingActivation && !args.Contains("--capture-demo"))
+            System.Threading.Volatile.Write(ref host, new(window, model, interaction, StopLiveForWindow, tray));
+            window.CreateToolWindows(model);
+            if (hidden && pendingPath is null && !pendingActivation && !args.Contains("--capture-demo"))
                 // Started hidden in the tray: create the HWND (global hotkeys need it) but do not show the window. The startup
                 // update check waits until the window is first shown.
                 new System.Windows.Interop.WindowInteropHelper(window).EnsureHandle();
             else window.Show();
-            updater.OnMainWindowShown(window, args.Where(arg => arg != "--tray").ToArray());
+            updater.OnMainWindowShown(window, args.Where(arg => !Program.HiddenArguments.Contains(arg)).ToArray());
             if (activationError is not null) model.ReportError(activationError);
             if (pendingActivation) interaction.ShowMain();
             if (pendingPath is not null) model.OpenMedia(pendingPath);
             foreach (var request in pendingCommands) _ = RunShellRequest(request);
-            if (args.Contains("--capture-demo")) _ = dispatcher.BeginInvoke(capture.Open);
+            if (args.Contains("--capture-demo")) _ = dispatcher.BeginInvoke(() => capture.Open());
+            bool IsIdle() => !model.Settings.KeepReady && runningRequests == 0 && !capture.IsOpen && updater.IsIdle && !NativeMethods.HasVisibleWindow();
+            if (tray is not null) idleExit = new(args.Contains("--maintenance") && pendingCommands.Count == 0 ? IdleExit.Maintenance : IdleExit.Normal, IsIdle, async () =>
+            {
+                // Later requests start a new copy, which waits for this one to end. Those already accepted are in the dispatcher queue.
+                await instance.StopListeningAsync();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                if (IsIdle() && await host.LeaveAsync()) return true;
+                Listen();
+                return false;
+            });
         }
         catch (Exception error)
         {
@@ -335,7 +368,7 @@ internal sealed class CompositionRoot : IDisposable
     private static string? ChooseSaveFolder()
     {
         Microsoft.Win32.OpenFolderDialog dialog = new() { Title = "Chọn thư mục lưu video tự động", Multiselect = false };
-        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true ? dialog.FolderName : null;
+        return dialog.ShowDialog(DialogOwner.Current) == true ? dialog.FolderName : null;
     }
     private async Task CleanupNow(CleanupCoordinator coordinator)
     {
@@ -344,7 +377,7 @@ internal sealed class CompositionRoot : IDisposable
         var rows = candidates.Select(c => new CleanupSelectionRow(c)).ToArray();
         var dialog = new Window
         {
-            Owner = System.Windows.Application.Current.MainWindow, Title = UiText.Get("CleanupNowTitle"),
+            Owner = DialogOwner.Current, Title = UiText.Get("CleanupNowTitle"),
             Width = 640, Height = 460, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("WindowBrush"),
             Foreground = (System.Windows.Media.Brush)System.Windows.Application.Current.FindResource("ForegroundBrush")
@@ -406,6 +439,7 @@ internal sealed class CompositionRoot : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        idleExit?.Dispose();
         updater?.Dispose();
         capture?.Dispose();
         if (translationSettings is not null) translationSettings.PropertyChanged -= LiveTranslationChanged;

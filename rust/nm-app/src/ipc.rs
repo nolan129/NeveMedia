@@ -1,4 +1,5 @@
-//! Named pipes: one Rust player per Windows session, and requests to the C# application (capture, cutting, AI, settings).
+//! Named pipes: one Rust player and one tray process per Windows session, and requests to the C# application (capture, cutting, AI, settings).
+use crate::tray;
 use sha2::{Digest, Sha256};
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -93,38 +94,78 @@ impl Instance {
         }
     }
     pub fn listen(&self, activate: impl Fn(Option<PathBuf>) + Send + 'static) {
-        let name = wide(&self.pipe);
-        std::thread::spawn(move || loop {
-            // SAFETY: a new pipe instance per client; File owns and closes the handle.
-            let mut pipe = unsafe {
-                let handle = CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 4096, 4096, 0, null());
-                if handle == INVALID_HANDLE_VALUE { std::thread::sleep(Duration::from_millis(200)); continue; }
-                let pipe = File::from_raw_handle(handle);
-                if ConnectNamedPipe(handle, null_mut()) == 0 && GetLastError() != ERROR_PIPE_CONNECTED { continue; }
-                pipe
-            };
-            if let Ok(path) = read_forward(&mut pipe) {
-                activate(path);
-                let _ = pipe.write_all(&[1]);
-                // Wait for the client to read the answer before the pipe closes.
-                let _ = pipe.sync_all();
-            }
+        serve(&self.pipe, move |pipe| { activate(read_forward(pipe)?); Ok(true) });
+    }
+}
+/// Answers one client at a time on its own thread: 1 for "done", 0 for "refused", nothing when the request was unreadable.
+fn serve(pipe: &str, handle: impl Fn(&mut File) -> io::Result<bool> + Send + 'static) {
+    let name = wide(pipe);
+    std::thread::spawn(move || loop {
+        // SAFETY: a new pipe instance per client; File owns and closes the handle.
+        let mut pipe = unsafe {
+            let handle = CreateNamedPipeW(name.as_ptr(), PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 4096, 4096, 0, null());
+            if handle == INVALID_HANDLE_VALUE { std::thread::sleep(Duration::from_millis(200)); continue; }
+            let pipe = File::from_raw_handle(handle);
+            if ConnectNamedPipe(handle, null_mut()) == 0 && GetLastError() != ERROR_PIPE_CONNECTED { continue; }
+            pipe
+        };
+        if let Ok(done) = handle(&mut pipe) {
+            let _ = pipe.write_all(&[done as u8]);
+            // Wait for the client to read the answer before the pipe closes.
+            let _ = pipe.sync_all();
+        }
+    });
+}
+
+/// The one tray process of this Windows session. The mutex lives as long as the process.
+pub struct TrayInstance { pipe: String }
+impl TrayInstance {
+    pub fn acquire() -> Option<Self> {
+        let name = format!("NeveMedia.Tray.{}", desktop_suffix());
+        // SAFETY: creates a named mutex owned by this process.
+        unsafe {
+            let mutex = CreateMutexW(null(), 0, wide(&format!(r"Local\{name}")).as_ptr());
+            if GetLastError() == ERROR_ALREADY_EXISTS { CloseHandle(mutex); return None; }
+        }
+        Some(Self { pipe: format!(r"\\.\pipe\{name}") })
+    }
+    pub fn listen(&self, act: impl Fn(tray::Command) -> bool + Send + 'static) {
+        serve(&self.pipe, move |pipe| {
+            let mut process = 0;
+            // SAFETY: the handle is open for the duration of the call.
+            unsafe { GetNamedPipeClientProcessId(pipe.as_raw_handle(), &mut process); }
+            Ok(act(read_tray_command(pipe, process)?))
         });
     }
+}
+/// TrayAgent.cs writes these: a letter, the length of the text, the text.
+fn read_tray_command(pipe: &mut impl Read, process: u32) -> io::Result<tray::Command> {
+    let mut letter = [0];
+    pipe.read_exact(&mut letter)?;
+    let text = read_text(pipe)?;
+    Ok(match letter[0] {
+        b'A' => tray::Command::Attach(process),
+        b'T' => tray::Command::Text(text),
+        b'H' => tray::Command::Hint(text),
+        b'I' => tray::Command::Balloon { warning: false, text },
+        b'W' => tray::Command::Balloon { warning: true, text },
+        b'Q' => tray::Command::Quit,
+        _ => return Err(io::ErrorKind::InvalidData.into()),
+    })
 }
 impl Drop for Instance {
     // SAFETY: closes the handle created in acquire.
     fn drop(&mut self) { unsafe { CloseHandle(self.mutex); } }
 }
-fn read_forward(pipe: &mut impl Read) -> io::Result<Option<PathBuf>> {
+fn read_forward(pipe: &mut impl Read) -> io::Result<Option<PathBuf>> { read_text(pipe).map(|t| Some(t.into()).filter(|p: &PathBuf| !p.as_os_str().is_empty())) }
+fn read_text(pipe: &mut impl Read) -> io::Result<String> {
     let mut length = [0; 4];
     pipe.read_exact(&mut length)?;
     let length = u32::from_le_bytes(length) as usize;
     if length > MAX_PATH_BYTES { return Err(io::ErrorKind::InvalidData.into()); }
-    if length == 0 { return Ok(None); }
     let mut text = vec![0; length];
     pipe.read_exact(&mut text)?;
-    String::from_utf8(text).map(|t| Some(t.into())).map_err(|_| io::ErrorKind::InvalidData.into())
+    String::from_utf8(text).map_err(|_| io::ErrorKind::InvalidData.into())
 }
 
 /// One request to the C# application.
@@ -150,12 +191,16 @@ impl Request {
         if self.duration_us > 0 { fields.push(format!("\"durationUs\":{}", self.duration_us)); }
         format!("{{{}}}", fields.join(","))
     }
-    /// Sends the request, starting the C# application in the tray first when it is not running. Blocks: call it on a worker thread.
-    pub fn send(&self, starting: impl FnOnce()) -> Answer {
+    /// Sends the request, starting the C# application without its window first when it is not running. Blocks: call it on a worker thread.
+    pub fn send(&self, starting: impl FnOnce()) -> Answer { self.deliver(starting, Duration::from_millis(400)) }
+    /// The tray knows whether the C# application is running, so it does not have to wait before starting it.
+    pub fn send_from_tray(&self, running: bool) -> Answer { self.deliver(|| {}, Duration::from_millis(if running { 400 } else { 0 })) }
+    fn deliver(&self, starting: impl FnOnce(), patience: Duration) -> Answer {
         let pipe = desktop_pipe();
         let request = frame(b"shellcmd", &self.json());
         let begin = Instant::now();
-        let mut launched = false;
+        let mut launched: Option<(std::process::Child, Instant)> = None;
+        let mut launches = 0;
         let mut starting = Some(starting);
         let end = Instant::now() + Duration::from_secs(90);
         while Instant::now() < end {
@@ -163,18 +208,21 @@ impl Request {
                 Ok(_) => return Answer::Done,
                 Err(e) if e.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) => {
                     // The server closes and recreates its pipe between clients, so one miss does not mean "not running".
-                    if !launched && begin.elapsed() > Duration::from_millis(400) {
+                    // A copy that was just leaving still holds the single-instance lock, and then the new one ends at once: start another.
+                    if launched.as_mut().is_some_and(|(child, since)| since.elapsed() > Duration::from_millis(500) && !matches!(child.try_wait(), Ok(None))) { launched = None; }
+                    if launched.is_none() && launches < 6 && begin.elapsed() >= patience {
                         let Some(exe) = desktop_exe() else { return Answer::NotInstalled };
                         if let Some(s) = starting.take() { s(); }
-                        if std::process::Command::new(exe).arg("--tray").spawn().is_err() { return Answer::NotInstalled; }
-                        launched = true;
+                        let Ok(child) = std::process::Command::new(exe).arg("--background").spawn() else { return Answer::NotInstalled };
+                        launched = Some((child, Instant::now()));
+                        launches += 1;
                     }
                 }
                 Err(e) if e.raw_os_error() == Some(ERROR_PIPE_BUSY as i32) => {}
                 // Connected, but closed without an answer: a version that does not know "shellcmd".
                 Err(_) => return if self.fallback(&pipe) { Answer::OlderVersion } else { Answer::NoAnswer },
             }
-            std::thread::sleep(Duration::from_millis(if launched { 100 } else { 20 }));
+            std::thread::sleep(Duration::from_millis(if launched.is_some() { 50 } else { 20 }));
         }
         Answer::NoAnswer
     }
@@ -191,7 +239,28 @@ fn frame(command: &[u8; 8], text: &str) -> Vec<u8> {
     request.extend(text.as_bytes());
     request
 }
-fn desktop_pipe() -> String { format!(r"\\.\pipe\NeveMedia.Desktop.{}", suffix(&std::env::var("NEVEMEDIA_DESKTOP_SCOPE").unwrap_or_default())) }
+fn desktop_suffix() -> String { suffix(&std::env::var("NEVEMEDIA_DESKTOP_SCOPE").unwrap_or_default()) }
+fn desktop_pipe() -> String { format!(r"\\.\pipe\NeveMedia.Desktop.{}", desktop_suffix()) }
+/// Shows the main window of the C# application, starting it when needed. Blocks for a moment: call it on a worker thread.
+pub fn open_desktop() -> Answer {
+    let pipe = desktop_pipe();
+    let end = Instant::now() + Duration::from_millis(400);
+    loop {
+        match exchange(&pipe, b"activate") {
+            Ok(true) => return Answer::Done,
+            // Not running, or between two clients. A launch that turns out to be the second one also just brings the first forward.
+            _ if Instant::now() >= end => return if start_desktop("") { Answer::Done } else { Answer::NotInstalled },
+            _ => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+pub fn start_desktop(argument: &str) -> bool {
+    let Some(exe) = desktop_exe() else { return false };
+    let Ok(child) = std::process::Command::new(exe).args((!argument.is_empty()).then_some(argument)).spawn() else { return false };
+    // SAFETY: no memory involved. The user clicked the icon of this process, so the new window may come to the front.
+    unsafe { AllowSetForegroundWindow(child.id()); }
+    true
+}
 fn json_string(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
@@ -238,6 +307,16 @@ mod tests {
         assert_eq!(read_forward(&mut [0, 0, 0, 0].as_slice()).unwrap(), None);
         assert!(read_forward(&mut u32::MAX.to_le_bytes().as_slice()).is_err());
         assert!(read_forward(&mut [5, 0, 0, 0, b'a'].as_slice()).is_err());
+    }
+    #[test]
+    fn tray_commands_are_read_and_bounded() {
+        let read = |bytes: &[u8]| read_tray_command(&mut &*bytes, 7);
+        assert_eq!(read(&[b'A', 0, 0, 0, 0]).unwrap(), tray::Command::Attach(7));
+        assert_eq!(read(&[b'Q', 0, 0, 0, 0]).unwrap(), tray::Command::Quit);
+        assert_eq!(read(&[b'H', 1, 0, 0, 0, b'x']).unwrap(), tray::Command::Hint("x".into()));
+        assert_eq!(read(&[&[b'T', 3, 0, 0, 0], "ấ".as_bytes()].concat()).unwrap(), tray::Command::Text("ấ".into()));
+        assert_eq!(read(&[b'W', 1, 0, 0, 0, b'x']).unwrap(), tray::Command::Balloon { warning: true, text: "x".into() });
+        for bad in [&[][..], &[b'X', 0, 0, 0, 0], &[b'T', 9, 0, 0, 0, 1], &[b'T', 255, 255, 255, 255], &[b'T', 1, 0, 0, 0, 0xff]] { assert!(read(bad).is_err()); }
     }
     /// A stand-in for the C# application: answers like SingleInstance.cs, with or without support for "shellcmd".
     fn fake_desktop(scope: &str, knows_shell: bool) -> std::sync::mpsc::Receiver<(String, String)> {

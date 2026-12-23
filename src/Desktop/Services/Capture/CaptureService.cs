@@ -89,18 +89,20 @@ public sealed class CaptureService : IDisposable
         handlers[handler.Mode] = handler;
         if (handler is OcrModeHandler ocr) OcrHandler = ocr;
     }
-    public void Open()
+    public void Open() => Open(null);
+    /// <param name="taken">The screen as it was when the user asked, when the application first had to start.</param>
+    public void Open(Task<DesktopSnapshot>? taken)
     {
-        if (!dispatcher.CheckAccess()) { dispatcher.BeginInvoke(Open); return; }
+        if (!dispatcher.CheckAccess()) { dispatcher.BeginInvoke(() => Open(taken)); return; }
         if (disposed || IsOpen) return;
         if (IsRecordingActive?.Invoke() == true) { Report("Đang quay"); return; }
-        opening = true; _ = OpenAsync();
+        opening = true; _ = OpenAsync(taken);
     }
-    private async Task OpenAsync()
+    private async Task OpenAsync(Task<DesktopSnapshot>? taken)
     {
         try
         {
-            var snapshot = await Task.Run(DesktopSnapshot.Take);
+            var snapshot = await (taken ?? Task.Run(DesktopSnapshot.Take));
             if (disposed) return;
             LastSnapshotTime = snapshot.CaptureTime;
             Trace.WriteLine($"NeveMedia capture: {snapshot.CaptureTime.TotalMilliseconds:F1} ms");

@@ -230,7 +230,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             RecordedSubtitles.Register(artifact, ActiveRequest is { } request && (request.SystemAudio || request.Microphone || request.ApplicationAudio));
-            Result.Load(artifact); RecordingEdit = new(this); RecordingEdit.Load(artifact, CaptureOptions); interaction.ShowMain(); OpenWindow("recording-edit");
+            Result.Load(artifact); RecordingEdit = new(this); RecordingEdit.Load(artifact, CaptureOptions); OpenWindow("recording-edit");
             RecordedSubtitles.StartAutomatically(artifact.Id, Record.AutoSubtitlesEnabled);
             Report(artifact.IsSimulated ? "ResultFakeNotice" : "ResultReadyNotice");
             if (!artifact.IsSimulated && integration is not null)

@@ -23,7 +23,7 @@ public sealed class NativeSaveFileDialog : ISaveFileDialog
                 AddExtension = true, OverwritePrompt = false, CheckPathExists = true,
                 Title = subtitle ? "Xuất phụ đề" : gif ? "Lưu GIF vào máy" : "Lưu video vào máy"
             };
-            var owner = System.Windows.Application.Current.MainWindow;
+            var owner = DialogOwner.Current;
             var result = owner is null ? dialog.ShowDialog() : dialog.ShowDialog(owner);
             if (result != true) return null;
             var overwrite = File.Exists(dialog.FileName);

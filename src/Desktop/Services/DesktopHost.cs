@@ -12,8 +12,9 @@ internal sealed class DesktopHost : IDisposable
     private readonly MainWindow window;
     private readonly MainViewModel model;
     private readonly IUserInteraction interaction;
+    private readonly TrayAgent? agent;
     private Forms.NotifyIcon? tray;
-    private bool disposed;
+    private bool disposed, registering;
     private GlobalHotkeys? hotkeys;
     private FloatingRecorderWindow? floating;
     private Capture.RegionRecordingWindows? regionControls;
@@ -21,12 +22,12 @@ internal sealed class DesktopHost : IDisposable
     private readonly CameraPreviewController cameraPreview = new();
     private bool exiting, exitRequested, trayHintShown;
     private readonly Func<bool, Task> stopLive;
-    public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction, Func<bool, Task>? stopLive = null)
+    public DesktopHost(MainWindow window, MainViewModel model, IUserInteraction interaction, Func<bool, Task>? stopLive = null, TrayAgent? agent = null)
     {
-        this.window = window; this.model = model; this.interaction = interaction;
+        this.window = window; this.model = model; this.interaction = interaction; this.agent = agent;
         this.stopLive = stopLive ?? (_ => Task.CompletedTask);
-        // Loading Windows Forms takes about half a second: let the window appear first.
-        window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => { if (!disposed) Tray(); });
+        // Loading Windows Forms takes about half a second: let the window appear first. Not needed when the tray process shows the icon.
+        if (agent is null) window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => { if (!disposed) Tray(); });
         window.SourceInitialized += Initialized; window.Closing += Closing;
         if (System.Windows.Application.Current is { } app) app.SessionEnding += SessionEnding;
         model.PropertyChanged += ModelChanged;
@@ -50,11 +51,18 @@ internal sealed class DesktopHost : IDisposable
     // With the window hidden in the tray the status bar is invisible; surface problems (e.g. a blocked save) as a tray balloon.
     private void PlatformNoticeRaised(string message)
     {
-        if (window.IsVisible || string.IsNullOrWhiteSpace(message)) return;
+        // The tray process has already said which hotkeys are taken; do not repeat it each time this application is started.
+        if (window.IsVisible || string.IsNullOrWhiteSpace(message) || registering && agent is not null) return;
         string text = message.Length > 240 ? message[..240] + "…" : message;
-        window.Dispatcher.BeginInvoke(() => { if (!disposed) Tray().ShowBalloonTip(5000, UiText.Get("AppName"), text, Forms.ToolTipIcon.Warning); });
+        if (agent is not null) agent.Warn(text);
+        else window.Dispatcher.BeginInvoke(() => { if (!disposed) Tray().ShowBalloonTip(5000, UiText.Get("AppName"), text, Forms.ToolTipIcon.Warning); });
     }
-    private void Initialized(object? sender, EventArgs e) => hotkeys = new(new WindowInteropHelper(window).Handle, model);
+    private void Initialized(object? sender, EventArgs e)
+    {
+        registering = true;
+        try { hotkeys = new(new WindowInteropHelper(window).Handle, model); }
+        finally { registering = false; }
+    }
     // Windows logoff/shutdown and the installer's Restart Manager (silent update) ask the app to end; never veto those by hiding to the tray.
     private void SessionEnding(object? sender, SessionEndingCancelEventArgs e) => exiting = true;
     private async Task HideToTrayAsync()
@@ -68,7 +76,8 @@ internal sealed class DesktopHost : IDisposable
             if (!trayHintShown)
             {
                 trayHintShown = true;
-                Tray().ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
+                if (agent is not null) agent.Hint(UiText.Get("TrayHidden"));
+                else Tray().ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
             }
         }
         await stopLive(false);
@@ -95,13 +104,14 @@ internal sealed class DesktopHost : IDisposable
                 ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true)
             {
                 window.Hide(); model.Report("TrayHidden");
-                Tray().ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
+                if (agent is not null) agent.Info(UiText.Get("TrayHidden"));
+                else Tray().ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
                 await stopLive(false);
             }
             else
             {
                 await stopLive(true); await model.Settings.FlushAsync();
-                exiting = true; System.Windows.Application.Current.Shutdown();
+                await Shutdown(quitTray: true);
             }
         }
         catch (Exception error) { model.ReportError(error); }
@@ -113,6 +123,7 @@ internal sealed class DesktopHost : IDisposable
         UpdateBorder();
         cameraPreview.Sync(model);
         if (tray is not null) tray.Text = TrayText;
+        if (agent is not null && model.IsRecordingActive != shownRecording) { shownRecording = model.IsRecordingActive; agent.SetText(TrayText); }
         bool showBar = model.IsRecordingActive || model.IsStarting;
         if (showBar && model.IsCaptureRecording && regionControls is null) regionControls = new(model);
         if (!showBar && regionControls is not null) { regionControls.Dispose(); regionControls = null; }
@@ -158,9 +169,25 @@ internal sealed class DesktopHost : IDisposable
                 if (model.IsBusy || model.Batch.IsBusy || MediaTools.MediaEditorGateway.IsBusy(model)) return;
             }
             await stopLive(true); await model.Settings.FlushAsync();
-            exiting = true; System.Windows.Application.Current.Shutdown();
+            await Shutdown(quitTray: true);
         }
         catch (Exception error) { model.ReportError(error); }
+        finally { exitRequested = false; }
+    }
+    private bool shownRecording;
+    private async Task Shutdown(bool quitTray)
+    {
+        exiting = true;
+        if (quitTray && agent is not null) await agent.QuitAsync();
+        System.Windows.Application.Current.Shutdown();
+    }
+    /// <summary>Leaves memory without the user noticing: the tray process keeps the icon and the hotkeys. Call only when nothing is running.</summary>
+    public async Task<bool> LeaveAsync()
+    {
+        if (exitRequested || exiting) return false;
+        exitRequested = true;
+        try { await stopLive(true); await model.Settings.FlushAsync(); await Shutdown(quitTray: false); return true; }
+        catch (Exception error) { model.ReportError(error); return false; }
         finally { exitRequested = false; }
     }
     public void Dispose()

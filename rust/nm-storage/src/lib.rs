@@ -42,6 +42,13 @@ fn read_own(own: &Path) -> Vec<Recent> {
 }
 fn key(path: &Path) -> String { path.to_string_lossy().replace('/', "\\").to_lowercase() }
 
+/// One value from the settings table. None when it was never set or the database cannot be read right now.
+pub fn setting(database: &Path, name: &str) -> Option<String> {
+    let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    db.busy_timeout(Duration::from_millis(500)).ok()?;
+    db.query_row("SELECT value FROM settings WHERE key = ?1", [name], |row| row.get(0)).ok()
+}
+
 fn read_library(database: &Path) -> rusqlite::Result<Vec<Recent>> {
     let db = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     db.busy_timeout(Duration::from_millis(200))?;
@@ -103,6 +110,7 @@ mod tests {
         let dir = folder("damaged");
         let own = dir.join("recent.txt");
         assert!(recent(&dir.join("none.sqlite"), &own, 10).is_empty());
+        assert_eq!(setting(&dir.join("none.sqlite"), "capture.hotkey"), None);
         std::fs::write(dir.join("bad.sqlite"), b"not a database").unwrap();
         std::fs::write(&own, "garbage\nabc\tx\n").unwrap();
         assert!(recent(&dir.join("bad.sqlite"), &own, 10).is_empty());

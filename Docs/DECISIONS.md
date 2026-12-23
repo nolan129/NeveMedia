@@ -128,3 +128,8 @@
 - (1.0.12) Khong dang ky lai loai file: NeveMedia.Desktop.exe nhan file roi chuyen cho trinh phat; bo cai chi them NeveMediaPlayer.exe vao danh sach "Mo bang".
 - (1.0.12) Slint dung theo GPL-3.0: ban nhi phan NeveMediaPlayer.exe phan phoi theo GPL-3.0 (cung nap libmpv GPL), ma nguon trong rust/ van MIT.
 - (1.0.12) Phien ban trong Directory.Build.props va rust/Cargo.toml phai trung, bo cai dung lai neu lech.
+- (GD 2) Khay va phim nong nam trong tien trinh rieng cung file exe voi trinh phat (`--tray`), khong nap Slint/libmpv. Chi mot ben giu phim nong tai mot thoi diem.
+- (GD 2) Khoa Run cua Windows van tro NeveMedia.Desktop.exe --tray (C# bat khay roi thoat, ~0,5 s): khong phai sua khoa cu, ha cap van chay.
+- (GD 2) C# thoat khi ranh 5 phut; dieu kien ranh dung lai BusyReason cua bo cap nhat + khong con cua so nao nhin thay duoc. Dang nghi ngo thi khong thoat.
+- (GD 2) Thu ban moi canh ban dang cai: dat NEVEMEDIA_DESKTOP_SCOPE va NEVEMEDIA_PLAYER_SCOPE, doi USERPROFILE + LOCALAPPDATA o tien trinh cha. Co SCOPE thi app khong dung toi khoa Run va lien ket file cua nguoi dung.
+- (GD 2, chu du an chot 2026-12-23) Co cong tac giu C# trong RAM de chup tuc thi; mac dinh tat (uu tien RAM thap).

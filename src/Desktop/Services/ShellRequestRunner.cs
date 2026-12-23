@@ -1,4 +1,3 @@
-using System.Windows.Threading;
 using NeveMedia.Desktop.Services.Ai;
 using NeveMedia.Desktop.Services.MediaTools;
 using NeveMedia.Desktop.ViewModels;
@@ -8,19 +7,19 @@ namespace NeveMedia.Desktop.Services;
 internal static class ShellRequestRunner
 {
     /// <summary>Runs on the UI thread through the same commands and services as the menus of the main window.</summary>
-    public static async Task Run(this ShellRequest request, MainViewModel model, IUserInteraction interaction)
+    public static async Task Run(this ShellRequest request, MainViewModel model)
     {
-        if (request.Action is not ("capture" or "live" or "opened"))
-        {
-            // The tool windows belong to the main window, which creates them once it has loaded; in the tray it may never have been shown.
-            interaction.ShowMain();
-            // Input: after the window has loaded, but ahead of the start-up work left for idle time (tray icon, audio devices).
-            await Dispatcher.Yield(DispatcherPriority.Input);
-        }
         switch (request.Action)
         {
             case "capture": Execute(model.OpenCaptureCommand); break;
-            case "live": Execute(model.ToggleLiveCommand); break;
+            case "record":
+                // Just started for this hotkey: the list of screens is still being read.
+                if (!model.IsRecordingActive) await model.Record.SourcesLoaded;
+                Execute(model.ToggleRecordingCommand); break;
+            case "live":
+                if (SubtitleGateway.For(model).EnsureLiveReady is { } ready) await ready();
+                GlobalHotkeys.ToggleLive(model); break;
+            case "exit": model.ExitCommand.Execute(null); break;
             case "settings": model.OpenSettings(request.Tab); break;
             case "models": SubtitleGateway.For(model).OpenModels(); break;
             case "recent" or "batch": model.OpenWindow(request.Action); break;

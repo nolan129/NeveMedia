@@ -85,6 +85,8 @@ internal sealed class DesktopUpdateController : IDisposable
         prompt.Closed += (_, _) => prompt = null;
         prompt.Show();
     }
+    /// <summary>Nothing is running, queued or being edited, and no update is being checked or downloaded.</summary>
+    public bool IsIdle => !Model.IsWorking && BusyReason() is null;
     private string? BusyReason()
     {
         var ai = SubtitleGateway.For(shell);

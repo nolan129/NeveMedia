@@ -26,12 +26,14 @@ public partial class MainWindow : FluentWindow
             ToolWindows?.Dispose();
         };
     }
+    /// <summary>Started hidden, the application must be able to show a tool window although this window has never been shown.</summary>
+    internal void CreateToolWindows(MainViewModel value) => ToolWindows ??= new(this, value);
     private async void LoadedWindow(object sender, RoutedEventArgs e)
     {
         if (model is not null || DataContext is not MainViewModel value) return;
         model = value;
         model.Playback.ConnectEditor(model);
-        ToolWindows = new(this, model);
+        CreateToolWindows(model);
         ShellInputBindings.Install(this, model);
         model.Playback.PropertyChanged += PlaybackChanged;
         PlayerActivation.FileRequested += Requested;

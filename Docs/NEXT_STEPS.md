@@ -3,10 +3,11 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
+- Chu du an cap nhat 1.0.12 -> 1.0.13, mo app 1 lan, bam dup .webm (khoa HKCU Applications\NeveMedia.Desktop.exe phai tro F:\SOFTWARE\NeveMedia\NeveMediaPlayer.exe).
 - Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
-- Sau v1.0.13: chu du an cap nhat, mo app 1 lan, bam dup .mp4 (khoa HKCU Applications\NeveMedia.Desktop.exe phai tro F:\SOFTWARE\NeveMedia\NeveMediaPlayer.exe).
-- Rust giai doan 2: khay, khoi dong cung Windows, phim nong, cap nhat, cai dat; mo cua so cong cu C# khong kem cua so chinh.
-- Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); app da cai lai o F:\SOFTWARE\NeveMedia; repo NeveMedia van o E: luc ghi dong nay.
+- Rust giai doan 2 da xong ma (nhanh rust-phase2). Con lai: (1) gop vao main; (2) tang phien ban 1.0.14 (Directory.Build.props + rust/Cargo.toml), thu bo cai voi AppId rieng khi khay dang chay, roi moi phat hanh; (3) chu du an khoi dong lai Windows, thu menu khay va phim nong.
+- Sau giai doan 2: xem lai co dang lam giai doan 3-5 khong (RUST_MIGRATION_PLAN muc 5).
+- Repo da chuyen sang F:\NEVE-studio\01. Dự án và phần mềm\NeveMedia (2026-12-23). Ban tren E: la ban cu, KHONG sua o do; cho chu du an dong y moi xoa.
 ## Sau v1.0.11
 - Chu du an cap nhat 1.0.10 -> 1.0.11 roi quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
 - Chap chon khi may tai nang: SubtitleJobTests.ProgressAndCancellationKeepReceivedCues (doc Status luc con 'Dang huy...'); testhost cua bo Windows sap 1 lan (01:06, chua ro ly do). Luu y: dotnet test van in 'Passed!' khi testhost sap => phai xem tong so test va 'Aborted'.

@@ -16,20 +16,29 @@ internal static class Program
         if (!args.Contains("--self-test") && !args.Contains("--render-check"))
         {
             if (PlayerHandoff.TryStart(args)) return 0;
-            Instance = new();
-            if (!Instance.IsPrimary && (args.Length == 0 || args is ["--tray"]))
+            // Started with Windows: only the small tray process stays in memory. It starts this application when it is needed.
+            if (args is ["--tray"] && TrayAgent.TryStart()) return 0;
+            Instance = new(SingleInstance.Scope);
+            // A second hidden launch must stay silent; only an explicit launch brings the running app forward.
+            if (!Instance.IsPrimary && IsHidden(args)) { Instance.Dispose(); return 0; }
+            for (int i = 0; i < 10 && !Instance.IsPrimary && args.Length == 0; i++)
             {
-                // A second "start with Windows" launch must stay silent; only an explicit launch brings the running app forward.
-                if (args.Length == 1 || ActivateRunning(Instance)) { Instance.Dispose(); return 0; }
+                if (ActivateRunning(Instance)) { Instance.Dispose(); return 0; }
+                // The running copy may have been leaving because it was idle: take its place.
+                Instance.Dispose(); Instance = new(SingleInstance.Scope);
             }
         }
         return RunApplication();
     }
 
+    /// <summary>"--tray" starts with Windows, "--background" comes with a request over the pipe, "--maintenance" only tidies up and leaves.</summary>
+    internal static readonly string[] HiddenArguments = ["--tray", "--background", "--maintenance"];
+    internal static bool IsHidden(string[] args) => args.Length == 1 && HiddenArguments.Contains(args[0]);
+
     // On failure the normal startup tries once more and explains the problem to the user.
     private static bool ActivateRunning(SingleInstance instance)
     {
-        try { return instance.ActivateExisting().GetAwaiter().GetResult(); }
+        try { return instance.ActivateExisting(null, TimeSpan.FromMilliseconds(500)).GetAwaiter().GetResult(); }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException) { return false; }
     }
 

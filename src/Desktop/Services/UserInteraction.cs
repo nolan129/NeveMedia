@@ -11,14 +11,14 @@ public static class UiText
 
 public sealed class UserInteraction : IUserInteraction
 {
-    public bool Confirm(string messageKey) => MessageBox.Show(System.Windows.Application.Current.MainWindow,
+    public bool Confirm(string messageKey) => MessageBox.Show(DialogOwner.Current,
         UiText.Get(messageKey), UiText.Get("AppName"), MessageBoxButton.YesNo, MessageBoxImage.Warning,
         MessageBoxResult.No) == MessageBoxResult.Yes;
     public string? ChooseSavePath()
     {
         SaveFileDialog dialog = new() { Title = UiText.Get("FakeSaveTitle"), Filter = UiText.Get("Mp4Filter"),
             FileName = $"Screen_{DateTime.Now:yyyy-MM-dd_HH-mm-ss}.mp4", AddExtension = true, OverwritePrompt = true };
-        return dialog.ShowDialog(System.Windows.Application.Current.MainWindow) == true ? dialog.FileName : null;
+        return dialog.ShowDialog(DialogOwner.Current) == true ? dialog.FileName : null;
     }
     public void ShowMain()
     {

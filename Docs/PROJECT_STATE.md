@@ -1,9 +1,25 @@
 # PROJECT_STATE
 
+## Rust giai doan 2 (2026-12-23) - khay, phim nong, khoi dong cung Windows: XONG MA, da commit o nhanh rust-phase2, CHUA day, CHUA phat hanh
+- Khay la tien trinh rieng `NeveMediaPlayer.exe --tray` (rust/nm-app/src/tray.rs, hotkey.rs): bieu tuong, menu, phim nong, ~12 MB RAM (C# ~190-230 MB). C# (Services/TrayAgent.cs) noi vao qua pipe NeveMedia.Tray.<suffix>: khi C# chay thi C# giu phim nong, C# ket thuc thi khay lay lai. Khong co trinh phat ben canh (ban dev) thi C# tu hien khay nhu cu.
+- C# tu thoat sau 5 phut khong co cua so va khong co viec (Services/IdleExit.cs); khay mo lai khi can. `--tray` chi bat khay roi thoat; `--background` chay an cho lenh; `--maintenance` (khay goi 2 phut sau khi bat va moi 24 h) khoi phuc/don dep roi thoat.
+- Cong tac "Luon san sang de chup, quay tuc thi" (Cai dat > tab dau; khoa app.keepReady, mac dinh TAT): bat thi C# khong tu thoat va khay nap san C# khi khoi dong cung Windows. Thu that: bat -> khong thoat sau 330 s, chup lan dau 0,6 s, ~140-200 MB RAM; tat lai -> thoat sau 299 s.
+- Cua so cong cu (Cat, Cai dat, Phu de, Hang doi, sua ban quay...) mo rieng khi cua so chinh dang an hoac thu nho (ShellWindows.Open).
+- Cap nhat, Cai dat van la phan C#; khay dong duoc boi Restart Manager cua bo cai (thu truc tiep: 0,14 s).
+- Da thu that voi ban dong goi, du lieu rieng: phim that, chup, quay va mo cua so sua, mo Cat rieng, Thoat, mo dung luc C# dang thoat, tu thoat 299 s. Chup khi C# chua chay: 1,4-1,9 s (may tai 100%; co lan 6,7 s), khi dang chay 0,2 s; anh man hinh duoc chup som, truoc khi C# khoi dong xong.
+- Test: Rust 23; C# 932 + 127 + 910 dat, 11 bo qua (RecordingBorderWindowTests chap chon nhu o 1.0.13: hong 1 lan trong bo day du, chay lai rieng 4 lan deu dat); self-test 217, render-check 500.
+- CHUA: bo cai that (cap nhat 1.0.13 -> ban moi khi khay dang chay), khoi dong lai Windows, menu chuot phai cua khay bam tay, phu de truc tiep tu khay voi model that.
+
+## Chuyen repo E: -> F: (2026-12-23) - XONG
+- Chep du 24.402 file (31,9 GB, ca model, bo cai cu, nhanh backup/pre-publish chua day), so SHA-256 tung file khop, git fsck sach. 11 symlink trong poc/PoC5-AI/models thay bang hardlink (symlink can quyen quan tri).
+- Build va test tu F: dat: C# 1.963, Rust 19. SubtitleJobTests.ProgressAndCancellationKeepReceivedCues hong 1 lan, chay lai dat (test theo thoi gian).
+- poc/PoC5-AI/venv van tro Python o E:\SOFTWARE\Python; can dung lai thi tao venv moi.
+
 ## Phat hanh v1.0.13 (2026-12-23) - tu sua lien ket mo file khi doi thu muc cai
 - FileOpenRegistration (Infrastructure.Windows/Sharing), goi khi C# khoi dong: khoa HKCU ...\Applications\NeveMedia.Desktop.exe hoac NeveMediaPlayer.exe tro toi file khong con thi tro lai NeveMediaPlayer.exe cua ban dang chay. Khong tao khoa moi, khong chiem khoa cua ban khac con ton tai, bo qua ban dev (khong co trinh phat ben canh).
 - Ly do: chu du an cai lai tu E: sang F:, khoa cu van tro E: nen bam dup .mp4 hong.
 - Test: C# 1.963 dat, 11 bo qua (RecordingBorderWindowTests hong 1 lan, chay lai dat); ghi registry that da thu tren nhanh tam cach ly.
+- Chu du an bao bam dup video mo duoc (2026-12-23), nhung may van cai 1.0.12: .mp4 va .mov da gan sang NeveMediaPlayer.exe (chon lai trong Windows); .webm van qua khoa cu tro E:. Phan tu sua cua 1.0.13 CHUA duoc xac nhan tren may that.
 - Release da xac minh: nhap truoc, tai nguoc ve, SHA-256 ac30789b..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.
 ## Phat hanh v1.0.12 (2026-12-23) - trinh phat Rust trong bo cai, khoi dong C# nhanh hon
 - Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Da gop main (393c913); release da xac minh: nhap truoc, tai nguoc ve, SHA-256 c81d8a1e..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.

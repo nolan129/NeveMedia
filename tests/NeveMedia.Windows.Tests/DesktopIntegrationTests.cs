@@ -230,6 +230,76 @@ public sealed class DesktopIntegrationTests
         }
         finally { stop.Set(); await primaryTask.WaitAsync(TimeSpan.FromSeconds(10)); }
     }
+    [Theory]
+    [InlineData("record")] [InlineData("exit")]
+    public async Task TrayCommandsAreAccepted(string action) =>
+        Assert.Equal(new ShellRequest(action), (await SingleInstance.ReadAsync(new MemoryStream(ShellFrame($"{{\"action\":\"{action}\"}}")))).Command);
+    [Fact]
+    public async Task ListeningStopsBeforeAnIdleExitAndCanResume()
+    {
+        var scope = Guid.NewGuid().ToString();
+        int activations = 0;
+        SingleInstance primary = null!;
+        using var ready = new ManualResetEventSlim(); using var stop = new ManualResetEventSlim();
+        // The mutex belongs to the thread that took it, so that thread has to stay.
+        var owner = new Thread(() => { using (primary = new SingleInstance(scope)) { ready.Set(); stop.Wait(); } });
+        owner.Start(); ready.Wait();
+        primary.Listen(() => Interlocked.Increment(ref activations));
+        using var client = await Task.Run(() => new SingleInstance(scope));
+        Assert.True(await client.ActivateExisting(null, TimeSpan.FromSeconds(5)));
+        await primary.StopListeningAsync();
+        Assert.False(await client.ActivateExisting(null, TimeSpan.FromMilliseconds(300)));
+        Assert.Equal(1, activations);
+        primary.Listen(() => Interlocked.Increment(ref activations));
+        Assert.True(await client.ActivateExisting(null, TimeSpan.FromSeconds(5)));
+        Assert.Equal(2, activations);
+        stop.Set(); owner.Join();
+    }
+    [Fact]
+    public void IdleCountdownNeedsAnUninterruptedQuietPeriod()
+    {
+        var countdown = new IdleExit.Countdown(TimeSpan.FromSeconds(10), 0);
+        Assert.False(countdown.Due(true, 9_999)); Assert.True(countdown.Due(true, 10_000));
+        Assert.False(countdown.Due(false, 12_000)); Assert.False(countdown.Due(true, 21_999)); Assert.True(countdown.Due(true, 22_000));
+        countdown.Restart(22_000); Assert.False(countdown.Due(true, 31_999));
+        countdown.Grace = TimeSpan.FromMinutes(5); Assert.False(countdown.Due(true, 60_000)); Assert.True(countdown.Due(true, 322_000));
+        // Busy right now is never idle, whatever the clock says.
+        countdown.Grace = TimeSpan.Zero; Assert.False(countdown.Due(false, 999_999));
+    }
+    [Fact]
+    public async Task TrayAgentAttachesAndKeepsCommandsInOrder()
+    {
+        string name = "NeveMedia.Tray.Test." + Guid.NewGuid().ToString("N");
+        var received = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var stop = new CancellationTokenSource();
+        Task? tray = null; Mutex? alive = null; int starts = 0;
+        // Reads like rust/nm-app/src/ipc.rs, read_tray_command.
+        async Task Serve()
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await using var server = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.InOut, 1,
+                    System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+                await server.WaitForConnectionAsync(stop.Token);
+                var header = new byte[5]; await server.ReadExactlyAsync(header, stop.Token);
+                var text = new byte[BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(1))]; await server.ReadExactlyAsync(text, stop.Token);
+                received.Enqueue((char)header[0] + Encoding.UTF8.GetString(text));
+                await server.WriteAsync(new byte[] { 1 }, stop.Token);
+            }
+        }
+        var agent = new TrayAgent(name, attached =>
+        {
+            Assert.Equal(Environment.ProcessId, attached); starts++;
+            alive = new Mutex(false, "Local\\" + name); tray = Task.Run(Serve); return true;
+        });
+        Assert.True(await agent.ConnectAsync());
+        agent.SetText("Đang quay"); agent.Hint("ẩn"); agent.Warn("lỗi"); await agent.QuitAsync();
+        Assert.Equal(["A", "TĐang quay", "Hẩn", "Wlỗi", "Q"], received); Assert.Equal(1, starts);
+        stop.Cancel();
+        try { await tray!; } catch (OperationCanceledException) { }
+        alive!.Dispose();
+        Assert.False(await new TrayAgent(name, _ => false).ConnectAsync()); // no player installed
+    }
     [Fact]
     public void OnlyOneExistingFileIsHandedToThePlayer()
     {

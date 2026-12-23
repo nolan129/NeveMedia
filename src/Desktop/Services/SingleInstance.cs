@@ -13,18 +13,24 @@ internal sealed class SingleInstance : IDisposable
     private readonly Mutex mutex;
     private readonly string pipeName;
     private readonly CancellationTokenSource lifetime = new();
+    private CancellationTokenSource? accepting;
     private Task? listener;
     public bool IsPrimary { get; }
     internal string PipeName => pipeName;
     internal const int MaxPathCharacters = 32767;
     internal const int MaxPathBytes = 128 * 1024;
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
-    public SingleInstance(string? testScope = null)
+    /// <summary>Set only to try a build beside the installed one; the Rust processes read the same variable (ipc.rs).</summary>
+    internal static string? Scope => Environment.GetEnvironmentVariable("NEVEMEDIA_DESKTOP_SCOPE");
+    internal static string Suffix(string? scope)
     {
         using var identity = WindowsIdentity.GetCurrent();
-        string scope = $"{identity.User?.Value}:{Process.GetCurrentProcess().SessionId}:{testScope}";
-        string suffix = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(scope)))[..24];
-        pipeName = $"NeveMedia.Desktop.{suffix}";
+        string text = $"{identity.User?.Value}:{Process.GetCurrentProcess().SessionId}:{scope}";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..24];
+    }
+    public SingleInstance(string? testScope = null)
+    {
+        pipeName = $"NeveMedia.Desktop.{Suffix(testScope)}";
         mutex = new Mutex(false, $"Local\\{pipeName}");
         try { IsPrimary = mutex.WaitOne(0); }
         catch (AbandonedMutexException) { IsPrimary = true; }
@@ -34,15 +40,16 @@ internal sealed class SingleInstance : IDisposable
     public void Listen(Action<string?> activate, Action<ShellRequest>? command)
     {
         if (!IsPrimary || listener is not null) throw new InvalidOperationException("Only the primary may start one activation listener.");
+        var accept = accepting = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         listener = Task.Run(async () =>
     {
-        while (!lifetime.IsCancellationRequested)
+        while (!accept.IsCancellationRequested)
         {
             try
             {
                 using NamedPipeServerStream server = new(pipeName, PipeDirection.InOut, 1,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await server.WaitForConnectionAsync(lifetime.Token);
+                await server.WaitForConnectionAsync(accept.Token);
                 using var readTimeout = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
                 readTimeout.CancelAfter(TimeSpan.FromSeconds(2));
                 var (path, request) = await ReadAsync(server, readTimeout.Token);
@@ -52,7 +59,7 @@ internal sealed class SingleInstance : IDisposable
                 await server.WriteAsync(new byte[] { 1 }, readTimeout.Token);
                 await server.FlushAsync(readTimeout.Token);
             }
-            catch (OperationCanceledException) { if (lifetime.IsCancellationRequested) return; }
+            catch (OperationCanceledException) { if (accept.IsCancellationRequested) return; }
             catch (IOException) { if (lifetime.IsCancellationRequested) return; }
             catch (InvalidDataException) { if (lifetime.IsCancellationRequested) return; }
             catch (ArgumentException) { if (lifetime.IsCancellationRequested) return; }
@@ -61,12 +68,21 @@ internal sealed class SingleInstance : IDisposable
     }, lifetime.Token);
     }
 
+    /// <summary>Accepts no new request; one that is being read is still answered. Listen may be called again afterwards.</summary>
+    public async Task StopListeningAsync()
+    {
+        if (listener is not { } running) return;
+        accepting!.Cancel();
+        await running;
+        accepting.Dispose(); accepting = null; listener = null;
+    }
+
     public Task<bool> ActivateExisting() => ActivateExisting(null);
-    public async Task<bool> ActivateExisting(string? filePath)
+    public async Task<bool> ActivateExisting(string? filePath, TimeSpan? patience = null)
     {
         var request = EncodeRequest(filePath);
         // Also covers simultaneous startup before the primary has bound its pipe.
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        using var timeout = new CancellationTokenSource(patience ?? TimeSpan.FromSeconds(4));
         while (!timeout.IsCancellationRequested)
         {
             try

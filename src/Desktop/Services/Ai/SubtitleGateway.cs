@@ -37,6 +37,8 @@ public sealed class SubtitleGateway
     public bool Connected { get; private set; }
     public TranslationSettingsViewModel? TranslationSettings { get; set; }
     public LiveSubtitleViewModel? Live { get; set; }
+    /// <summary>Ends once the audio devices have been listed the first time, which start-up leaves for idle time.</summary>
+    public Func<Task>? EnsureLiveReady { get; set; }
     public bool TranslationRequested { get; set; }
     public static event Action<MainViewModel>? TranslationSettingsRequested;
     public void OpenTranslation()
