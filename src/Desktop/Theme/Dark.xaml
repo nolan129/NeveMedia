@@ -130,6 +130,19 @@
     <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource SystemAccentColor}" />
     <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="{StaticResource SystemAccentColor}" />
     <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#FFFFFF" />
+    <!-- Switches too have only two looks: same reason as the tick boxes below (hover turned the fill transparent and the knob black). -->
+    <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#19000000" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#8BFFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#C5FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="{StaticResource SystemAccentColor}" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchFillOffPressed" Color="#19000000" />
+    <SolidColorBrush x:Key="ToggleSwitchStrokeOffPressed" Color="#8BFFFFFF" />
+    <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPressed" Color="#C5FFFFFF" />
     <SolidColorBrush x:Key="SliderThumbBackground" Color="{StaticResource SystemAccentColor}" />
     <Style TargetType="ui:SymbolIcon">
         <Setter Property="Foreground" Value="{StaticResource ForegroundBrush}" />

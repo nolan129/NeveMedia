@@ -50,10 +50,6 @@
                                 <TextBlock Text="{DynamicResource StartInTray}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
                             </DockPanel>
                             <DockPanel Margin="0,5,0,8">
-                                <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding CloseToTray}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource CloseToTray}" OnContent="" OffContent="" />
-                                <TextBlock Text="{DynamicResource CloseToTray}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
-                            </DockPanel>
-                            <DockPanel Margin="0,5,0,8">
                                 <ui:ToggleSwitch DockPanel.Dock="Right" IsChecked="{Binding KeepReady}" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="{DynamicResource KeepReady}" OnContent="" OffContent="" />
                                 <TextBlock Text="{DynamicResource KeepReady}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,8,0" />
                             </DockPanel>

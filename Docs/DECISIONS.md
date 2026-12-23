@@ -133,3 +133,5 @@
 - (GD 2) C# thoat khi ranh 5 phut; dieu kien ranh dung lai BusyReason cua bo cap nhat + khong con cua so nao nhin thay duoc. Dang nghi ngo thi khong thoat.
 - (GD 2) Thu ban moi canh ban dang cai: dat NEVEMEDIA_DESKTOP_SCOPE va NEVEMEDIA_PLAYER_SCOPE, doi USERPROFILE + LOCALAPPDATA o tien trinh cha. Co SCOPE thi app khong dung toi khoa Run va lien ket file cua nguoi dung.
 - (GD 2, chu du an chot 2026-12-23) Co cong tac giu C# trong RAM de chup tuc thi; mac dinh tat (uu tien RAM thap).
+- (Chu du an chot 2026-12-24) Dong cua so chinh luon thu ve khay, khong con la tuy chon trong Cai dat.
+- Mau khi re/nhan chuot cua control WPF-UI phai ghim trong Theme/Dark.xaml (mac dinh cua thu vien ra trong suot hoac den); them control moi thi ghim luon va kiem trong render-check.

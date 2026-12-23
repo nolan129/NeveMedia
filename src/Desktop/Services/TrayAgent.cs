@@ -47,7 +47,6 @@ internal sealed class TrayAgent
     public void SetText(string text) => Post('T', text);
     /// <summary>Shown once for as long as the tray process lives, however often this application starts.</summary>
     public void Hint(string text) => Post('H', text);
-    public void Info(string text) => Post('I', text);
     public void Warn(string text) => Post('W', text);
     /// <summary>The user is ending NeveMedia altogether: takes the icon away too.</summary>
     public Task QuitAsync() => Post('Q', "", reconnect: false).WaitAsync(TimeSpan.FromSeconds(2)).ContinueWith(_ => { }, TaskScheduler.Default);

@@ -4,10 +4,12 @@
 - Khay la tien trinh rieng `NeveMediaPlayer.exe --tray` (rust/nm-app/src/tray.rs, hotkey.rs): bieu tuong, menu, phim nong, ~12 MB RAM (C# ~190-230 MB). C# (Services/TrayAgent.cs) noi vao qua pipe NeveMedia.Tray.<suffix>: khi C# chay thi C# giu phim nong, C# ket thuc thi khay lay lai. Khong co trinh phat ben canh (ban dev) thi C# tu hien khay nhu cu.
 - C# tu thoat sau 5 phut khong co cua so va khong co viec (Services/IdleExit.cs); khay mo lai khi can. `--tray` chi bat khay roi thoat; `--background` chay an cho lenh; `--maintenance` (khay goi 2 phut sau khi bat va moi 24 h) khoi phuc/don dep roi thoat.
 - Cong tac "Luon san sang de chup, quay tuc thi" (Cai dat > tab dau; khoa app.keepReady, mac dinh TAT): bat thi C# khong tu thoat va khay nap san C# khi khoi dong cung Windows. Thu that: bat -> khong thoat sau 330 s, chup lan dau 0,6 s, ~140-200 MB RAM; tat lai -> thoat sau 299 s.
+- Cong tac (ToggleSwitch) khong con doi mau khi re/nhan chuot: Theme/Dark.xaml ghim ca mau PointerOver/Pressed; render-check gia lap re chuot va so mau.
+- Bo tuy chon CloseToTray: dong cua so chinh luon thu ve khay, thoat han bang "Thoat" o khay. Gia tri app.closeToTray cu trong DB bi bo qua (da thu voi gia tri "false").
 - Cua so cong cu (Cat, Cai dat, Phu de, Hang doi, sua ban quay...) mo rieng khi cua so chinh dang an hoac thu nho (ShellWindows.Open).
 - Cap nhat, Cai dat van la phan C#; khay dong duoc boi Restart Manager cua bo cai (thu truc tiep: 0,14 s).
 - Da thu that voi ban dong goi, du lieu rieng: phim that, chup, quay va mo cua so sua, mo Cat rieng, Thoat, mo dung luc C# dang thoat, tu thoat 299 s. Chup khi C# chua chay: 1,4-1,9 s (may tai 100%; co lan 6,7 s), khi dang chay 0,2 s; anh man hinh duoc chup som, truoc khi C# khoi dong xong.
-- Test: Rust 23; C# 932 + 127 + 910 dat, 11 bo qua (RecordingBorderWindowTests chap chon nhu o 1.0.13: hong 1 lan trong bo day du, chay lai rieng 4 lan deu dat); self-test 217, render-check 500.
+- Test: Rust 23; C# 932 + 127 + 910 dat, 11 bo qua (RecordingBorderWindowTests chap chon nhu o 1.0.13: co lan hong trong bo day du); self-test 217, render-check 502.
 - CHUA: bo cai that (cap nhat 1.0.13 -> ban moi khi khay dang chay), khoi dong lai Windows, menu chuot phai cua khay bam tay, phu de truc tiep tu khay voi model that.
 
 ## Chuyen repo E: -> F: (2026-12-23) - XONG
@@ -88,7 +90,7 @@
 - Chua do do muot tren giao dien that (chi do tinh toan); can chu du an thu va so voi Feishu.
 ## Phat hanh v1.0.3 (2026-12-04) - chay nen o khay he thong
 - Dong cua so = thu ve khay (DesktopHost.HideToTrayAsync: Hide, tam dung phat video, balloon 1 lan/phien, stopLive(false)); thoat that: menu khay 'Thoat' hoac Tep > Thoat. SessionEnding dat exiting=true (Windows tat may / Restart Manager cua bo cai khong bi chan).
-- Cai dat: 2 cong tat moi (mac dinh bat): CloseToTray (app.closeToTray), StartInTray (app.startInTray). Run key them ' --tray' khi StartInTray; doi cong tat se ghi lai Run key neu dang bat. --tray: tao HWND (EnsureHandle) khong Show; ban chay thu hai voi --tray thoat im lang; kiem tra cap nhat luc khoi dong cho den khi cua so hien lan dau. Ban cai cu da bat startup chua co --tray (can bat/tat cong tat 1 lan).
+- Cai dat: 2 cong tat moi (mac dinh bat): CloseToTray (app.closeToTray; da bo o GD 2, luon thu ve khay), StartInTray (app.startInTray). Run key them ' --tray' khi StartInTray; doi cong tat se ghi lai Run key neu dang bat. --tray: tao HWND (EnsureHandle) khong Show; ban chay thu hai voi --tray thoat im lang; kiem tra cap nhat luc khoi dong cho den khi cua so hien lan dau. Ban cai cu da bat startup chua co --tray (can bat/tat cong tat 1 lan).
 - Kiem: test loi 920, recorder 124, Windows 860, render 495, self-test OK; tay: khoi dong --tray khong cua so, ban 2 im lang, mo lai kich hoat, dong -> an, Tep>Thoat tat sach 1 s; bo cai 1.0.3 chay lai im lang /CLOSEAPPLICATIONS khi app dang an o khay: RM 10002 thanh cong, app mo lai. Release v1.0.3 da xac minh (asset, SHA-256, chu ky).
 ## Phat hanh v1.0.2 (2026-12-03) - sua deadlock khi thoat
 - Su co: cap nhat 1.0.0->1.0.1 tren may chu du an (cai moi nguoi dung, E:\SOFTWARE\NeveMedia) khong cai duoc: App.OnExit -> CompositionRoot.Dispose chan UI thread bang Task.Run(...).GetResult() tren cac tac vu tiep tuc tren Dispatcher => deadlock, tien trinh an khong cua so, Restart Manager bao 'could not be shut down', bo cai im lang bo cuoc (dotnet-stack xac nhan UI thread cho trong Dispose).

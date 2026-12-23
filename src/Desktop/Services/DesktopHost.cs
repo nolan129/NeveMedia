@@ -82,38 +82,14 @@ internal sealed class DesktopHost : IDisposable
         }
         await stopLive(false);
     }
+    // Closing the window always hides the app in the system tray; it only quits from the tray menu (or File > Exit).
     private async void Closing(object? sender, CancelEventArgs e)
     {
         if (exiting) return;
         e.Cancel = true;
         if (exitRequested) return;
-        if (model.Settings.CloseToTray)
-        {
-            exitRequested = true;
-            try { await HideToTrayAsync(); }
-            catch (Exception error) { model.ReportError(error); }
-            finally { exitRequested = false; }
-            return;
-        }
         exitRequested = true;
-        try
-        {
-            if (!await NeveMedia.Desktop.Services.Ai.CueEditorCoordinator.For(model).TryCloseAsync()) return;
-            var ai = Ai.SubtitleGateway.For(model);
-            if (model.IsBusy || model.Batch.IsBusy || Capture.RecordingEditorSessions.IsBusy(model) || MediaTools.MediaEditorGateway.IsBusy(model) || ai.RecordedJobs.IsBusy ||
-                ai.Job?.State.IsBusy == true || ai.PlayerJob?.State.IsBusy == true)
-            {
-                window.Hide(); model.Report("TrayHidden");
-                if (agent is not null) agent.Info(UiText.Get("TrayHidden"));
-                else Tray().ShowBalloonTip(2500, UiText.Get("AppName"), UiText.Get("TrayHidden"), Forms.ToolTipIcon.Info);
-                await stopLive(false);
-            }
-            else
-            {
-                await stopLive(true); await model.Settings.FlushAsync();
-                await Shutdown(quitTray: true);
-            }
-        }
+        try { await HideToTrayAsync(); }
         catch (Exception error) { model.ReportError(error); }
         finally { exitRequested = false; }
     }

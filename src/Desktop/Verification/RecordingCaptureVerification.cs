@@ -137,6 +137,7 @@ internal static class RecordingCaptureVerification
             var accent = (Color)System.Windows.Application.Current.FindResource("SystemAccentColor");
             check(new[] { "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundFillCheckedPressed", "RadioButtonOuterEllipseCheckedStrokePointerOver" }
                 .All(key => System.Windows.Application.Current.FindResource(key) is SolidColorBrush brush && brush.Color == accent), "tick boxes keep their checked fill under the mouse");
+            await VerifySwitches(check);
             var start = Descendants(panel).OfType<Button>().Single(b => Equals(b.Content, "Quay"));
             start.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             check(started && !start.IsEnabled, "CAP-50 panel renders and starts only once");
@@ -161,6 +162,40 @@ internal static class RecordingCaptureVerification
             listener.Flush(); check(warnings.ToString().Length == 0, "CAP-50/CAP-52 render without binding warnings");
         }
         finally { PresentationTraceSources.DataBindingSource.Listeners.Remove(listener); }
+    }
+    /// <summary>A switch has only two looks, on and off: the mouse must not change its colors.</summary>
+    private static async Task VerifySwitches(Action<bool, string> check)
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        // Windows reports the mouse to WPF only where the real pointer is; set the read-only states the template reacts to instead.
+        var over = (DependencyPropertyKey)typeof(UIElement).GetField("IsMouseOverPropertyKey", hidden)!.GetValue(null)!;
+        var pressed = (DependencyPropertyKey)typeof(System.Windows.Controls.Primitives.ButtonBase).GetField("IsPressedPropertyKey", hidden)!.GetValue(null)!;
+        var toggle = new Wpf.Ui.Controls.ToggleSwitch { OnContent = "", OffContent = "", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var window = new Window { Content = toggle, Width = 200, Height = 120, ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        window.Show();
+        try
+        {
+            foreach (bool on in new[] { true, false })
+            {
+                toggle.IsChecked = on;
+                string rest = await Look(), hover, down;
+                toggle.SetValue(over, true); hover = await Look();
+                toggle.SetValue(pressed, true); down = await Look();
+                toggle.ClearValue(pressed); toggle.ClearValue(over);
+                check(rest == hover && rest == down, $"switch {(on ? "on" : "off")} keeps its colors under the mouse (rest {rest}, hover {hover}, pressed {down})");
+            }
+        }
+        finally { window.Close(); }
+        async Task<string> Look()
+        {
+            await Task.Delay(400); // the template animates between states
+            return string.Join(" ", Descendants(toggle).Where(x => x is UIElement { Opacity: > 0 }).Select(x => x switch
+            {
+                System.Windows.Shapes.Shape s => $"{s.Fill}/{s.Stroke}@{s.Opacity}",
+                System.Windows.Controls.Border b => $"{b.Background}/{b.BorderBrush}@{b.Opacity}",
+                _ => null
+            }).Where(x => x is not null));
+        }
     }
     /// <summary>Called while the fake recorder runs, so Pause and Stop are enabled as in a real recording.</summary>
     internal static void RenderRegionBar(string output, MainViewModel shell, Action<bool, string> check)
