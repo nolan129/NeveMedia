@@ -125,3 +125,6 @@
 - Trinh phat Rust noi voi C# bang lenh "shellcmd" tren pipe single-instance san co (khong tao kenh moi); C# chi nhan danh sach action co dinh va kiem lai duong dan file. App C# van la noi duy nhat ghi metadata.sqlite.
 - Cua so video la HWND con bi vo hieu hoa (WS_DISABLED) de chuot/keo tha ve Slint; goi y nut va menu toc do dung loai goc cua Windows vi popup cua Slint bi video che.
 - Menu gan day cua Rust chi lay artifact Ready: khong bao gio phat capture.partial tu cache.
+- (1.0.12) Khong dang ky lai loai file: NeveMedia.Desktop.exe nhan file roi chuyen cho trinh phat; bo cai chi them NeveMediaPlayer.exe vao danh sach "Mo bang".
+- (1.0.12) Slint dung theo GPL-3.0: ban nhi phan NeveMediaPlayer.exe phan phoi theo GPL-3.0 (cung nap libmpv GPL), ma nguon trong rust/ van MIT.
+- (1.0.12) Phien ban trong Directory.Build.props va rust/Cargo.toml phai trung, bo cai dung lai neu lech.

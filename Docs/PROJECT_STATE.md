@@ -1,6 +1,13 @@
 # PROJECT_STATE
 
-## Rust giai doan 1 (2026-12-23) - trinh phat DA VIET, co ban dung thu; CHUA phat hanh (ma o nhanh rust-player, chua gop main)
+## 1.0.12 (2026-12-23) - DA DUNG BO CAI, CHUA phat hanh (nhanh rust-player, chua gop main)
+- Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Ban dung thu: C:\Users\sonnt\NeveMedia-Rust-thu\NeveMedia-Setup-1.0.12.exe (SHA-256 d32a29ee...).
+- File gan voi NeveMedia.Desktop.exe (HKCU Applications\NeveMedia.Desktop.exe, vi du .mp4 tren may chu du an) van dung: Program.Main chuyen file sang trinh phat truoc khi nap WPF (PlayerHandoff), them ~0,3 s. Khong co trinh phat ben canh thi C# mo nhu cu.
+- Khoi dong C#: tao khay o ContextIdle, quet thiet bi am thanh o ApplicationIdle, lenh tu trinh phat o Input (chay truoc hai viec kia). SSD: cua so chinh 1,4-1,8 s (truoc 3,0-4,8), CPU ~3,2 s (truoc ~5), bam Cat khi C# chua chay ~3 s (truoc 4-6).
+- Thu bo cai that voi AppId rieng: cai, mo qua ca hai exe, cap nhat de khi trinh phat dang chay (WM_ENDSESSION -> tu dong), go sach va giu du lieu.
+- Test: Rust 19 dat; C# 1.962 dat, 11 bo qua (chay tuan tu); render-check 500, self-test 217.
+- CHUA: cap nhat that 1.0.11 -> 1.0.12 kieu moi nguoi dung (UAC); chay tu HDD.
+## Rust giai doan 1 (2026-12-23) - trinh phat DA VIET, nam trong 1.0.12 (xem tren)
 - rust/: nm-player (libmpv nap dong, 1 luong giu moi lenh mpv), nm-storage (chi doc metadata.sqlite + player-recent.txt rieng), nm-app = NeveMediaPlayer.exe (17 MB; Slint 1.19.1 renderer software, video trong HWND con, menu that cua Windows).
 - Du: mo/keo tha/gan day, phat, tua, tung khung, toc do, lap, track tieng/phu de, tai phu de, ti le, luon tren cung, chup khung, toan man hinh tu an thanh dieu khien, chon doan vao/ra, phim tat nhu ban C#, 1 cua so duy nhat.
 - Noi voi C#: lenh "shellcmd" (JSON) tren pipe SingleInstance (ShellRequest.cs, ShellRequestRunner.cs): capture, live, settings, models, recent, batch, editor, subtitles, export-subtitled, opened. App C# chua chay thi mo bang --tray. Ban C# cu (<=1.0.11) khong hieu lenh => chi mo file/dua cua so len.
@@ -9,7 +16,6 @@
 - Test: Rust 19 dat; C# 1.961 dat, 0 loi, 11 bo qua (opt-in). Da chay that noi 2 app bang ban C# rieng (du lieu rieng): Cat dung doan, Cai dat, Phu de, Hang doi, Xuat phu de deu mo.
 - CHUA thu: keo tha that, luu khung qua hop thoai that, man hinh that o DPI 150% (chi gia lap 1,5), Unikey that, lop phu trong suot (chuyen sang dau giai doan 4), noi voi app 1.0.11 that dang chay (chi gia lap).
 - Da biet: chuc nang goi sang C# van hien ca cua so chinh C#; phu de AI tao xong phai tu tai vao trinh phat Rust.
-- Ban dung thu: C:\Users\sonnt\NeveMedia-Rust-thu (ngoai repo).
 ## Kiem tra khoi dong cham + phuong an Rust (2026-12-23) - CHUA sua ma nguon
 - NGUY CO: o E: (Hitachi HTS543225A7A384, chua ca ban cai lan repo nay) bi Windows bao Predictive Failure; 15 canh bao disk event 52 trong 30 ngay. Can sao luu va chuyen khoi o nay.
 - Nguyen nhan mo video lan dau cham, theo thu tu anh huong: (1) app cai tren o E: la HDD cu: lan chay dau 46 s, cung ban do tren SSD C: ~4-8 s. (2) Ma khoi dong lam tuan tu truoc khi hien cua so: tao ContextMenuStrip/NotifyIcon ~0,55 s (DesktopHost), quet thiet bi am thanh + tien trinh cho phu de live ~0,75 s (CompositionRoot, live.RefreshAsync). (3) Ban phat hanh khong bat ReadyToRun: JIT ~5.000 phuong thuc, ~1 s CPU. (4) libmpv 116 MB nap lan dau: 2-3 s tren HDD.

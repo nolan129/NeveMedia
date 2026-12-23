@@ -26,7 +26,7 @@ internal sealed class DesktopHost : IDisposable
         this.window = window; this.model = model; this.interaction = interaction;
         this.stopLive = stopLive ?? (_ => Task.CompletedTask);
         // Loading Windows Forms takes about half a second: let the window appear first.
-        window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { if (!disposed) Tray(); });
+        window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ContextIdle, () => { if (!disposed) Tray(); });
         window.SourceInitialized += Initialized; window.Closing += Closing;
         if (System.Windows.Application.Current is { } app) app.SessionEnding += SessionEnding;
         model.PropertyChanged += ModelChanged;

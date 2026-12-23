@@ -3,14 +3,14 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
-- Rust: chu du an dung thu C:\Users\sonnt\NeveMedia-Rust-thu\NeveMediaPlayer.exe (keo tha, Unikey, luu khung, 2 man hinh), bao loi.
-- Rust, sau khi dat: dua NeveMediaPlayer.exe vao bo cai 1.0.12 cung phan C# nhan shellcmd (Build-Installer.ps1 build cargo + danh sach file bat buoc, shortcut/Mo bang). Chua sua packaging. Can chu du an dong y phat hanh.
+- 1.0.12: chu du an dong y thi gop rust-player vao main roi chay packaging/Publish-Release.ps1 -NotesFile packaging/release-notes/1.0.12.md (draft truoc nhu cac ban truoc).
+- Sau phat hanh: chu du an cap nhat 1.0.11 -> 1.0.12, bam dup .mp4, bam Cat, thu keo tha, Unikey, man hinh 150%.
 - Rust giai doan 2: khay, khoi dong cung Windows, phim nong, cap nhat, cai dat; mo cua so cong cu C# khong kem cua so chinh.
-- Chu du an: sao luu du lieu o E: (o sap hong), chuyen app va repo sang o khac.
-- 1.0.12 (cho chu du an dong y): hoan tao khay va quet thiet bi am thanh toi sau khi hien cua so (tray co the null luc dau: ModelChanged/ShowBalloonTip/Dispose), Program.Main kiem single-instance truoc WPF, PublishReadyToRun trong Build-Installer.ps1, nap truoc libmpv; do lai + chay du bo test.
+- Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); NeveMedia va app cai o E:\SOFTWARE chua chuyen luc ghi dong nay. App chuyen bang cach cai lai vao thu muc moi.
 ## Sau v1.0.11
 - Chu du an cap nhat 1.0.10 -> 1.0.11 roi quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
 - Chap chon khi may tai nang: SubtitleJobTests.ProgressAndCancellationKeepReceivedCues (doc Status luc con 'Dang huy...'); testhost cua bo Windows sap 1 lan (01:06, chua ro ly do). Luu y: dotnet test van in 'Passed!' khi testhost sap => phai xem tong so test va 'Aborted'.
+- Test Windows chay song song luc may ban se hong 1 test ngau nhien (SharingTests.BusyRetries..., PhaseTwoCaptureTests.Closing_translation..., NativeClipboardTests...), ban cu cung vay. Chay tuan tu: dotnet test ... -- xUnit.MaxParallelThreads=1 xUnit.ParallelizeTestCollections=false.
 ## Sau v1.0.10
 - Chu du an cap nhat 1.0.9 -> 1.0.10 roi xem: bang Quay, o tick trong Cai dat, quay vung + quay toan man hinh (vi tri, kich thuoc, keo hop, tam dung/dung).
 ## Hy-MT3-1.8B-GGUF (2026-12-16) - TAM HOAN theo chu du an; chi giu ghi chu danh gia, thu muc thu nghiem da don sach

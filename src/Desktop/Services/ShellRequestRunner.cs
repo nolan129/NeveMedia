@@ -14,7 +14,8 @@ internal static class ShellRequestRunner
         {
             // The tool windows belong to the main window, which creates them once it has loaded; in the tray it may never have been shown.
             interaction.ShowMain();
-            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            // Input: after the window has loaded, but ahead of the start-up work left for idle time (tray icon, audio devices).
+            await Dispatcher.Yield(DispatcherPriority.Input);
         }
         switch (request.Action)
         {
