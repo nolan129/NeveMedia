@@ -3,9 +3,10 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
-- Sau v1.0.12: chu du an cap nhat 1.0.11 -> 1.0.12, bam dup .mp4, bam Cat, thu keo tha, Unikey, man hinh 150%.
+- Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
+- Phat hanh 1.0.13 (cho chu du an dong y): app tu sua lien ket mo file khi doi thu muc cai (da xong ma + test, chua commit). Tang version o Directory.Build.props va rust/Cargo.toml (+ Cargo.lock), viet release-notes/1.0.13.md.
 - Rust giai doan 2: khay, khoi dong cung Windows, phim nong, cap nhat, cai dat; mo cua so cong cu C# khong kem cua so chinh.
-- Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); NeveMedia va app cai o E:\SOFTWARE chua chuyen luc ghi dong nay. App chuyen bang cach cai lai vao thu muc moi.
+- Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); app da cai lai o F:\SOFTWARE\NeveMedia; repo NeveMedia van o E: luc ghi dong nay.
 ## Sau v1.0.11
 - Chu du an cap nhat 1.0.10 -> 1.0.11 roi quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
 - Chap chon khi may tai nang: SubtitleJobTests.ProgressAndCancellationKeepReceivedCues (doc Status luc con 'Dang huy...'); testhost cua bo Windows sap 1 lan (01:06, chua ro ly do). Luu y: dotnet test van in 'Passed!' khi testhost sap => phai xem tong so test va 'Aborted'.

@@ -109,6 +109,7 @@ internal sealed class CompositionRoot : IDisposable
             var preferences = new MainRecordingPreferences(storage.Store, sharingService, storage.ConfigureTemporaryStorage,
                 new WindowsStartupRegistration(new RegistryStartupValueStore(), Path.Combine(AppContext.BaseDirectory, "NeveMedia.Desktop.exe")));
             await Task.Run(preferences.InitializeStorage);
+            _ = Task.Run(FileOpenRegistration.ForCurrentUser(Path.Combine(AppContext.BaseDirectory, PlayerHandoff.PlayerExe)).Refresh);
             // A1's recovery pipeline ends in an injected cleanup. Defer that phase until startup recovery
             // has returned and the host can reconcile uncertain Publishing packets before actual cleanup.
             var recovery = new RecoveryService(storage.Store, storage.Clock, storage.Roots, new SessionManifestStore(storage.Roots),

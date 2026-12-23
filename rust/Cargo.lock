@@ -2672,7 +2672,7 @@ dependencies = [
 
 [[package]]
 name = "nm-app"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "nm-player",
  "nm-storage",
@@ -2686,14 +2686,14 @@ dependencies = [
 
 [[package]]
 name = "nm-player"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "libloading",
 ]
 
 [[package]]
 name = "nm-storage"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "rusqlite",
 ]

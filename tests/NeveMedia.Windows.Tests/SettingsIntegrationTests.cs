@@ -181,6 +181,28 @@ public sealed class SettingsIntegrationTests
         Assert.Equal("\"C:\\gone\\NeveMedia.exe\"", values.Values[WindowsStartupRegistration.ValueName]); Assert.Equal(0, values.Writes);
     }
     [Fact]
+    public async Task OpenWithEntryFollowsAMovedInstallationButIsNeverCreatedOrHijacked()
+    {
+        using var f = new SharingFixture(); string player = Path.Combine(f.Root, "ứng dụng mới", "NeveMediaPlayer.exe"), other = Path.Combine(f.Root, "NeveMedia.Desktop.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(player)!); await File.WriteAllTextAsync(other, "another copy");
+        var commands = new Dictionary<string, string>(); int writes = 0;
+        var registration = new FileOpenRegistration(commands.GetValueOrDefault, (name, command) => { writes++; commands[name] = command; }, player);
+        string gone = $"\"{Path.Combine(f.Root, "cũ", "NeveMedia.Desktop.exe")}\" \"%1\"", expected = $"\"{player}\" \"%1\"";
+        commands["NeveMedia.Desktop.exe"] = gone;
+        registration.Refresh(); Assert.Equal(0, writes); // no player beside this build
+        await File.WriteAllTextAsync(player, "player");
+        foreach (var untouched in new[] { $"\"{other}\" \"%1\"", "C:\\gone folder\\x.exe %1", "", "\"relative.exe\" \"%1\"" })
+        {
+            commands["NeveMedia.Desktop.exe"] = untouched; registration.Refresh();
+            Assert.Equal(untouched, commands["NeveMedia.Desktop.exe"]); Assert.Equal(0, writes);
+        }
+        commands["NeveMedia.Desktop.exe"] = gone; registration.Refresh();
+        Assert.Equal(expected, commands["NeveMedia.Desktop.exe"]); Assert.Equal(1, writes);
+        Assert.False(commands.ContainsKey("NeveMediaPlayer.exe")); // the user never chose it: not created
+        registration.Refresh(); Assert.Equal(1, writes);
+        new FileOpenRegistration(_ => gone, (_, _) => throw new UnauthorizedAccessException(), player).Refresh(); // never blocks startup
+    }
+    [Fact]
     public void StartupCannotEnableMissingOrRelativeExecutable()
     {
         var values = new StartupValues();

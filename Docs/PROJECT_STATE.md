@@ -1,12 +1,16 @@
 # PROJECT_STATE
 
+## Tu sua lien ket mo file (2026-12-23) - XONG ma, CHUA phat hanh
+- FileOpenRegistration (Infrastructure.Windows/Sharing), goi khi C# khoi dong: khoa HKCU ...\Applications\NeveMedia.Desktop.exe hoac NeveMediaPlayer.exe tro toi file khong con thi tro lai NeveMediaPlayer.exe cua ban dang chay. Khong tao khoa moi, khong chiem khoa cua ban khac con ton tai, bo qua ban dev (khong co trinh phat ben canh).
+- Ly do: chu du an cai lai tu E: sang F:, khoa cu van tro E: nen bam dup .mp4 hong.
+- Test: C# 1.963 dat, 11 bo qua (RecordingBorderWindowTests hong 1 lan, chay lai dat); ghi registry that da thu tren nhanh tam cach ly.
 ## Phat hanh v1.0.12 (2026-12-23) - trinh phat Rust trong bo cai, khoi dong C# nhanh hon
 - Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Da gop main (393c913); release da xac minh: nhap truoc, tai nguoc ve, SHA-256 c81d8a1e..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.
 - File gan voi NeveMedia.Desktop.exe (HKCU Applications\NeveMedia.Desktop.exe, vi du .mp4 tren may chu du an) van dung: Program.Main chuyen file sang trinh phat truoc khi nap WPF (PlayerHandoff), them ~0,3 s. Khong co trinh phat ben canh thi C# mo nhu cu.
 - Khoi dong C#: tao khay o ContextIdle, quet thiet bi am thanh o ApplicationIdle, lenh tu trinh phat o Input (chay truoc hai viec kia). SSD: cua so chinh 1,4-1,8 s (truoc 3,0-4,8), CPU ~3,2 s (truoc ~5), bam Cat khi C# chua chay ~3 s (truoc 4-6).
 - Thu bo cai that voi AppId rieng: cai, mo qua ca hai exe, cap nhat de khi trinh phat dang chay (WM_ENDSESSION -> tu dong), go sach va giu du lieu.
 - Test: Rust 19 dat; C# 1.962 dat, 11 bo qua (chay tuan tu); render-check 500, self-test 217.
-- CHUA: cap nhat that 1.0.11 -> 1.0.12 kieu moi nguoi dung (UAC); chay tu HDD.
+- Chu du an da cai 1.0.12 vao F:\SOFTWARE\NeveMedia (chuyen khoi E:) va bao chay tot (2026-12-23). Chua co ket qua rieng cho keo tha, Unikey, DPI 150%.
 ## Rust giai doan 1 (2026-12-23) - trinh phat DA VIET, nam trong 1.0.12 (xem tren)
 - rust/: nm-player (libmpv nap dong, 1 luong giu moi lenh mpv), nm-storage (chi doc metadata.sqlite + player-recent.txt rieng), nm-app = NeveMediaPlayer.exe (17 MB; Slint 1.19.1 renderer software, video trong HWND con, menu that cua Windows).
 - Du: mo/keo tha/gan day, phat, tua, tung khung, toc do, lap, track tieng/phu de, tai phu de, ti le, luon tren cung, chup khung, toan man hinh tu an thanh dieu khien, chon doan vao/ra, phim tat nhu ban C#, 1 cua so duy nhat.
