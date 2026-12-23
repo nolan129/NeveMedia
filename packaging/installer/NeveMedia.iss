@@ -107,10 +107,49 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
+function RmStartSession(var Session: DWORD; Flags: DWORD; SessionKey: String): DWORD;
+  external 'RmStartSession@rstrtmgr.dll stdcall uninstallonly';
+function RmRegisterResources(Session: DWORD; FileCount: UINT; Files: TArrayOfString; ProcessCount: UINT; Processes: DWORD_PTR; ServiceCount: UINT; Services: DWORD_PTR): DWORD;
+  external 'RmRegisterResources@rstrtmgr.dll stdcall uninstallonly';
+function RmShutdown(Session: DWORD; Flags: DWORD; Status: DWORD_PTR): DWORD;
+  external 'RmShutdown@rstrtmgr.dll stdcall uninstallonly';
+function RmEndSession(Session: DWORD): DWORD;
+  external 'RmEndSession@rstrtmgr.dll stdcall uninstallonly';
+
+// The tray process always runs, and a running program cannot be deleted. Setup closes running copies by itself (CloseApplications), the
+// uninstaller does not. The Restart Manager asks only the processes that use these very files; another copy of NeveMedia is left alone.
+procedure CloseRunningApp;
+var
+  Session, Error: DWORD;
+  Files: TArrayOfString;
+begin
+  Error := RmStartSession(Session, 0, StringOfChar(' ', 64));
+  if Error <> 0 then
+  begin
+    Log(Format('RmStartSession failed: %d', [Error]));
+    Exit;
+  end;
+  try
+    SetArrayLength(Files, 5);
+    Files[0] := ExpandConstant('{app}\{#AppExe}');
+    Files[1] := ExpandConstant('{app}\{#PlayerExe}');
+    Files[2] := ExpandConstant('{app}\Recorder\NeveMedia.Recorder.Worker.exe');
+    Files[3] := ExpandConstant('{app}\Tools\ffmpeg.exe');
+    Files[4] := ExpandConstant('{app}\Tools\ffprobe.exe');
+    Error := RmRegisterResources(Session, GetArrayLength(Files), Files, 0, 0, 0, 0);
+    // 1 = RmForceShutdown: end a program that does not answer within Windows' time limit.
+    if Error = 0 then Error := RmShutdown(Session, 1, 0);
+    Log(Format('Closing running copies: %d', [Error]));
+  finally
+    RmEndSession(Session);
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;
 begin
+  if CurUninstallStep = usUninstall then CloseRunningApp;
   if CurUninstallStep = usPostUninstall then
   begin
     DataDir := ExpandConstant('{localappdata}\NeveMedia');
