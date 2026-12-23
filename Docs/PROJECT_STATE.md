@@ -1,6 +1,12 @@
 # PROJECT_STATE
 
-## Rust giai doan 2 (2026-12-23) - khay, phim nong, khoi dong cung Windows: XONG MA, da commit o nhanh rust-phase2, CHUA day, CHUA phat hanh
+## Phat hanh v1.0.14 (2026-12-24) - khay va phim nong nhe, luon san sang, cong tac khong doi mau
+- Gom Rust giai doan 2 (muc duoi), sua mau cong tac, bo tuy chon CloseToTray. main = 10d82ab.
+- Thu bo cai voi AppId rieng (file dung ban phat hanh): 1.0.13 -> 1.0.14 khi khong chay; cai de khi C# + khay cung chay va khi chi co khay: Restart Manager tu dong ca hai, exit 0, khong doi khoi dong lai may, mo lai chay. Chua thu: ban 1.0.13 DANG CHAY tu cap nhat len 1.0.14, bo cai tu mo lai app (/RELAUNCH=1), UAC.
+- Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 01540d21..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh.
+- Loi nho da biet: go cai dat khi khay dang chay thi con sot NeveMediaPlayer.exe va khay van chay (bo go khong dong tien trinh).
+
+## Rust giai doan 2 (2026-12-23) - khay, phim nong, khoi dong cung Windows: XONG, nam trong 1.0.14
 - Khay la tien trinh rieng `NeveMediaPlayer.exe --tray` (rust/nm-app/src/tray.rs, hotkey.rs): bieu tuong, menu, phim nong, ~12 MB RAM (C# ~190-230 MB). C# (Services/TrayAgent.cs) noi vao qua pipe NeveMedia.Tray.<suffix>: khi C# chay thi C# giu phim nong, C# ket thuc thi khay lay lai. Khong co trinh phat ben canh (ban dev) thi C# tu hien khay nhu cu.
 - C# tu thoat sau 5 phut khong co cua so va khong co viec (Services/IdleExit.cs); khay mo lai khi can. `--tray` chi bat khay roi thoat; `--background` chay an cho lenh; `--maintenance` (khay goi 2 phut sau khi bat va moi 24 h) khoi phuc/don dep roi thoat.
 - Cong tac "Luon san sang de chup, quay tuc thi" (Cai dat > tab dau; khoa app.keepReady, mac dinh TAT): bat thi C# khong tu thoat va khay nap san C# khi khoi dong cung Windows. Thu that: bat -> khong thoat sau 330 s, chup lan dau 0,6 s, ~140-200 MB RAM; tat lai -> thoat sau 299 s.
@@ -10,7 +16,7 @@
 - Cap nhat, Cai dat van la phan C#; khay dong duoc boi Restart Manager cua bo cai (thu truc tiep: 0,14 s).
 - Da thu that voi ban dong goi, du lieu rieng: phim that, chup, quay va mo cua so sua, mo Cat rieng, Thoat, mo dung luc C# dang thoat, tu thoat 299 s. Chup khi C# chua chay: 1,4-1,9 s (may tai 100%; co lan 6,7 s), khi dang chay 0,2 s; anh man hinh duoc chup som, truoc khi C# khoi dong xong.
 - Test: Rust 23; C# 932 + 127 + 910 dat, 11 bo qua (RecordingBorderWindowTests chap chon nhu o 1.0.13: co lan hong trong bo day du); self-test 217, render-check 502.
-- CHUA: bo cai that (cap nhat 1.0.13 -> ban moi khi khay dang chay), khoi dong lai Windows, menu chuot phai cua khay bam tay, phu de truc tiep tu khay voi model that.
+- CHUA: khoi dong lai Windows, menu chuot phai cua khay bam tay, phu de truc tiep tu khay voi model that.
 
 ## Chuyen repo E: -> F: (2026-12-23) - XONG
 - Chep du 24.402 file (31,9 GB, ca model, bo cai cu, nhanh backup/pre-publish chua day), so SHA-256 tung file khop, git fsck sach. 11 symlink trong poc/PoC5-AI/models thay bang hardlink (symlink can quyen quan tri).
