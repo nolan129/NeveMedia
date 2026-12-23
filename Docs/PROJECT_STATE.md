@@ -1,9 +1,10 @@
 # PROJECT_STATE
 
-## Tu sua lien ket mo file (2026-12-23) - XONG ma, CHUA phat hanh
+## Phat hanh v1.0.13 (2026-12-23) - tu sua lien ket mo file khi doi thu muc cai
 - FileOpenRegistration (Infrastructure.Windows/Sharing), goi khi C# khoi dong: khoa HKCU ...\Applications\NeveMedia.Desktop.exe hoac NeveMediaPlayer.exe tro toi file khong con thi tro lai NeveMediaPlayer.exe cua ban dang chay. Khong tao khoa moi, khong chiem khoa cua ban khac con ton tai, bo qua ban dev (khong co trinh phat ben canh).
 - Ly do: chu du an cai lai tu E: sang F:, khoa cu van tro E: nen bam dup .mp4 hong.
 - Test: C# 1.963 dat, 11 bo qua (RecordingBorderWindowTests hong 1 lan, chay lai dat); ghi registry that da thu tren nhanh tam cach ly.
+- Release da xac minh: nhap truoc, tai nguoc ve, SHA-256 ac30789b..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.
 ## Phat hanh v1.0.12 (2026-12-23) - trinh phat Rust trong bo cai, khoi dong C# nhanh hon
 - Bo cai kem NeveMediaPlayer.exe (cargo trong Build-Installer.ps1, giay phep o licenses\rust-crates.txt), ReadyToRun cho Desktop; 257 MB. Da gop main (393c913); release da xac minh: nhap truoc, tai nguoc ve, SHA-256 c81d8a1e..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh, tai cong khai.
 - File gan voi NeveMedia.Desktop.exe (HKCU Applications\NeveMedia.Desktop.exe, vi du .mp4 tren may chu du an) van dung: Program.Main chuyen file sang trinh phat truoc khi nap WPF (PlayerHandoff), them ~0,3 s. Khong co trinh phat ben canh thi C# mo nhu cu.

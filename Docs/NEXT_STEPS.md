@@ -4,7 +4,7 @@ Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay 
 
 ## UU TIEN (2026-12-23)
 - Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
-- Phat hanh 1.0.13 (cho chu du an dong y): app tu sua lien ket mo file khi doi thu muc cai (da xong ma + test, chua commit). Tang version o Directory.Build.props va rust/Cargo.toml (+ Cargo.lock), viet release-notes/1.0.13.md.
+- Sau v1.0.13: chu du an cap nhat, mo app 1 lan, bam dup .mp4 (khoa HKCU Applications\NeveMedia.Desktop.exe phai tro F:\SOFTWARE\NeveMedia\NeveMediaPlayer.exe).
 - Rust giai doan 2: khay, khoi dong cung Windows, phim nong, cap nhat, cai dat; mo cua so cong cu C# khong kem cua so chinh.
 - Chu du an dang chuyen du an tu E: sang F: (2026-12-23, phien khac lam); app da cai lai o F:\SOFTWARE\NeveMedia; repo NeveMedia van o E: luc ghi dong nay.
 ## Sau v1.0.11
