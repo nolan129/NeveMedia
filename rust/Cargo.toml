@@ -3,7 +3,7 @@ resolver = "2"
 members = ["nm-player", "nm-storage", "nm-app"]
 
 [workspace.package]
-version = "1.0.14"
+version = "1.0.15"
 edition = "2021"
 license = "MIT"
 authors = ["nolan129"]
