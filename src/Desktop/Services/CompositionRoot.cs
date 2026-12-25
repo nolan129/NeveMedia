@@ -53,7 +53,7 @@ internal sealed class CompositionRoot : IDisposable
         {
             if (args.Contains("--self-test") || args.Contains("--render-check"))
             {
-                await DesktopVerification.Run(output, args.Contains("--render-check"), args.Contains("--update-only"));
+                await DesktopVerification.Run(output, args.Contains("--render-check"), args.Contains("--update-only"), args.Contains("--screens-only"));
                 System.Windows.Application.Current.Shutdown(0); return;
             }
             instance = Program.Instance ?? new(SingleInstance.Scope);

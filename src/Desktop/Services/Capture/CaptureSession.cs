@@ -38,6 +38,16 @@ internal sealed class CaptureSession : IDisposable
         if (HoverWindow == window) return;
         var old = HoverWindow; HoverWindow = window; old?.Redraw();
     }
+    internal IReadOnlyList<PixelRect> Screens => Snapshot.Screens;
+    internal CaptureOverlayWindow? WindowAt(CapturePoint p) => windows.FirstOrDefault(w => CaptureGeometry.Contains(w.Screen, p));
+    internal CaptureOverlayWindow? WindowOf(PixelRect screen) => windows.FirstOrDefault(w => w.Screen == screen);
+    internal void InvalidateOthers(CaptureOverlayWindow window) { foreach (var other in windows) if (other != window) other.Invalidate(); }
+    /// <summary>One region over every screen, in the current mode: a picture, a recording or text recognition of all of them.</summary>
+    internal void SelectAll(CaptureOverlayWindow window)
+    {
+        if (SelectionWindow is { IsSaving: true } || !EnsureCurrent()) return;
+        ResetSelection(); Select(window); window.SelectArea(DesktopArea.Union(Screens));
+    }
     internal void RedrawAll() { foreach (var window in windows) window.Redraw(); }
     internal void Select(CaptureOverlayWindow window)
     {
@@ -55,11 +65,12 @@ internal sealed class CaptureSession : IDisposable
         SelectionWindow?.CommitText(); Mode = mode;
         foreach (var window in windows) window.ModeChanged();
     }
-    internal CaptureModePresentation Present(CaptureOverlayWindow window, PixelRect region) => handlers[Mode].Present(new(region, window.Frame, Dispose));
-    internal CaptureModePresentation PresentTranslation(CaptureOverlayWindow window, PixelRect region) =>
+    internal CaptureModePresentation Present(PixelRect region) => handlers[Mode].Present(Context(region));
+    private CaptureModeContext Context(PixelRect region) => new(region, Snapshot.FrameFor(region), Dispose);
+    internal CaptureModePresentation PresentTranslation(PixelRect region) =>
         handlers[CaptureMode.Ocr] is OcrModeHandler ocr
-            ? ocr.PresentTranslation(new(region, window.Frame, Dispose), TranslationService)
-            : handlers[CaptureMode.Ocr].Present(new(region, window.Frame, Dispose));
+            ? ocr.PresentTranslation(Context(region), TranslationService)
+            : handlers[CaptureMode.Ocr].Present(Context(region));
     internal void Fail(Exception error)
     {
         Notice("Đã dừng lớp phủ chụp màn hình: " + error.Message); Dispose();

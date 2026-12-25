@@ -137,9 +137,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 region = Record.RegionFor(source);
                 if (region is null)
                 {   // nothing chosen yet: open the editor instead of failing
-                    var edit = await overlays.EditRegion(source, null, token);
+                    var edit = await EditRegion(source, null, token);
                     if (edit is null) { Report(IsSimulated ? "CanceledNotice" : "RecordingCanceledNotice"); return; }
-                    Record.SetRegion(source, edit.Region); region = edit.Region;
+                    source = Record.SourceFor(edit.Region, source); region = edit.Region;
                     if (!edit.StartRequested) return;   // 'Xong' only keeps the region; recording starts on 'Bắt đầu quay'
                 }
                 source = source with { Kind = CaptureKind.Region };
@@ -155,7 +155,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         options.Validate();
         if (region.Width < 2 || region.Height < 2 || region.X < monitor.Bounds.X || region.Y < monitor.Bounds.Y ||
             region.Right > monitor.Bounds.Right || region.Bottom > monitor.Bounds.Bottom)
-            throw new ArgumentException("Vùng quay phải nằm trong một màn hình.");
+            throw new ArgumentException("Vùng quay nằm ngoài màn hình.");
         if (!Record.MonitorStillAvailable(monitor)) { Report("SourceMissing"); return; }
         IsCaptureRecording = true; CaptureOptions = options; captureLimit.Reset();
         preparation = new(); preparing = true; NotifyRecording();
@@ -197,6 +197,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 catch (Exception error) { ReportError(error); } }
         }
     }
+    /// <summary>The editor covers every screen; the region decides which screen, or all of them, becomes the source.</summary>
+    private async Task<RegionEdit?> EditRegion(CaptureSource source, PixelRect? initial, CancellationToken token)
+    {
+        var edit = await overlays.EditRegion(Record.FindAllScreens() ?? source, initial, token);
+        if (edit is not null) Record.SetRegion(Record.SourceFor(edit.Region, source), edit.Region);
+        return edit;
+    }
     private async Task ChooseRegion()
     {
         if (IsBusy || Record.SelectedSource is not { } source) return;
@@ -204,8 +211,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var token = preparation.Token; RegionEdit? edit = null;
         try
         {
-            edit = await overlays.EditRegion(source, Record.RegionFor(source), token);
-            if (edit is not null) Record.SetRegion(source, edit.Region);
+            edit = await EditRegion(source, Record.RegionFor(source), token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         finally { preparing = false; preparation.Dispose(); preparation = null; NotifyRecording(); }

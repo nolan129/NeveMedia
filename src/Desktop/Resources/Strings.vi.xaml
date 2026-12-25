@@ -184,13 +184,14 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="RecordingFakeNotice">Đang mô phỏng quay · Ctrl+Alt+R: dừng · Ctrl+Alt+P: tạm dừng/tiếp tục.</sys:String>
     <sys:String x:Key="ResultFakeNotice">Kết quả mô phỏng · thông tin file và chia sẻ chỉ dùng kiểm tra giao diện.</sys:String>
     <sys:String x:Key="MonitorFormat">Màn hình {0} · {1} × {2}</sys:String>
+    <sys:String x:Key="AllScreensFormat">Tất cả màn hình · {0} × {1}</sys:String>
     <sys:String x:Key="FakeScreen">Màn hình mẫu · 1920 × 1080</sys:String>
     <sys:String x:Key="FakeWindow">Cửa sổ mẫu · 900 × 600</sys:String>
     <sys:String x:Key="SourceMissing">Nguồn không còn khả dụng. Làm mới và chọn lại nguồn.</sys:String>
     <sys:String x:Key="RefreshSources">Làm mới nguồn</sys:String>
     <sys:String x:Key="RegionHint">Kéo để chọn vùng trên màn hình này · Esc để hủy. Vùng không đi qua monitor khác.</sys:String>
     <sys:String x:Key="RegionDimensions">{0} × {1} pixel · ({2}, {3}) · Thả để chọn · Esc hủy</sys:String>
-    <sys:String x:Key="RegionMonitorHint">Chọn màn hình ở trên, sau đó Bắt đầu để kéo chọn vùng. M1 giới hạn trong một monitor.</sys:String>
+    <sys:String x:Key="RegionMonitorHint">Vùng quay kéo được từ màn hình này tràn sang màn hình khác. Khi quay nhiều màn hình, độ phân giải ở trên tính cho mỗi màn hình; chỗ không có màn hình sẽ đen.</sys:String>
     <sys:String x:Key="CountdownHint">Chuẩn bị quay · Esc để hủy khi cửa sổ này có focus</sys:String>
     <sys:String x:Key="FiveSeconds">5 giây</sys:String>
     <sys:String x:Key="PresetTiny">Rất nhỏ</sys:String>
@@ -216,7 +217,7 @@ từ video hoặc âm thanh.</sys:String>
     <sys:String x:Key="ChooseRegion">Chọn / chỉnh vùng…</sys:String>
     <sys:String x:Key="RegionNotChosen">Chưa chọn vùng. Bấm “Chọn / chỉnh vùng…” hoặc bấm Bắt đầu để chọn.</sys:String>
     <sys:String x:Key="RegionSummaryFormat">Vùng {0}×{1} tại ({2}, {3})</sys:String>
-    <sys:String x:Key="RegionEditHint">Kéo chuột để chọn vùng. Sau đó kéo tay nắm để đổi kích thước, kéo trong vùng để di chuyển, phím mũi tên dịch 1 px (Shift = 10 px) hoặc nhập số chính xác. Esc để hủy.</sys:String>
+    <sys:String x:Key="RegionEditHint">Kéo chuột để chọn vùng, có thể kéo tràn sang màn hình khác. Sau đó kéo tay nắm để đổi kích thước, kéo trong vùng để di chuyển, phím mũi tên dịch 1 px (Shift = 10 px) hoặc nhập số chính xác. Esc để hủy.</sys:String>
     <sys:String x:Key="RegionStartNow">Bắt đầu quay</sys:String>
     <sys:String x:Key="RegionDone">Xong</sys:String>
     <sys:String x:Key="BorderRecordingFormat">Đang quay · {0}</sys:String>

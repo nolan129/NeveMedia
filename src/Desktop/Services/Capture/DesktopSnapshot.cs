@@ -6,10 +6,44 @@ using System.Windows.Media.Imaging;
 
 namespace NeveMedia.Desktop.Services.Capture;
 
-public sealed record CaptureMonitor(string Device, PixelRect Bounds, uint DpiX, uint DpiY);
+public sealed record CaptureMonitor(string Device, PixelRect Bounds, uint DpiX, uint DpiY)
+{
+    /// <summary>Not a real monitor: the frame of a region that lies on several of them.</summary>
+    public bool IsSeveral => Device == CaptureSource.AllScreensTarget;
+}
 public sealed record CaptureFrame(CaptureMonitor Monitor, BitmapSource Image);
 public sealed record DesktopSnapshot(IReadOnlyList<CaptureFrame> Frames, IReadOnlyList<CaptureWindow> Windows, CapturePoint Cursor, TimeSpan CaptureTime)
 {
+    public IReadOnlyList<PixelRect> Screens { get; } = Frames.Select(f => f.Monitor.Bounds).ToArray();
+
+    /// <summary>The frozen pixels of a region, put together from every screen it reaches; places without a screen are black.</summary>
+    public BitmapSource Crop(PixelRect region)
+    {
+        if (Frames.FirstOrDefault(f => CaptureGeometry.Intersect(f.Monitor.Bounds, region) == region) is { } one)
+        {
+            var crop = new CroppedBitmap(one.Image, new(region.X - one.Monitor.Bounds.X, region.Y - one.Monitor.Bounds.Y, region.Width, region.Height));
+            crop.Freeze(); return crop;
+        }
+        int stride = checked(region.Width * 4); var pixels = new byte[checked(stride * region.Height)];
+        foreach (var frame in Frames)
+        {
+            if (CaptureGeometry.Intersect(frame.Monitor.Bounds, region) is not { } part) continue;
+            BitmapSource image = frame.Image.Format == PixelFormats.Bgr32 ? frame.Image : new FormatConvertedBitmap(frame.Image, PixelFormats.Bgr32, null, 0);
+            image.CopyPixels(new(part.X - frame.Monitor.Bounds.X, part.Y - frame.Monitor.Bounds.Y, part.Width, part.Height), pixels, stride,
+                (part.Y - region.Y) * stride + (part.X - region.X) * 4);
+        }
+        var joined = BitmapSource.Create(region.Width, region.Height, 96, 96, PixelFormats.Bgr32, null, pixels, stride);
+        joined.Freeze(); return joined;
+    }
+
+    /// <summary>The screen that holds the region, or a frame of just the region when it lies on several screens.</summary>
+    public CaptureFrame FrameFor(PixelRect region)
+    {
+        if (Frames.FirstOrDefault(f => CaptureGeometry.Intersect(f.Monitor.Bounds, region) == region) is { } one) return one;
+        var main = DesktopArea.Main(Screens, region); var monitor = Frames.First(f => f.Monitor.Bounds == main).Monitor;
+        return new(new(CaptureSource.AllScreensTarget, region, monitor.DpiX, monitor.DpiY), Crop(region));
+    }
+
     /// <summary>Called on a worker. No overlay HWND exists until every frozen bitmap has been acquired.</summary>
     public static DesktopSnapshot Take() => Take(requireCursor: true);
 

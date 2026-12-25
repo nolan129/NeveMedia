@@ -35,9 +35,22 @@ public sealed partial class RecordViewModel : PageViewModel
     public int OutputDeviceIndex { get; set; }
     private int microphoneDeviceIndex;
     public int MicrophoneDeviceIndex { get => microphoneDeviceIndex; set => Set(ref microphoneDeviceIndex, value); }
+    /// <summary>The screens, then all of them as one source when there are several.</summary>
+    private IReadOnlyList<CaptureSource> Screens()
+    {
+        var screens = sources.GetScreens();
+        return AllScreensSource.From(screens) is { } all ? [.. screens, all] : screens;
+    }
+    public CaptureSource? FindAllScreens() => AllScreensSource.From(sources.GetScreens());
+    /// <summary>The source that records a region: the chosen one if it holds it, else the screen that does, else all screens.</summary>
+    public CaptureSource SourceFor(PixelRect region, CaptureSource chosen)
+    {
+        bool holds(CaptureSource s) => Services.Capture.CaptureGeometry.Intersect(s.Bounds, region) == region;
+        return holds(chosen) ? chosen : Screens().FirstOrDefault(holds) ?? chosen;
+    }
     public CaptureSource? FindMonitor(string device, PixelRect bounds) => sources.GetScreens().FirstOrDefault(s =>
         s.Bounds == bounds && string.Equals(s.NativeTarget, device, StringComparison.OrdinalIgnoreCase));
-    public bool MonitorStillAvailable(CaptureSource monitor) => sources.GetScreens().Any(s => s.Id == monitor.Id &&
+    public bool MonitorStillAvailable(CaptureSource monitor) => Screens().Any(s => s.Id == monitor.Id &&
         s.NativeTarget == monitor.NativeTarget && s.Bounds == monitor.Bounds);
     public ICommand ResetAudioModeCommand { get; }
     public string[] AudioModes { get; } = ["Theo công tắc hệ thống / microphone", "Ứng dụng", "Ứng dụng + microphone"];
@@ -88,14 +101,19 @@ public sealed partial class RecordViewModel : PageViewModel
     public bool CanSelectSystemDevice => !IsApplicationAudio && SystemAudio;
     public bool CanSelectMicrophoneDevice => IsApplicationAudio ? AudioModeIndex == 2 : Microphone;
     public IReadOnlyList<CaptureSource> AvailableSources { get => availableSources; private set => Set(ref availableSources, value); }
-    public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); Changed(nameof(RegionSummary)); CommandManager.InvalidateRequerySuggested(); } } }
+    public CaptureSource? SelectedSource { get => selectedSource; set { if (Set(ref selectedSource, value)) { Changed(nameof(SourceDescription)); Changed(nameof(RegionSummary)); Changed(nameof(Estimate)); CommandManager.InvalidateRequerySuggested(); } } }
     public bool IsRegionTab => SourceIndex == 2;
     public PixelRect? RegionFor(CaptureSource? source) => source is not null ? Shell.Settings.RegionFor(source) : null;
-    public void SetRegion(CaptureSource source, PixelRect region) { Shell.Settings.RememberRegion(source, region); NotifyRegionChanged(); }
-    internal void NotifyRegionChanged() => Changed(nameof(RegionSummary));
+    public void SetRegion(CaptureSource source, PixelRect region)
+    {
+        Shell.Settings.RememberRegion(source, region);
+        if (SelectedSource?.Id != source.Id && AvailableSources.FirstOrDefault(s => s.Id == source.Id) is { } listed) SelectedSource = listed;
+        NotifyRegionChanged();
+    }
+    internal void NotifyRegionChanged() { Changed(nameof(RegionSummary)); Changed(nameof(Estimate)); }
     internal void RestoreRememberedRegions()
     {
-        if (sourceInventoryReady) Shell.Settings.KeepRegionsFor(sources.GetScreens());
+        if (sourceInventoryReady) Shell.Settings.KeepRegionsFor(Screens());
         NotifyRegionChanged();
     }
     public string RegionSummary => RegionFor(SelectedSource) is { } r
@@ -135,11 +153,11 @@ public sealed partial class RecordViewModel : PageViewModel
         ApplyCameraDevices();
         sourceInventoryReady = true;
         string? id = SelectedSource?.Id;
-        AvailableSources = SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens();
+        AvailableSources = SourceIndex == 1 ? sources.GetWindows() : Screens();
         if (SourceIndex != 1) Shell.Settings.KeepRegionsFor(AvailableSources);
         SelectedSource = selectFirst ? AvailableSources.FirstOrDefault() : AvailableSources.FirstOrDefault(s => s.Id == id);
     }
-    public bool SourceStillAvailable() => SelectedSource is { } current && (SourceIndex == 1 ? sources.GetWindows() : sources.GetScreens())
+    public bool SourceStillAvailable() => SelectedSource is { } current && (SourceIndex == 1 ? sources.GetWindows() : Screens())
         .Any(s => s.Id == current.Id && s.Bounds == current.Bounds);
     public int PresetIndex
     {
@@ -165,15 +183,22 @@ public sealed partial class RecordViewModel : PageViewModel
     public bool CanUseClickEffect => Cursor;
     public int VideoKbps => Bitrates[qualityIndex];
     public int AudioKbps => qualityIndex == 3 ? 96 : 64;
-    public long EstimatedBytesPerMinute => RecordingMath.EstimateBytes(VideoKbps, IsApplicationAudio || SystemAudio || Microphone ? AudioKbps : 0, 60_000_000);
+    private (int Width, int Height, int Kbps) VideoSize(CaptureSource? source, PixelRect? region)
+    {
+        var (width, height) = Sizes[resolutionIndex];
+        return source is not { IsAllScreens: true } ? (width, height, VideoKbps) : Services.Capture.DesktopArea.VideoSize(
+            sources.GetScreens().Select(s => s.Bounds).ToArray(), region ?? source.Bounds, width, height, VideoKbps);
+    }
+    public long EstimatedBytesPerMinute => RecordingMath.EstimateBytes(VideoSize(SelectedSource, IsRegionTab ? RegionFor(SelectedSource) : null).Kbps, IsApplicationAudio || SystemAudio || Microphone ? AudioKbps : 0, 60_000_000);
     public string Estimate => UiText.Format("EstimateFormat", EstimatedBytesPerMinute / 1_000_000m);
     public RecordingRequest CreateRequest(CaptureSource source, PixelRect? region)
     {
         if (IsApplicationAudio && (!CanSelectApplicationAudio || SelectedApplication is null || !Applications.Contains(SelectedApplication)))
             throw new InvalidOperationException(ApplicationAudioUnavailableReason ?? "Ứng dụng đã chọn không còn khả dụng. Hãy làm mới và chọn lại ứng dụng.");
         bool mic = IsApplicationAudio ? AudioModeIndex == 2 : Microphone;
+        var size = VideoSize(source, region);
         return new(Guid.NewGuid().ToString(), source, region,
-            Sizes[resolutionIndex].Width, Sizes[resolutionIndex].Height, fpsIndex == 0 ? 15 : 30, VideoKbps, AudioKbps,
+            size.Width, size.Height, fpsIndex == 0 ? 15 : 30, size.Kbps, AudioKbps,
             // Preserve loopback bandwidth reservation; ApplicationAudio selects the actual source in RecorderBackend.
             SystemAudio, mic, Cursor, IsApplicationAudio ? "default" : DeviceKey(OutputDeviceIndex, true),
             mic ? DeviceKey(MicrophoneDeviceIndex, false) : "default", ClickEffect, IsApplicationAudio,

@@ -15,6 +15,7 @@ namespace NeveMedia.Desktop.Services;
 internal sealed class RecordingBorderWindow : Window
 {
     private readonly Border frame = new() { BorderThickness = new(3), Background = Brushes.Transparent, IsHitTestVisible = false };
+    private readonly Canvas pieces = new() { IsHitTestVisible = false }; // one outline per monitor when several are recorded
     private readonly TextBlock label = new() { Foreground = Brushes.White, FontSize = 12, Margin = new(8, 2, 8, 2) };
     private readonly Border tag = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, CornerRadius = new(0, 0, 6, 0) };
     private readonly nint windowTarget;
@@ -31,7 +32,7 @@ internal sealed class RecordingBorderWindow : Window
         Width = rectangle.Width / RegionGeometry.ScaleOf(dpi); Height = rectangle.Height / RegionGeometry.ScaleOf(dpi);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true; Background = Brushes.Transparent;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
-        tag.Child = label; var grid = new Grid(); grid.Children.Add(frame); grid.Children.Add(tag); Content = grid;
+        tag.Child = label; var grid = new Grid(); grid.Children.Add(frame); grid.Children.Add(pieces); grid.Children.Add(tag); Content = grid;
         SetPaused(false);
         SourceInitialized += (_, _) =>
         {
@@ -71,6 +72,7 @@ internal sealed class RecordingBorderWindow : Window
         var color = value ? Color.FromRgb(0xF5, 0xA6, 0x23) : Color.FromRgb(0xE5, 0x39, 0x35);
         var brush = new SolidColorBrush(color); brush.Freeze();
         frame.BorderBrush = brush; tag.Background = brush;
+        foreach (var piece in pieces.Children.OfType<Border>()) piece.BorderBrush = brush;
         label.Text = value ? recordingText.Replace("Đang quay", "Tạm dừng") : recordingText;
     }
 
@@ -111,7 +113,8 @@ internal sealed class RecordingBorderWindow : Window
     {
         var h = new WindowInteropHelper(this).Handle;
         if (h == 0) return;
-        var monitor = RecordingBorderLayout.Destination(rect, RecordingBorderLayout.Displays())
+        var displays = RecordingBorderLayout.Displays();
+        var monitor = RecordingBorderLayout.Destination(rect, displays)
             ?? throw new InvalidOperationException("Không tìm thấy màn hình chứa viền quay.");
         var bounds = RecordingBorderLayout.FrameBounds(rect, excluded, monitor.DpiX / 96d, monitor.DpiY / 96d);
         // Placement moves the HWND before reading WPF's DPI and reasserts these physical bounds.
@@ -120,5 +123,25 @@ internal sealed class RecordingBorderWindow : Window
         frame.BorderThickness = excluded ? new(3) : new((rect.X - bounds.X) / dpi.DpiScaleX, (rect.Y - bounds.Y) / dpi.DpiScaleY,
             (bounds.Right - rect.Right) / dpi.DpiScaleX, (bounds.Bottom - rect.Bottom) / dpi.DpiScaleY);
         tag.Visibility = excluded ? Visibility.Visible : Visibility.Collapsed;
+        ShowPieces(excluded ? DesktopArea.Parts(displays.Select(m => m.Bounds).ToArray(), rect) : [], monitor.Bounds, dpi);
+    }
+
+    /// <summary>The bounding frame of several monitors partly lies where there is none, so outline what each monitor shows.</summary>
+    private void ShowPieces(IReadOnlyList<PixelRect> parts, PixelRect main, DpiScale dpi)
+    {
+        pieces.Children.Clear();
+        bool several = parts.Count > 1;
+        frame.Visibility = several ? Visibility.Hidden : Visibility.Visible;
+        tag.Margin = default;
+        if (!several) return;
+        foreach (var part in parts)
+        {
+            var place = CaptureDpiLayout.LocalRect(rect, part, dpi.DpiScaleX, dpi.DpiScaleY);
+            var (left, top, right, bottom) = DesktopArea.OuterEdges(part, parts);
+            var outline = new Border { Width = place.Width, Height = place.Height, BorderBrush = frame.BorderBrush,
+                BorderThickness = new(left ? 3 : 0, top ? 3 : 0, right ? 3 : 0, bottom ? 3 : 0) };
+            Canvas.SetLeft(outline, place.X); Canvas.SetTop(outline, place.Y); pieces.Children.Add(outline);
+            if (CaptureGeometry.Intersect(part, main) is not null) tag.Margin = new(place.X, place.Y, 0, 0);
+        }
     }
 }

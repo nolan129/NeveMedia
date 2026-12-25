@@ -12,7 +12,9 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
     public Task StartAsync(RecordingPaths paths, CancellationToken ct) => host.StartAsync(request.SessionId, Map(request, paths), ct);
     internal static StartCaptureRequest Map(RecordingRequest request, RecordingPaths paths)
     {
-        var kind = request.Source.Kind switch
+        bool desktop = request.Source.IsAllScreens;
+        var region = desktop ? request.Region ?? request.Source.Bounds : request.Region;
+        var kind = desktop ? CaptureSourceKind.Desktop : request.Source.Kind switch
         {
             CaptureKind.Window => CaptureSourceKind.Window,
             CaptureKind.Region => CaptureSourceKind.Region,
@@ -21,8 +23,8 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
         long? window = kind == CaptureSourceKind.Window
             ? long.TryParse(request.Source.NativeTarget, out long handle) && handle > 0 ? handle : throw new ArgumentException("Cửa sổ không hợp lệ.") : null;
         var source = new NeveMedia.Recorder.Protocol.CaptureSource(kind,
-            kind == CaptureSourceKind.Window ? null : request.Source.NativeTarget, window,
-            request.Region is { } r ? new(r.X, r.Y, r.Width, r.Height) : null);
+            desktop || kind == CaptureSourceKind.Window ? null : request.Source.NativeTarget, window,
+            region is { } r ? new(r.X, r.Y, r.Width, r.Height) : null);
         var mode = request.ApplicationAudio
             ? request.Microphone ? CaptureAudioMode.ApplicationAndMicrophone : CaptureAudioMode.Application
             : (request.SystemAudio, request.Microphone) switch
@@ -38,9 +40,9 @@ internal sealed class RecorderBackend(RecordingRequest request, IRecorderService
         start.Validate();
         if (request.Source.Kind == CaptureKind.Region)
         {
-            var region = request.Region ?? throw new ArgumentException("Chưa chọn vùng quay.");
+            var chosen = request.Region ?? throw new ArgumentException("Chưa chọn vùng quay.");
             var bounds = request.Source.Bounds;
-            if (region.X < bounds.X || region.Y < bounds.Y || region.Right > bounds.Right || region.Bottom > bounds.Bottom)
+            if (chosen.X < bounds.X || chosen.Y < bounds.Y || chosen.Right > bounds.Right || chosen.Bottom > bounds.Bottom)
                 throw new ArgumentException("Vùng quay phải nằm trọn trong màn hình đã chọn.");
         }
         return start;

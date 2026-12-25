@@ -8,7 +8,7 @@
 
 ## Tính năng
 
-- **Chụp / quay màn hình** (phím tắt mặc định `Ctrl+Shift+A`): chụp vùng/cửa sổ/màn hình, **chụp cuộn**, quay MP4/GIF (loa, micro, ứng dụng riêng, con trỏ, camera hình-trong-hình), chú thích (hình, mũi tên, chữ, mosaic, dạ quang, watermark), ghim ảnh lên màn hình, ảnh thành văn bản (OCR), dịch văn bản trong ảnh, đọc mã QR.
+- **Chụp / quay màn hình** (phím tắt mặc định `Ctrl+Shift+A`): chụp vùng/cửa sổ/màn hình hoặc tất cả màn hình (vùng chọn được tràn qua nhiều màn hình), **chụp cuộn**, quay MP4/GIF (loa, micro, ứng dụng riêng, con trỏ, camera hình-trong-hình), chú thích (hình, mũi tên, chữ, mosaic, dạ quang, watermark), ghim ảnh lên màn hình, ảnh thành văn bản (OCR), dịch văn bản trong ảnh, đọc mã QR.
 - **Phát video** (libmpv): trình phát riêng viết bằng Rust, mở nhanh và nhẹ; chọn điểm vào/ra, cắt nhanh, chụp khung hình, điều khiển gọn kiểu trình phát hiện đại.
 - **Nén / cắt / chuyển đổi** (FFmpeg, NVENC nếu có GPU NVIDIA): nén theo dung lượng mục tiêu (H.264/H.265), cắt nhanh hoặc chính xác, hàng đợi xử lý hàng loạt.
 - **Phụ đề AI chạy cục bộ**: nhận dạng giọng nói (Whisper), dịch (NLLB / Qwen), phụ đề **trực tiếp** từ âm thanh hệ thống, một ứng dụng cụ thể hoặc micro (có lớp phủ nổi), trình sửa phụ đề, **thuật ngữ** tùy chỉnh, xuất SRT/VTT/TXT, nhúng track phụ đề hoặc gắn chữ vào hình (cả đoạn đã chọn).

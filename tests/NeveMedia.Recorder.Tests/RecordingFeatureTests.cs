@@ -25,6 +25,33 @@ public sealed class RecordingFeatureTests
     private static async Task<ControlMessage> Read(JsonObject command) => (await new NdjsonConnection(
         new MemoryStream(Encoding.UTF8.GetBytes(command.ToJsonString() + "\n"))).ReadAsync())!;
 
+    [Theory] [InlineData(false)] [InlineData(true)]
+    public async Task All_screens_are_sent_as_one_desktop_rectangle(bool part)
+    {
+        var all = new CaptureSource(ProtocolTests.Id(), "All", part ? CaptureKind.Region : CaptureKind.Screen, new(-1920, 0, 3840, 1200), NativeTarget: CaptureSource.AllScreensTarget);
+        var mapped = Map(DesktopRequest() with { Source = all, Region = part ? new(-700, 60, 1500, 900) : null });
+        Assert.Equal(new(CaptureSourceKind.Desktop, Region: part ? new(-700, 60, 1500, 900) : new(-1920, 0, 3840, 1200)), mapped.Source);
+        var sent = await Read(Command(mapped));
+        RecorderProtocol.ValidateCommand(sent); Assert.Equal(mapped.Source, sent.ReadPayload<StartCaptureRequest>().Source);
+        var broken = Command(mapped); broken["payload"]!["source"]!.AsObject().Remove("region");
+        await Assert.ThrowsAsync<ProtocolException>(() => Read(broken));
+        Assert.Throws<ProtocolException>(() => (mapped with { Source = new(CaptureSourceKind.Desktop) }).Validate());
+        if (part) Assert.Throws<ArgumentException>(() => Map(DesktopRequest() with { Source = all, Region = new(-2000, 60, 1500, 900) }));
+    }
+    [Fact]
+    public void Desktop_rectangle_is_split_over_the_monitors_it_touches()
+    {
+        (string, NeveMedia.Recorder.Protocol.PixelRect)[] monitors = [("right", new(0, 0, 1920, 1200)), ("left", new(-1920, 116, 1920, 1080))];
+        var (width, height, pieces) = DesktopCapturePlan.Create(new(-1920, 0, 3840, 1200), monitors);
+        Assert.Equal((3840, 1200), (width, height));
+        Assert.Equal([new("right", new(0, 0, 1920, 1200), 1920, 0), new("left", new(0, 0, 1920, 1080), 0, 116)], pieces);
+        (width, height, pieces) = DesktopCapturePlan.Create(new(-351, 60, 701, 433), monitors); // odd sizes would be rescaled by the recorder
+        Assert.Equal((700, 432), (width, height));
+        Assert.Equal([new("right", new(0, 60, 349, 432), 351, 0), new("left", new(1569, 0, 351, 376), 0, 56)], pieces);
+        Assert.Equal("left", Assert.Single(DesktopCapturePlan.Create(new(-500, 200, 300, 300), monitors).Pieces).Device);
+        Assert.Throws<InvalidOperationException>(() => DesktopCapturePlan.Create(new(-900, 0, 500, 100), monitors));
+    }
+
     [Fact]
     public async Task Legacy_command_without_new_fields_keeps_old_audio_and_click_defaults()
     {

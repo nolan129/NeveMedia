@@ -438,7 +438,8 @@
           "enum": [
             "monitor",
             "window",
-            "region"
+            "region",
+            "desktop"
           ]
         },
         "monitorDeviceName": {
@@ -526,7 +527,10 @@
           "if": {
             "properties": {
               "kind": {
-                "const": "region"
+                "enum": [
+                  "region",
+                  "desktop"
+                ]
               }
             }
           },

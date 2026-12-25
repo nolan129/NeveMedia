@@ -135,3 +135,11 @@
 - (GD 2, chu du an chot 2026-12-23) Co cong tac giu C# trong RAM de chup tuc thi; mac dinh tat (uu tien RAM thap).
 - (Chu du an chot 2026-12-24) Dong cua so chinh luon thu ve khay, khong con la tuy chon trong Cai dat.
 - Mau khi re/nhan chuot cua control WPF-UI phai ghim trong Theme/Dark.xaml (mac dinh cua thu vien ra trong suot hoac den); them control moi thi ghim luon va kiem trong render-check.
+
+## Nhieu man hinh (2026-12-26, chu du an yeu cau)
+- "Tat ca man hinh" la mot CaptureSource voi NativeTarget "*" va Bounds = hinh chu nhat bao; quay luon gui kem vung, worker tu chia theo man hinh. Khong tao CaptureKind moi.
+- Vung chi cham mot man hinh thi giu tron trong man hinh do; cham tu hai man hinh thi duoc phu ca cho trong (ra mau den).
+- Vung nam tren nhieu man hinh thuoc ve cua so lop phu noi bat dau keo; cac cua so khac chi chuyen chuot va ve phan cua minh. Van moi man hinh mot HWND de dung DPI.
+- Do phan giai chon trong Cai dat tinh cho MOT man hinh; video nhieu man hinh lon theo, tran 4096x2304, bitrate x1-4 theo dien tich. Kich thuoc luon chan (le thi thu vien co gian lam mo chu).
+- Vung da nho cua "tat ca man hinh" bi bo khi cach sap man hinh doi. Chup cuon chi lam trong mot man hinh.
+- Kiem lop phu that ma khong chiem man hinh nguoi dung: `--self-test --screens-only` tren desktop rieng (CreateDesktop).

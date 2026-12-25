@@ -30,6 +30,19 @@ public sealed class WindowsCaptureSourceProvider : ICaptureSourceProvider
     }
 }
 
+/// <summary>One more source when there are several screens: all of them in a single picture.</summary>
+public static class AllScreensSource
+{
+    private const string Id = "0b9f2f5e-6c1d-4e0a-9a53-7f1f3f0c6a11";
+    public static CaptureSource? From(IReadOnlyList<CaptureSource> screens)
+    {
+        if (screens.Count < 2) return null;
+        var bounds = Capture.DesktopArea.Union(screens.Select(s => s.Bounds).ToArray());
+        var primary = screens.FirstOrDefault(s => s.Bounds is { X: 0, Y: 0 }) ?? screens[0];
+        return new(Id, UiText.Format("AllScreensFormat", bounds.Width, bounds.Height), CaptureKind.Screen, bounds, primary.Dpi, CaptureSource.AllScreensTarget);
+    }
+}
+
 public sealed class FakeCaptureSourceProvider : ICaptureSourceProvider
 {
     public IReadOnlyList<CaptureSource> GetScreens() => [new("4caa68ba-12a5-431f-aaf3-035f19249db8", UiText.Get("FakeScreen"), CaptureKind.Screen, new(-1920, 0, 1920, 1080), 144, "fake-screen")];

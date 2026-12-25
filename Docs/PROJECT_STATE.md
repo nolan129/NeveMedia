@@ -1,10 +1,18 @@
 # PROJECT_STATE
 
+## Chup / quay tat ca man hinh, vung tran qua nhieu man hinh (2026-12-26) - XONG, nam trong 1.0.16
+- Lop phu chup: nut "Tat ca man hinh" (Ctrl+A, chi hien khi co >=2 man hinh), vung keo/doi co/di chuyen qua man hinh khac, chu thich ve vat qua cho noi. Trang Quay: nguon "Tat ca man hinh" cuoi danh sach; cua so chon vung phu moi man hinh va tu chon nguon theo vung.
+- Hinh hoc o Services/Capture/DesktopArea.cs (ham thuan); worker: DesktopCapturePlan.cs chia hinh chu nhat thanh tung manh DisplayRecordingSource; giao thuc them nguon Desktop.
+- Test: C# 932 + 130 + 927 dat, 11 bo qua; self-test 225, render-check 510. Rust khong doi, khong chay lai.
+- Thu them: `--self-test --screens-only` mo lop phu, cua so chon vung va vien quay that tren desktop an (12 kiem tra, anh o src/Desktop/artifacts/screens-*.png). Quay that qua worker cua app tren 2 man hinh: ca hai 3456x1080, vung tran 1500x900, vung co cho trong 900x500; khung hinh khop anh chup cung luc (SSIM 0,97-0,998), tam dung/tiep tuc dat.
+- Thoi gian bat dau quay khi may tai 60-100%: mot man hinh 1,6-5,8 s (6 lan), nhieu man hinh 2,0-8,1 s (9 lan); chua do duoc luc may ranh.
+- CHUA: keo chuot that qua hai man hinh (WPF doc con tro that, khong gia lap duoc tren desktop an), hai man hinh khac DPI, 3 man hinh tro len, quay lau, rut man hinh khi dang quay ca hai.
+
 ## Phat hanh v1.0.15 (2026-12-24) - bo go cai dat dong app va khay truoc khi xoa
 - NeveMedia.iss (CloseRunningApp, Restart Manager): go cai dat khong con sot NeveMediaPlayer.exe khi khay dang chay. main = 1f2bd0b, ma ung dung giong 1.0.14.
 - Thu voi AppId rieng: cai bang kich ban 1.0.14, cap nhat len 1.0.15 khi app + khay dang chay, go ra sach; ban NeveMedia khac dang mo khong bi dong.
 - Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 0132709c..., chu ky bang khoa cong khai trong app, render-check va mo video bang dung ban phat hanh.
-- Chua thu: ban 1.0.13 DANG CHAY tu cap nhat (may chu du an van la 1.0.13), app tu mo lai (/RELAUNCH=1), UAC, go khi dang quay.
+- May chu du an da len 1.0.15 bang tu cap nhat (tu 1.0.13). Chua thu: go khi dang quay.
 
 ## Phat hanh v1.0.14 (2026-12-24) - khay va phim nong nhe, luon san sang, cong tac khong doi mau
 - Gom Rust giai doan 2 (muc duoi), sua mau cong tac, bo tuy chon CloseToTray. main = 10d82ab.

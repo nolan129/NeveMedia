@@ -40,6 +40,10 @@ public static class CaptureGeometry
         RegionGeometry.HitTest(p.X, p.Y, r.X, r.Y, r.Right, r.Bottom, tolerance);
     public static PixelRect Detect(IEnumerable<CaptureWindow> zOrder, PixelRect screen, CapturePoint p) =>
         zOrder.FirstOrDefault(w => Contains(w.Bounds, p)) is { } w ? Intersect(screen, w.Bounds) ?? screen : screen;
+    /// <summary>A window that lies across screens is offered whole.</summary>
+    public static PixelRect DetectAcross(IEnumerable<CaptureWindow> zOrder, IReadOnlyList<PixelRect> screens, PixelRect screen, CapturePoint p) =>
+        zOrder.FirstOrDefault(w => Contains(w.Bounds, p)) is { } w && Intersect(screen, w.Bounds) is not null
+            ? DesktopArea.Clip(screens, DesktopArea.Snap(screen, w.Bounds)) : screen;
 
     public static IReadOnlyList<CapturePoint> Handles(PixelRect r) => [new(r.X, r.Y), new(r.X + r.Width / 2, r.Y), new(r.Right, r.Y),
         new(r.Right, r.Y + r.Height / 2), new(r.Right, r.Bottom), new(r.X + r.Width / 2, r.Bottom), new(r.X, r.Bottom), new(r.X, r.Y + r.Height / 2)];

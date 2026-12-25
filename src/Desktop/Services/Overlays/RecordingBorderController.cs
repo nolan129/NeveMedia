@@ -97,6 +97,13 @@ internal static class RecordingBorderLayout
 
     internal static (PixelRect Rectangle, uint Dpi)? Source(RecordingRequest request, IReadOnlyList<CaptureMonitor> monitors)
     {
+        if (request.Source.IsAllScreens)
+        {
+            // The video keeps the layout it started with, so a border for another layout would be wrong.
+            if (monitors.Count == 0 || DesktopArea.Union(monitors.Select(m => m.Bounds).ToArray()) != request.Source.Bounds) return null;
+            var recorded = request.Region ?? request.Source.Bounds;
+            return Destination(recorded, monitors) is { } main ? (recorded, main.DpiX) : null;
+        }
         // Never substitute a neighbouring/replacement display for a removed device.
         var monitor = monitors.FirstOrDefault(m => string.Equals(m.Device, request.Source.NativeTarget, StringComparison.OrdinalIgnoreCase));
         if (monitor is null) return null;

@@ -11,6 +11,11 @@ namespace NeveMedia.Desktop.Services;
 // Overlay interaction and physical-pixel interop stay outside views/view models.
 public sealed class RecordingOverlays : IRecordingOverlays
 {
+    internal static PixelRect PrimaryScreen()
+    {
+        var monitors = Capture.DesktopSnapshot.GetMonitors();
+        return (monitors.FirstOrDefault(m => m.Bounds is { X: 0, Y: 0 }) ?? monitors[0]).Bounds;
+    }
     private static Window CreateWindow(CaptureSource monitor)
     {
         Window window = new()
@@ -76,7 +81,8 @@ public sealed class RecordingOverlays : IRecordingOverlays
     {
         if (seconds == 0) return !cancellationToken.IsCancellationRequested;
         if (seconds is not (3 or 5)) throw new ArgumentOutOfRangeException(nameof(seconds));
-        var window = CreateWindow(monitor);
+        // Over all screens the number would sit on the seam between two of them.
+        var window = CreateWindow(monitor.IsAllScreens ? monitor with { Bounds = PrimaryScreen() } : monitor);
         TextBlock count = new() { FontSize = (double)System.Windows.Application.Current.FindResource("CountdownSize"), HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center };
         StackPanel panel = new() { VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(count);

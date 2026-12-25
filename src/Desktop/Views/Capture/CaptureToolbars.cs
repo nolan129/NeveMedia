@@ -41,7 +41,8 @@ internal sealed class CaptureModeToolbar : Border
     private readonly Dictionary<CaptureMode, Button> buttons = [];
     internal event Action<CaptureMode>? ModeChanged;
     internal event Action<double, double>? Moved;
-    internal CaptureModeToolbar()
+    internal event Action? AllScreens;
+    internal CaptureModeToolbar(bool severalScreens = false)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         var handle = new Thumb { Width = 22, Height = 34, Cursor = System.Windows.Input.Cursors.SizeAll, ToolTip = "Kéo thanh chế độ" };
@@ -54,6 +55,14 @@ internal sealed class CaptureModeToolbar : Border
             var text = new TextBlock { Text = label, FontSize = 13, Margin = new(10, 0, 10, 0) };
             var button = CaptureChrome.Button(label, text, () => ModeChanged?.Invoke(mode)); button.Width = double.NaN;
             buttons[mode] = button; row.Children.Add(button);
+        }
+        if (severalScreens)
+        {
+            // An action, not a mode: it selects everything for whichever mode is on.
+            row.Children.Add(new Border { Width = 1, Height = 22, Background = Brushes.DimGray, Margin = new(5, 7, 5, 7) });
+            var all = CaptureChrome.Button("Chọn tất cả màn hình (Ctrl+A)", new TextBlock { Text = "Tất cả màn hình", FontSize = 13, Foreground = Brushes.White, Margin = new(10, 0, 10, 0) },
+                () => AllScreens?.Invoke());
+            all.Width = double.NaN; row.Children.Add(all);
         }
         Child = CaptureChrome.Frame(row); SetMode(CaptureMode.Screenshot);
     }

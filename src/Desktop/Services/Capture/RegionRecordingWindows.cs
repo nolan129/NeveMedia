@@ -26,8 +26,11 @@ internal sealed class RegionRecordingWindows : IDisposable
         screen = request.Source.Bounds;
         region = request.Region!.Value;
         var monitors = DesktopSnapshot.GetMonitors();
-        var monitor = monitors.FirstOrDefault(m => m.Bounds == screen) ?? throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
-        scale = monitor.DpiX / 96d; area = RecordingBar.WorkArea(region);
+        var bounds = monitors.Select(m => m.Bounds).ToArray();
+        if (request.Source.IsAllScreens ? DesktopArea.Union(bounds) != screen : !bounds.Contains(screen))
+            throw new InvalidOperationException(CaptureDisplayWatch.ChangedMessage);
+        area = RecordingBar.WorkArea(region);
+        scale = (monitors.FirstOrDefault(m => CaptureGeometry.Contains(m.Bounds, new(area.X, area.Y))) ?? monitors[0]).DpiX / 96d;
         scrim = Create("Ngoài vùng quay", screen, true);
         placement = CaptureRecordingLayout.Controls(area, Pixels(RecordingBar.RegionWidth), Pixels(RecordingBar.Height(shell)), Pixels(RecordingBar.Margin));
         controls = Create("Điều khiển quay vùng", placement, false);

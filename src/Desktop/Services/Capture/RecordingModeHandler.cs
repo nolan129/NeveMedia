@@ -15,7 +15,8 @@ public sealed class RecordingModeHandler(MainViewModel shell) : ICaptureModeHand
         {
             try
             {
-                var monitor = shell.Record.FindMonitor(context.Frame.Monitor.Device, context.Frame.Monitor.Bounds);
+                var monitor = context.Frame.Monitor.IsSeveral ? shell.Record.FindAllScreens()
+                    : shell.Record.FindMonitor(context.Frame.Monitor.Device, context.Frame.Monitor.Bounds);
                 if (monitor is null) { shell.Report("SourceMissing"); return; }
                 var options = new CaptureRecordOptions(shell.Record.CaptureFormat);
                 context.Close();

@@ -109,7 +109,10 @@ internal sealed class CameraPreviewWindow : Window
             var devices = await DeviceInformation.FindAllAsync(DeviceClass.VideoCapture);
             var device = devices.FirstOrDefault(d => Normalize(d.Id) == wanted);
             if (device is null) { Debug.WriteLine("Camera preview: device not found for " + camera.DeviceId); return null; }
-            window = new CameraPreviewWindow(PreviewRect(area, camera), camera, windowTarget);
+            var place = PreviewRect(area, camera);
+            // The corner of a region over several screens can lie where there is no screen.
+            if (windowTarget == 0) place = Capture.DesktopArea.Settle(Capture.DesktopSnapshot.GetMonitors().Select(m => m.Bounds).ToArray(), place);
+            window = new CameraPreviewWindow(place, camera, windowTarget);
             window.capture = new MediaCapture();
             await window.capture.InitializeAsync(new MediaCaptureInitializationSettings
             {

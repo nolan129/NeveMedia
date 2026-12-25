@@ -9,7 +9,8 @@ public sealed class ScrollModeHandler(Func<CapturePreferences> preferences, Acti
 {
     private ScrollCaptureSession? active;
     public CaptureMode Mode => CaptureMode.Scrolling;
-    public CaptureModePresentation Present(CaptureModeContext context) => new(false, CreatePanel(() => Start(context)));
+    public CaptureModePresentation Present(CaptureModeContext context) =>
+        new(false, context.Frame.Monitor.IsSeveral ? CreateNotice() : CreatePanel(() => Start(context)));
 
     // Keep all launch UI inside the handler; no overlay-specific scroll state is necessary.
     private void Start(CaptureModeContext context)
@@ -19,6 +20,8 @@ public sealed class ScrollModeHandler(Func<CapturePreferences> preferences, Acti
         active = new(context.Region, context.Frame.Monitor, preferences(), notice, () => active = null);
         _ = active.StartAsync();
     }
+    internal static FrameworkElement CreateNotice() => CaptureChrome.Frame(new TextBlock { Margin = new(16), MaxWidth = 340, TextWrapping = TextWrapping.Wrap,
+        Foreground = Brushes.Gainsboro, Text = "Chụp cuộn chỉ làm việc trong một màn hình. Hãy thu vùng chọn về một màn hình, hoặc đổi sang chế độ khác." });
     internal static FrameworkElement CreatePanel(Action start)
     {
         var button = new Button { Content = "Bắt đầu chụp cuộn", Padding = new(20, 9, 20, 9),

@@ -42,7 +42,7 @@ internal static class DesktopVerification
         }
         return window.ResizeMode == ResizeMode.CanResize && Walk(window).OfType<Wpf.Ui.Controls.TitleBar>().Any(b => b.ShowMinimize && b.ShowMaximize && b.ShowClose && b.IsVisible);
     }
-    public static async Task Run(string output, bool render, bool updateOnly = false)
+    public static async Task Run(string output, bool render, bool updateOnly = false, bool screensOnly = false)
     {
         Directory.CreateDirectory(output);
         List<string> results = [];
@@ -50,6 +50,13 @@ internal static class DesktopVerification
         {
             if (!condition) throw new InvalidOperationException($"FAIL {name}");
             results.Add($"PASS {name}");
+        }
+        if (screensOnly)
+        {
+            try { await SeveralScreensVerification.Show(output, Check); results.Add($"TOTAL {results.Count} passed; 0 failed"); }
+            catch (Exception error) { results.Add(error.ToString()); throw; }
+            finally { await File.WriteAllLinesAsync(Path.Combine(output, "screens.log"), results); }
+            return;
         }
         long clock = 0;
         using FakeRecordingController recorder = new(() => clock, false);
@@ -72,6 +79,7 @@ internal static class DesktopVerification
         if (render) await LiveUiVerification.RenderAsync(output, Check);
         await CaptureVerification.Run(output, render, Check);
         await RecordingCaptureVerification.Run(output, render, Check);
+        await SeveralScreensVerification.Run(Check);
         await CameraPreviewVerification.Run(Check);
         var settings = model.Record;
         await ShellVerification.Run(model, Check);

@@ -10,6 +10,9 @@ public readonly record struct PixelRect(int X, int Y, int Width, int Height)
 // NativeTarget is an opaque OS device/HWND key, separate from the application GUID.
 public sealed record CaptureSource(string Id, string Label, CaptureKind Kind, PixelRect Bounds, uint Dpi = 96, string NativeTarget = "")
 {
+    /// <summary>NativeTarget of the source that stands for every connected screen; its Bounds is their bounding rectangle.</summary>
+    public const string AllScreensTarget = "*";
+    public bool IsAllScreens => Kind != CaptureKind.Window && NativeTarget == AllScreensTarget;
     public override string ToString() => Label;
 }
 public sealed record RecordingRequest(string SessionId, CaptureSource Source, PixelRect? Region,

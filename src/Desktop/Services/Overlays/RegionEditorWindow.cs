@@ -7,17 +7,21 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using NeveMedia.Desktop.Services.Capture;
 
 namespace NeveMedia.Desktop.Services;
 
 
 /// <summary>
-/// Full-monitor overlay: drag to create a region, then drag handles to resize, drag inside to move, arrows nudge (Shift = 10 px),
+/// Overlay over one monitor, or over all of them as one window (a region may then reach several): drag to create a region, then drag handles to resize, drag inside to move, arrows nudge (Shift = 10 px),
 /// or type exact W/H/X/Y. Nothing starts until the user confirms. All geometry is physical pixels (RegionGeometry).
 /// </summary>
 internal sealed class RegionEditorWindow : Window
 {
     private readonly CaptureSource monitor;
+    private readonly IReadOnlyList<PixelRect> screens;
+    private readonly PixelRect toolbarScreen;
+    private readonly Grid toolbarArea = new() { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     private readonly Canvas canvas = new() { Background = Brushes.Transparent, Cursor = Cursors.Cross };
     private readonly Rectangle selection;
     private readonly Rectangle[] handles = new Rectangle[8];
@@ -36,6 +40,8 @@ internal sealed class RegionEditorWindow : Window
     public RegionEditorWindow(CaptureSource monitor, PixelRect? initial)
     {
         this.monitor = monitor;
+        screens = monitor.IsAllScreens ? DesktopSnapshot.GetMonitors().Select(m => m.Bounds).ToArray() : [monitor.Bounds];
+        toolbarScreen = initial is { } chosen ? DesktopArea.Main(screens, chosen) : monitor.IsAllScreens ? RecordingOverlays.PrimaryScreen() : monitor.Bounds;
         scale = RegionGeometry.ScaleOf(monitor.Dpi);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
         Background = (Brush)Res("SelectionScrimBrush"); Topmost = true; ShowInTaskbar = false; Title = UiText.Get("Region");
@@ -89,8 +95,8 @@ internal sealed class RegionEditorWindow : Window
             Background = (Brush)Res("PanelBrush"), BorderBrush = (Brush)Res("LineBrush"), BorderThickness = new(1), Padding = new(14, 10, 14, 10),
             CornerRadius = new(8), Child = new StackPanel { Children = { hint, row } }, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new(0, 24, 0, 0)
         };
-        var root = new Grid(); root.Children.Add(canvas); root.Children.Add(toolbar); Content = root;
-        region = initial is { } r0 ? RegionGeometry.Fit(monitor.Bounds, r0) : null;
+        var root = new Grid(); root.Children.Add(canvas); toolbarArea.Children.Add(toolbar); root.Children.Add(toolbarArea); Content = root;
+        region = initial is { } r0 ? DesktopArea.SettleEven(screens, r0) : null;
         canvas.MouseLeftButtonDown += OnDown; canvas.MouseMove += OnMove; canvas.MouseLeftButtonUp += OnUp;
         PreviewKeyDown += OnKey;
         Closed += (_, _) => { closed = true; canvas.ReleaseMouseCapture(); done.TrySetResult(null); };
@@ -120,7 +126,22 @@ internal sealed class RegionEditorWindow : Window
         var r = monitor.Bounds;
         Width = r.Width / scale; Height = r.Height / scale;
         if (!NativeMethods.SetWindowPos(new WindowInteropHelper(this).Handle, new(-1), r.X, r.Y, r.Width, r.Height, 0x0040)) throw new Win32Exception();
+        PlaceToolbar();
         Render();
+    }
+
+    private void PlaceToolbar()
+    {
+        var (l, t, rr, b) = ToDip(toolbarScreen);
+        toolbarArea.Margin = new(l, t, 0, 0); toolbarArea.Width = rr - l; toolbarArea.Height = b - t;
+    }
+
+    private PixelRect Reshape(PixelRect origin, RegionHandle handle, int dx, int dy, int snap = DesktopArea.SnapPixels)
+    {
+        if (handle == RegionHandle.Move) return DesktopArea.Reshape(screens, origin, handle, dx, dy, snap);
+        var home = DesktopArea.Main(screens, origin); var resized = RegionGeometry.Resize(monitor.Bounds, origin, handle, dx, dy);
+        if (CaptureGeometry.Intersect(home, origin) == origin) resized = DesktopArea.Snap(home, resized, snap);
+        return RegionGeometry.MakeEven(DesktopArea.Clip(screens, resized));
     }
 
     private void Render()
@@ -143,7 +164,7 @@ internal sealed class RegionEditorWindow : Window
         if (!ValidNumberText(width.Text, false) || !ValidNumberText(height.Text, false) ||
             !ValidNumberText(left.Text, true) || !ValidNumberText(top.Text, true) ||
             !int.TryParse(width.Text, out int w) || !int.TryParse(height.Text, out int h) || !int.TryParse(left.Text, out int x) || !int.TryParse(top.Text, out int y)) { Render(); return; }
-        region = RegionGeometry.Fit(monitor.Bounds, new(x, y, w, h)); Render();
+        region = DesktopArea.SettleEven(screens, new(x, y, w, h)); Render();
     }
 
     private void OnDown(object sender, MouseButtonEventArgs e)
@@ -175,13 +196,13 @@ internal sealed class RegionEditorWindow : Window
         }
         int dx = PxDelta(p.X - dragStart.X), dy = PxDelta(p.Y - dragStart.Y);
         if (creating)
-        {   // free-form drag from the anchor; keep every corner inside the monitor
+        {   // free-form drag from the anchor; it may go on to another screen
             int x1 = dragOrigin.X, y1 = dragOrigin.Y, x2 = x1 + dx, y2 = y1 + dy;
             var b = monitor.Bounds;
             x2 = Math.Clamp(x2, b.X, b.Right); y2 = Math.Clamp(y2, b.Y, b.Bottom);
-            region = RegionMath(x1, y1, x2, y2);
+            region = RegionGeometry.MakeEven(DesktopArea.Clip(screens, DesktopArea.Snap(DesktopArea.Main(screens, dragOrigin), RegionMath(x1, y1, x2, y2))));
         }
-        else region = RegionGeometry.Resize(monitor.Bounds, dragOrigin, dragHandle, dx, dy);
+        else region = Reshape(dragOrigin, dragHandle, dx, dy);
         Render();
     }
 
@@ -194,7 +215,7 @@ internal sealed class RegionEditorWindow : Window
     private void OnUp(object sender, MouseButtonEventArgs e)
     {
         canvas.ReleaseMouseCapture();
-        if (creating && region is { } r) region = RegionGeometry.Fit(monitor.Bounds, r);   // enforce the minimum size once the drag ends
+        if (creating && region is { } r) region = DesktopArea.SettleEven(screens, r);   // enforce the minimum size once the drag ends
         creating = false; dragHandle = RegionHandle.None; Render(); e.Handled = true;
     }
 
@@ -217,6 +238,6 @@ internal sealed class RegionEditorWindow : Window
         int step = modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
         (int dx, int dy) = key switch { Key.Left => (-step, 0), Key.Right => (step, 0), Key.Up => (0, -step), Key.Down => (0, step), _ => (0, 0) };
         if (dx == 0 && dy == 0) return false;
-        region = RegionGeometry.Move(monitor.Bounds, r, dx, dy); Render(); return true;
+        region = Reshape(r, RegionHandle.Move, dx, dy, snap: 0); Render(); return true;
     }
 }

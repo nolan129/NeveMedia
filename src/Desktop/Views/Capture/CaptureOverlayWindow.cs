@@ -13,13 +13,17 @@ using NeveMedia.Desktop.Services.Capture;
 
 namespace NeveMedia.Desktop.Views.Capture;
 
-/// <summary>One HWND per monitor. Input, model, hit testing, crop and export all use physical pixels.</summary>
+/// <summary>
+/// One HWND per monitor. Input, model, hit testing, crop and export all use physical pixels.
+/// A region may reach other monitors: the window it was started in owns it (region, annotations, output), every window draws the
+/// part on its own monitor and passes its mouse input to the owner.
+/// </summary>
 internal sealed class CaptureOverlayWindow : Window
 {
     private readonly CaptureSession session;
     private readonly Canvas root = new() { ClipToBounds = true };
     private readonly Surface surface;
-    private readonly CaptureModeToolbar modes = new();
+    private readonly CaptureModeToolbar modes;
     private readonly CaptureAnnotationToolbar tools = new();
     private readonly AnnotationDocument document = new();
     private readonly bool initialMonitor;
@@ -30,6 +34,9 @@ internal sealed class CaptureOverlayWindow : Window
     private CapturePoint pointer, dragStart;
     private RegionHandle handle;
     private bool pressed, creating, dragged, closing, outputBusy, placing;
+    private CaptureOverlayWindow panelHost;   // shows the toolbar or mode panel of this window's region
+    private CaptureOverlayWindow? grabbed;    // holds the mouse during a gesture on this window's region
+    private bool drawnElsewhere;
     private double scaleX = 1, scaleY = 1;
     private CapturePoint modePosition;
     private AnnotationRenderer? renderer;
@@ -37,19 +44,28 @@ internal sealed class CaptureOverlayWindow : Window
     private readonly List<CapturePoint> stroke = [];
     private AnnotationStyle strokeStyle;
     private TextBox? textEditor;
+    private CaptureOverlayWindow? textHost;
+    private int textWidth;
     private CapturePoint textPosition;
     private AnnotationStyle textStyle;
     internal CaptureFrame Frame { get; }
     internal bool HasRegion => region is not null;
-    private PixelRect Screen => Frame.Monitor.Bounds;
+    internal PixelRect? Region => region;
+    internal BitmapSource Compose() => Renderer().Compose(document);
+    internal bool IsSaving => outputBusy;
+    internal PixelRect Screen => Frame.Monitor.Bounds;
+    private CaptureOverlayWindow RegionOwner => session.SelectionWindow ?? this;
+    /// <summary>What this window highlights, on every monitor it reaches: its region, or what a click here would pick.</summary>
+    private PixelRect? Shown => region ?? (session.SelectionWindow is null && session.HoverWindow == this ? detected : null);
     private static readonly Brush Blue = new SolidColorBrush(Color.FromRgb(59, 130, 246));
     private static readonly Brush Scrim = new SolidColorBrush(Color.FromArgb(115, 0, 0, 0));
 
     internal CaptureOverlayWindow(CaptureSession session, CaptureFrame frame, bool initialMonitor)
     {
-        this.session = session; Frame = frame; this.initialMonitor = initialMonitor;
+        this.session = session; Frame = frame; this.initialMonitor = initialMonitor; panelHost = this;
+        modes = new(session.Screens.Count > 1);
         scaleX = frame.Monitor.DpiX / 96.0; scaleY = frame.Monitor.DpiY / 96.0;
-        pointer = CaptureGeometry.ClampPoint(Screen, session.Snapshot.Cursor); detected = CaptureGeometry.Detect(session.Snapshot.Windows, Screen, pointer);
+        pointer = CaptureGeometry.ClampPoint(Screen, session.Snapshot.Cursor); detected = DetectAt(pointer);
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.Manual;
         Background = Brushes.Black; Topmost = true; ShowInTaskbar = false; ShowActivated = initialMonitor;
         Title = "NeveMedia · Chụp màn hình";
@@ -58,22 +74,18 @@ internal sealed class CaptureOverlayWindow : Window
         surface = new(this) { Focusable = true }; root.Children.Add(surface); Content = root;
         RenderOptions.SetBitmapScalingMode(surface, BitmapScalingMode.NearestNeighbor);
         root.Children.Add(modes); modes.Visibility = initialMonitor ? Visibility.Visible : Visibility.Collapsed;
-        modes.ModeChanged += session.SetMode;
+        modes.ModeChanged += session.SetMode; modes.AllScreens += () => session.SelectAll(this);
         modes.Moved += (dx, dy) =>
         { modePosition = new(modePosition.X + Px(dx, scaleX), modePosition.Y + Px(dy, scaleY)); PlacePanels(); };
         tools.Visibility = Visibility.Collapsed; root.Children.Add(tools);
         tools.ToolChanged += () => { CommitText(); PlacePanels(); Redraw(); };
-        tools.OptionsChanged += () => { if (textEditor is not null) { textStyle = tools.DrawingStyle; textEditor.FontSize = textStyle.FontSize / scaleY; textEditor.Foreground = StyleBrush(textStyle); } Redraw(); };
+        tools.OptionsChanged += () => { if (textEditor is not null) { textStyle = tools.DrawingStyle; textEditor.FontSize = textStyle.FontSize / (textHost ?? this).scaleY; textEditor.Foreground = StyleBrush(textStyle); } Redraw(); };
         tools.Undo += Undo; tools.Copy += () => _ = Output(false); tools.Save += () => _ = Output(true); tools.Cancel += session.Dispose;
         tools.ActionRequested += ToolAction;
         tools.SizeChanged += (_, _) => PlacePanels();
-        surface.MouseLeftButtonDown += Down; surface.MouseMove += Move; surface.MouseLeftButtonUp += Up;
-        surface.LostMouseCapture += (_, _) =>
-        {
-            if (!pressed) return;
-            CancelGesture(); if (region is null) session.ResetSelection(); else UpdatePresentation();
-        };
-        PreviewMouseRightButtonDown += (_, e) => { if (outputBusy) return; if (session.SelectionWindow is { HasRegion: true }) session.ResetSelection(); else session.Dispose(); e.Handled = true; };
+        surface.MouseLeftButtonDown += Down; surface.MouseMove += (_, e) => RegionOwner.Track(At(e), this); surface.MouseLeftButtonUp += Up;
+        surface.LostMouseCapture += (_, _) => { if (RegionOwner is { pressed: true } owner && owner.grabbed == this) owner.LoseGesture(); };
+        PreviewMouseRightButtonDown += (_, e) => { if (RegionOwner.outputBusy) return; if (session.SelectionWindow is { HasRegion: true }) session.ResetSelection(); else session.Dispose(); e.Handled = true; };
         PreviewKeyDown += KeyDownCapture; PreviewKeyUp += (_, _) => session.RedrawAll();
         PreviewMouseLeftButtonDown += (_, e) => { if (!session.EnsureCurrent()) e.Handled = true; };
         SourceInitialized += (_, _) =>
@@ -107,6 +119,7 @@ internal sealed class CaptureOverlayWindow : Window
     }
     private CapturePoint Relative(CapturePoint p) => region is { } r ? new(p.X - r.X, p.Y - r.Y) : p;
     private CapturePoint InRegion(CapturePoint p) => Relative(CaptureGeometry.ClampPoint(region!.Value, p));
+    private PixelRect DetectAt(CapturePoint p) => CaptureGeometry.DetectAcross(session.Snapshot.Windows, session.Screens, Screen, p);
     private void Place()
     {
         if (closing || placing) return;
@@ -142,7 +155,16 @@ internal sealed class CaptureOverlayWindow : Window
             throw new InvalidOperationException("DỪNG vì lớp phủ không khớp pixel vật lý. " + metrics);
     }
 
-    internal void Redraw() => surface.InvalidateVisual();
+    internal void Invalidate() => surface.InvalidateVisual();
+    internal void Redraw()
+    {
+        Invalidate();
+        bool elsewhere = Shown is { } r && CaptureGeometry.Intersect(Screen, r) != r;
+        if (elsewhere || drawnElsewhere) session.InvalidateOthers(this); // also once after it left them
+        drawnElsewhere = elsewhere;
+    }
+    /// <summary>Takes a finished region that was not dragged, such as all screens.</summary>
+    internal void SelectArea(PixelRect area) { SetRegion(area); UpdatePresentation(); Redraw(); }
     internal void Reset()
     {
         CancelGesture(); DiscardText(); region = null; cropRegion = null; renderer = null; document.Clear(); tools.Select(AnnotationTool.None);
@@ -155,8 +177,11 @@ internal sealed class CaptureOverlayWindow : Window
     private void CancelGesture()
     {
         pressed = creating = dragged = false; handle = RegionHandle.None; preview = null; stroke.Clear();
-        if (surface.IsMouseCaptured) surface.ReleaseMouseCapture(); Redraw();
+        var holder = grabbed; grabbed = null;
+        if (holder is { surface.IsMouseCaptured: true }) holder.surface.ReleaseMouseCapture();
+        Redraw();
     }
+    private void LoseGesture() { CancelGesture(); if (region is null) session.ResetSelection(); else UpdatePresentation(); }
     internal void ModeChanged()
     {
         modes.SetMode(session.Mode); tools.Select(AnnotationTool.None); UpdatePresentation(); Redraw();
@@ -164,14 +189,22 @@ internal sealed class CaptureOverlayWindow : Window
     private void RemoveModePanel()
     {
         if (modePanel is IDisposable lifetime) lifetime.Dispose();
-        if (modePanel is not null) { modePanel.SizeChanged -= ModePanelSizeChanged; root.Children.Remove(modePanel); }
+        if (modePanel is not null) { modePanel.SizeChanged -= ModePanelSizeChanged; panelHost.root.Children.Remove(modePanel); }
         modePanel = null;
     }
     private void ModePanelSizeChanged(object sender, SizeChangedEventArgs e) => PlacePanels();
     private void ShowPanel(FrameworkElement panel)
     {
         RemoveModePanel(); tools.Visibility = Visibility.Collapsed; centeredModePanel = false;
-        modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; root.Children.Add(panel); PlacePanels();
+        modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; panelHost.root.Children.Add(panel); PlacePanels();
+    }
+    /// <summary>The toolbar follows the pointer to the monitor where the region was finished. Call it without a mode panel.</summary>
+    private void ChoosePanelHost(PixelRect r)
+    {
+        bool shows(CaptureOverlayWindow? w) => w is not null && CaptureGeometry.Intersect(w.Screen, r) is not null;
+        var next = session.WindowAt(pointer) is { } under && shows(under) ? under : shows(panelHost) ? panelHost : session.WindowOf(DesktopArea.Main(session.Screens, r)) ?? this;
+        if (next == panelHost) return;
+        panelHost.root.Children.Remove(tools); next.root.Children.Add(tools); panelHost = next;
     }
     private void ToolAction(string action)
     {
@@ -189,11 +222,10 @@ internal sealed class CaptureOverlayWindow : Window
                     session.Dispose(); pin.Show(); break;
                 case "Ảnh thành văn bản": session.SetMode(Services.Capture.CaptureMode.Ocr); break;
                 case "Dịch":
-                    if (session.PresentTranslation(this, r).Panel is { } translation) ShowPanel(translation);
+                    if (session.PresentTranslation(r).Panel is { } translation) ShowPanel(translation);
                     break;
                 case "Đọc mã QR":
-                    var crop = new CroppedBitmap(Frame.Image, OcrModeLogic.CropRect(r, Screen, Frame.Image.PixelWidth, Frame.Image.PixelHeight)); crop.Freeze();
-                    ShowPanel(new QrResultPanel(crop, session.Dispose)); break;
+                    ShowPanel(new QrResultPanel(session.Snapshot.Crop(r), session.Dispose)); break;
                 case "Chụp cuộn": session.SetMode(Services.Capture.CaptureMode.Scrolling); break;
             }
         }
@@ -203,10 +235,11 @@ internal sealed class CaptureOverlayWindow : Window
     {
         RemoveModePanel(); tools.Visibility = Visibility.Collapsed;
         if (region is not { } r || pressed || !session.EnsureCurrent()) return;
-        var presentation = session.Present(this, r);
+        ChoosePanelHost(r);
+        var presentation = session.Present(r);
         centeredModePanel = presentation.Centered;
         if (presentation.Annotations) tools.Visibility = Visibility.Visible;
-        else if (presentation.Panel is { } panel) { modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; root.Children.Add(panel); }
+        else if (presentation.Panel is { } panel) { modePanel = panel; panel.SizeChanged += ModePanelSizeChanged; panelHost.root.Children.Add(panel); }
         PlacePanels(); tools.SetCanUndo(document.CanUndo);
     }
     private void PlacePanels()
@@ -224,80 +257,95 @@ internal sealed class CaptureOverlayWindow : Window
         if (region is not { } r) return;
         FrameworkElement? panel = tools.Visibility == Visibility.Visible ? tools : modePanel;
         if (panel is null) return;
+        var host = panelHost; var screen = host.Screen;
+        var part = CaptureGeometry.Intersect(screen, r) ?? screen;
+        maxWidth = screen.Width / host.scaleX; maxHeight = screen.Height / host.scaleY;
         panel.MaxWidth = maxWidth; panel.Measure(new(maxWidth, maxHeight));
-        var placement = CaptureGeometry.PlaceToolbar(Screen, r, CaptureDpiLayout.Extent(panel.DesiredSize.Width, scaleX), CaptureDpiLayout.Extent(panel.DesiredSize.Height, scaleY), Px(8, scaleY));
+        var placement = CaptureGeometry.PlaceToolbar(screen, part, CaptureDpiLayout.Extent(panel.DesiredSize.Width, host.scaleX), CaptureDpiLayout.Extent(panel.DesiredSize.Height, host.scaleY), Px(8, host.scaleY));
         if (panel == modePanel && centeredModePanel)
-            placement = CaptureGeometry.Fit(Screen, new(r.X + (r.Width - placement.Width) / 2, r.Y + (r.Height - placement.Height) / 2, placement.Width, placement.Height));
-        Position(panel, placement);
+            placement = CaptureGeometry.Fit(screen, new(part.X + (part.Width - placement.Width) / 2, part.Y + (part.Height - placement.Height) / 2, placement.Width, placement.Height));
+        host.Position(panel, placement);
     }
     private void Position(FrameworkElement element, PixelRect r)
     { Canvas.SetLeft(element, (r.X - Screen.X) / scaleX); Canvas.SetTop(element, (r.Y - Screen.Y) / scaleY); }
 
     private void Down(object sender, MouseButtonEventArgs e)
     {
-        if (outputBusy || !session.EnsureCurrent()) return;
+        if (RegionOwner.outputBusy || !session.EnsureCurrent()) return;
         session.SelectionWindow?.CommitText();
-        if (session.SelectionWindow is { HasRegion: true } active && active != this) { e.Handled = true; return; }
-        session.Select(this); session.Hover(this); pointer = At(e); Activate(); surface.Focus();
-        if (modePanel is null && region is { } r && CaptureGeometry.Contains(r, pointer) && e.ClickCount == 2 && session.Mode == Services.Capture.CaptureMode.Screenshot)
-        { e.Handled = true; _ = Output(false); return; }
+        if (session.SelectionWindow is not { HasRegion: true }) session.Select(this);
+        Activate(); surface.Focus(); e.Handled = true;
+        RegionOwner.Press(At(e), e.ClickCount, this);
+    }
+    internal void Press(CapturePoint point, int clicks, CaptureOverlayWindow from)
+    {
+        pointer = from.pointer = point; session.Hover(from);
+        if (modePanel is null && region is { } r && CaptureGeometry.Contains(r, pointer) && clicks == 2 && session.Mode == Services.Capture.CaptureMode.Screenshot)
+        { _ = Output(false); return; }
         dragStart = pointer; dragged = false; creating = false; handle = RegionHandle.None;
         if (region is { } current)
         {
-            handle = CaptureGeometry.HitTest(current, pointer, 6 * Math.Max(scaleX, scaleY));
+            handle = CaptureGeometry.HitTest(current, pointer, 6 * Math.Max(from.scaleX, from.scaleY));
             if (handle == RegionHandle.Move && tools.Tool != AnnotationTool.None && tools.Visibility == Visibility.Visible)
             {
                 handle = RegionHandle.None;
-                if (tools.Tool == AnnotationTool.Text) { BeginText(InRegion(pointer)); e.Handled = true; return; }
+                if (tools.Tool == AnnotationTool.Text) { BeginText(InRegion(pointer)); return; }
                 strokeStyle = tools.DrawingStyle; stroke.Clear(); stroke.Add(InRegion(pointer));
                 if (tools.Tool == AnnotationTool.NumberTag)
-                { document.Add(new(AnnotationTool.NumberTag, stroke, strokeStyle, number: document.NextNumber)); tools.SetCanUndo(true); Redraw(); e.Handled = true; return; }
+                { document.Add(new(AnnotationTool.NumberTag, stroke, strokeStyle, number: document.NextNumber)); tools.SetCanUndo(true); Redraw(); return; }
                 preview = new(tools.Tool, stroke, strokeStyle);
             }
             else if (handle != RegionHandle.None) dragOrigin = current;
-            else { e.Handled = true; Redraw(); return; }
+            else { Redraw(); return; }
         }
-        else { creating = true; detected = CaptureGeometry.Detect(session.Snapshot.Windows, Screen, pointer); }
-        pressed = true; tools.Visibility = Visibility.Collapsed; RemoveModePanel();
-        surface.CaptureMouse(); e.Handled = true; Redraw();
+        else { creating = true; detected = DetectAt(pointer); }
+        pressed = true; grabbed = from; tools.Visibility = Visibility.Collapsed; RemoveModePanel();
+        from.surface.CaptureMouse(); Redraw();
     }
-    private void Move(object sender, MouseEventArgs e)
+    internal void Track(CapturePoint point, CaptureOverlayWindow from)
     {
-        pointer = At(e); session.Hover(this);
+        pointer = point;
+        // The window that holds the mouse reports it even while it is over another monitor.
+        var over = session.WindowAt(point) ?? from; over.pointer = point; session.Hover(over);
         if (pressed)
         {
             dragged |= CaptureGeometry.IsDrag(dragStart, pointer);
             if (preview is not null && region is not null)
             {
-                var point = InRegion(pointer);
+                var inside = InRegion(pointer);
                 if (preview.Tool is AnnotationTool.Freehand or AnnotationTool.Mosaic or AnnotationTool.Highlighter)
-                { if (stroke[^1] != point) stroke.Add(point); }
-                else { if (stroke.Count == 1) stroke.Add(point); else stroke[1] = point; }
+                { if (stroke[^1] != inside) stroke.Add(inside); }
+                else { if (stroke.Count == 1) stroke.Add(inside); else stroke[1] = inside; }
                 preview = new(preview.Tool, stroke, strokeStyle);
             }
-            else if (creating && dragged) SetRegion(CaptureGeometry.FromDrag(Screen, dragStart, pointer));
+            else if (creating && dragged) SetRegion(DesktopArea.Drag(session.Screens, dragStart, pointer));
             else if (!creating && handle != RegionHandle.None)
-                SetRegion(CaptureGeometry.Resize(Screen, dragOrigin, handle, pointer.X - dragStart.X, pointer.Y - dragStart.Y));
+                SetRegion(DesktopArea.Reshape(session.Screens, dragOrigin, handle, pointer.X - dragStart.X, pointer.Y - dragStart.Y));
         }
-        else if (region is null && session.SelectionWindow is null) detected = CaptureGeometry.Detect(session.Snapshot.Windows, Screen, CaptureGeometry.ClampPoint(Screen, pointer));
+        else if (region is null && session.SelectionWindow is null) detected = DetectAt(CaptureGeometry.ClampPoint(Screen, pointer));
         if (!pressed)
         {
-            var h = region is { } r ? CaptureGeometry.HitTest(r, pointer, 6 * Math.Max(scaleX, scaleY)) : RegionHandle.None;
-            surface.Cursor = tools.Tool == AnnotationTool.None ? CursorFor(h) : Cursors.Cross;
+            var h = region is { } r ? CaptureGeometry.HitTest(r, pointer, 6 * Math.Max(from.scaleX, from.scaleY)) : RegionHandle.None;
+            from.surface.Cursor = tools.Tool == AnnotationTool.None ? CursorFor(h) : Cursors.Cross;
         }
-        Redraw();
+        Redraw(); if (over != this) over.Invalidate();
     }
     private void Up(object sender, MouseButtonEventArgs e)
     {
-        if (!pressed) return;
-        Move(sender, e);
+        var owner = RegionOwner; if (!owner.pressed) return;
+        owner.Track(At(e), this); owner.EndGesture(); e.Handled = true;
+    }
+    internal void EndGesture()
+    {
         if (preview is { } item) { document.Add(item); preview = null; }
         else if (creating)
         {
             if (!dragged) SetRegion(detected);
             document.Clear(); tools.Select(AnnotationTool.None);
         }
-        pressed = creating = false; handle = RegionHandle.None; surface.ReleaseMouseCapture(); UpdatePresentation(); Redraw(); e.Handled = true;
+        pressed = creating = false; handle = RegionHandle.None;
+        var holder = grabbed; grabbed = null; holder?.surface.ReleaseMouseCapture();
+        UpdatePresentation(); Redraw();
     }
     private static Cursor CursorFor(RegionHandle handle) => handle switch
     {
@@ -306,15 +354,12 @@ internal sealed class CaptureOverlayWindow : Window
         RegionHandle.Move => Cursors.SizeAll, _ => Cursors.Cross
     };
     private void SetRegion(PixelRect r)
-    { region = CaptureGeometry.Fit(Screen, r); cropRegion = null; renderer = null; }
+    { region = r; cropRegion = null; renderer = null; }
     private AnnotationRenderer Renderer()
     {
         if (region is not { } r) throw new InvalidOperationException("Chưa chọn vùng.");
         if (renderer is null || cropRegion != r)
-        {
-            var crop = new CroppedBitmap(Frame.Image, new(r.X - Screen.X, r.Y - Screen.Y, r.Width, r.Height)); crop.Freeze();
-            renderer = new(crop); cropRegion = r;
-        }
+        { renderer = new(session.Snapshot.Crop(r)); cropRegion = r; }
         return renderer;
     }
     private void Undo() { CommitText(); document.Undo(); tools.SetCanUndo(document.CanUndo); Redraw(); }
@@ -327,13 +372,14 @@ internal sealed class CaptureOverlayWindow : Window
         { active.KeyDownCapture(sender, e); return; }
         if (outputBusy) return;
         if (e.Key == Key.C && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { _ = (session.HoverWindow ?? this).CopyColor(); e.Handled = true; }
+        else if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control) { if (!pressed) session.SelectAll(this); e.Handled = true; }
         else if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control)) { Undo(); e.Handled = true; }
         else if (e.Key == Key.Enter && modePanel is null && session.Mode == Services.Capture.CaptureMode.Screenshot && region is not null) { _ = Output(false); e.Handled = true; }
         else if (region is { } r && !pressed)
         {
             int step = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 10 : 1;
             var (dx, dy) = e.Key switch { Key.Left => (-step, 0), Key.Right => (step, 0), Key.Up => (0, -step), Key.Down => (0, step), _ => (0, 0) };
-            if (dx != 0 || dy != 0) { SetRegion(CaptureGeometry.Move(Screen, r, dx, dy)); UpdatePresentation(); e.Handled = true; }
+            if (dx != 0 || dy != 0) { SetRegion(DesktopArea.Reshape(session.Screens, r, RegionHandle.Move, dx, dy, snap: 0)); UpdatePresentation(); e.Handled = true; }
         }
         session.RedrawAll();
     }
@@ -342,23 +388,25 @@ internal sealed class CaptureOverlayWindow : Window
     {
         textPosition = point; textStyle = tools.DrawingStyle;
         var r = region!.Value;
+        var host = textHost = session.WindowAt(new(r.X + point.X, r.Y + point.Y)) ?? this;
+        textWidth = Math.Max(1, Math.Min(r.Right, host.Screen.Right) - r.X - point.X); // wraps where the editor does
         textEditor = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Foreground = StyleBrush(textStyle),
-            FontFamily = new("Segoe UI"), FontSize = textStyle.FontSize / scaleY, Background = new SolidColorBrush(Color.FromArgb(45, 0, 0, 0)),
-            BorderBrush = Blue, BorderThickness = new(1), Padding = new(0), MinWidth = 1, Width = Math.Max(1, (r.Width - point.X) / scaleX),
-            MaxHeight = Math.Max(1, (r.Height - point.Y) / scaleY), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Canvas.SetLeft(textEditor, (r.X - Screen.X + point.X) / scaleX); Canvas.SetTop(textEditor, (r.Y - Screen.Y + point.Y) / scaleY);
-        textEditor.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { CommitText(); surface.Focus(); e.Handled = true; } };
-        textEditor.LostKeyboardFocus += (_, _) => CommitText(); root.Children.Add(textEditor); textEditor.Focus();
+            FontFamily = new("Segoe UI"), FontSize = textStyle.FontSize / host.scaleY, Background = new SolidColorBrush(Color.FromArgb(45, 0, 0, 0)),
+            BorderBrush = Blue, BorderThickness = new(1), Padding = new(0), MinWidth = 1, Width = Math.Max(1, textWidth / host.scaleX),
+            MaxHeight = Math.Max(1, (Math.Min(r.Bottom, host.Screen.Bottom) - r.Y - point.Y) / host.scaleY), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Canvas.SetLeft(textEditor, (r.X - host.Screen.X + point.X) / host.scaleX); Canvas.SetTop(textEditor, (r.Y - host.Screen.Y + point.Y) / host.scaleY);
+        textEditor.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) { CommitText(); host.surface.Focus(); e.Handled = true; } };
+        textEditor.LostKeyboardFocus += (_, _) => CommitText(); host.root.Children.Add(textEditor); textEditor.Focus();
     }
     internal void CommitText()
     {
         if (textEditor is null) return;
         string text = textEditor.Text; DiscardText();
-        document.Add(new(AnnotationTool.Text, [textPosition], textStyle, text) { TextWrapWidth = Math.Max(1, (region?.Width ?? 1) - textPosition.X) });
+        document.Add(new(AnnotationTool.Text, [textPosition], textStyle, text) { TextWrapWidth = textWidth });
         tools.SetCanUndo(document.CanUndo); Redraw();
     }
     private void DiscardText()
-    { if (textEditor is not { } editor) return; textEditor = null; root.Children.Remove(editor); }
+    { if (textEditor is not { } editor) return; textEditor = null; (textHost ?? this).root.Children.Remove(editor); }
     private static Brush StyleBrush(AnnotationStyle style) => new SolidColorBrush(Color.FromArgb(255, (byte)(style.Argb >> 16), (byte)(style.Argb >> 8), (byte)style.Argb));
 
     private (byte R, byte G, byte B) ColorAtPointer()
@@ -393,7 +441,7 @@ internal sealed class CaptureOverlayWindow : Window
                 destination = dialog.FileName;
             }
             if (closing || !session.EnsureCurrent()) return;
-            var image = Renderer().Compose(document);
+            var image = Compose();
             if (destination is null) await CaptureImageOutput.CopyImageAsync(new WindowInteropHelper(this).Handle, image);
             else
             {
@@ -427,29 +475,37 @@ internal sealed class CaptureOverlayWindow : Window
         dc.PushTransform(new ScaleTransform(1 / scaleX, 1 / scaleY));
         var full = new Rect(0, 0, Screen.Width, Screen.Height);
         dc.DrawImage(Frame.Image, full); dc.DrawRectangle(Scrim, null, full);
-        PixelRect? highlight = region ?? (session.SelectionWindow is null && session.HoverWindow == this ? detected : null);
-        if (highlight is { } r)
+        var owner = session.SelectionWindow ?? session.HoverWindow ?? this;
+        if (owner.Shown is { } r && CaptureGeometry.Intersect(Screen, r) is not null)
         {
             var local = new Rect(r.X - Screen.X, r.Y - Screen.Y, r.Width, r.Height);
             dc.PushClip(new RectangleGeometry(local)); dc.DrawImage(Frame.Image, full); dc.Pop();
-            if (region is not null)
-            {
-                dc.PushTransform(new TranslateTransform(local.X, local.Y));
-                dc.PushClip(new RectangleGeometry(new(0, 0, r.Width, r.Height)));
-                Renderer().Draw(dc, document.Objects); if (preview is not null) Renderer().Draw(dc, preview);
-                Renderer().DrawWatermark(dc, document.WatermarkText);
-                dc.Pop(); dc.Pop();
-            }
+            if (owner.region is not null) owner.DrawAnnotations(dc, local);
             dc.DrawRectangle(null, new Pen(Blue, 2), local);
-            if (region is not null && !creating)
+            if (owner.region is not null && !owner.creating)
                 foreach (var point in CaptureGeometry.Handles(r))
                     dc.DrawRectangle(Brushes.White, new Pen(Blue, 1), new(point.X - Screen.X - 4, point.Y - Screen.Y - 4, 8, 8));
-            var label = Text($"{r.Width} x {r.Height}", 12 * scaleY, Brushes.White);
-            double lx = Math.Clamp(local.X, 0, Math.Max(0, Screen.Width - label.Width - 12)), ly = Math.Max(0, local.Y - label.Height - 8);
-            dc.DrawRoundedRectangle(CaptureChrome.Panel, null, new(lx, ly, label.Width + 12, label.Height + 4), 3, 3); dc.DrawText(label, new(lx + 6, ly + 2));
+            if (ShowsSize(r))
+            {
+                var label = Text($"{r.Width} x {r.Height}", 12 * scaleY, Brushes.White);
+                double lx = Math.Clamp(local.X, 0, Math.Max(0, Screen.Width - label.Width - 12)), ly = Math.Max(0, local.Y - label.Height - 8);
+                dc.DrawRoundedRectangle(CaptureChrome.Panel, null, new(lx, ly, label.Width + 12, label.Height + 4), 3, 3); dc.DrawText(label, new(lx + 6, ly + 2));
+            }
         }
-        if (session.HoverWindow == this && textEditor is null && (region is null && session.SelectionWindow is null || pressed && preview is null)) Magnifier(dc);
+        if (session.HoverWindow == this && owner.textEditor is null && (session.SelectionWindow is null || owner.pressed && owner.preview is null)) Magnifier(dc);
         dc.Pop();
+    }
+    /// <summary>The size is written once, on the leftmost monitor of the region.</summary>
+    private bool ShowsSize(PixelRect r) => session.Screens.Where(s => CaptureGeometry.Intersect(s, r) is not null).OrderBy(s => s.X).ThenBy(s => s.Y).First() == Screen;
+    private void DrawAnnotations(DrawingContext dc, Rect local)
+    {
+        // Joining monitors copies every pixel, so do not build the picture while an empty region is being dragged.
+        if (document.Objects.Count == 0 && preview is null && document.WatermarkText is null) return;
+        dc.PushTransform(new TranslateTransform(local.X, local.Y));
+        dc.PushClip(new RectangleGeometry(new(0, 0, local.Width, local.Height)));
+        Renderer().Draw(dc, document.Objects); if (preview is not null) Renderer().Draw(dc, preview);
+        Renderer().DrawWatermark(dc, document.WatermarkText);
+        dc.Pop(); dc.Pop();
     }
     private static FormattedText Text(string text, double size, Brush color) => new(text, CultureInfo.GetCultureInfo("vi-VN"), FlowDirection.LeftToRight, new Typeface("Segoe UI"), size, color, 1);
     private void Magnifier(DrawingContext dc)

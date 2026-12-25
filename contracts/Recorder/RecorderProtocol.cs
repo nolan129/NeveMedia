@@ -65,7 +65,8 @@ public static partial class RecorderProtocol
         SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(supplied)));
 }
 
-public enum CaptureSourceKind { Monitor, Window, Region }
+/// <summary>Desktop: Region is a rectangle of the whole desktop and may lie on several monitors.</summary>
+public enum CaptureSourceKind { Monitor, Window, Region, Desktop }
 public enum CaptureAudioMode { Off, System, Microphone, SystemAndMicrophone, Application, ApplicationAndMicrophone }
 public enum CapturePreset { VerySmall, QuickSend, ReadableText, Motion }
 public sealed record PixelRect(int X, int Y, int Width, int Height);
@@ -113,8 +114,8 @@ public sealed record StartCaptureRequest(string SessionDirectory, string Partial
             p.Fps is < 1 or > 60 || p.VideoBitrate is < 100_000 or > 100_000_000 || p.AudioBitrate is not (64_000 or 96_000))
             throw new ProtocolException("InvalidPayload", "Invalid encoding profile");
         if (Source.Kind == CaptureSourceKind.Window && Source.WindowHandle is not > 0 ||
-            Source.Kind != CaptureSourceKind.Window && string.IsNullOrWhiteSpace(Source.MonitorDeviceName) ||
-            Source.Kind == CaptureSourceKind.Region && (Source.Region is not { Width: >= 2, Height: >= 2 }))
+            Source.Kind is CaptureSourceKind.Monitor or CaptureSourceKind.Region && string.IsNullOrWhiteSpace(Source.MonitorDeviceName) ||
+            Source.Kind is CaptureSourceKind.Region or CaptureSourceKind.Desktop && (Source.Region is not { Width: >= 2, Height: >= 2 }))
             throw new ProtocolException("InvalidPayload", "Missing source coordinates or device");
         if (string.IsNullOrWhiteSpace(SessionDirectory) || string.IsNullOrWhiteSpace(PartialPath) || string.IsNullOrWhiteSpace(OutputPath) ||
             !Path.IsPathFullyQualified(SessionDirectory) || !Path.IsPathFullyQualified(PartialPath) || !Path.IsPathFullyQualified(OutputPath) ||

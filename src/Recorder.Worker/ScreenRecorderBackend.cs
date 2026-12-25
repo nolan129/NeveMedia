@@ -86,40 +86,60 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
         VerifySessionPaths(capture); T("validated");
         if (recorder is not null) throw new InvalidOperationException("Recorder already created");
         request = capture;
-        RecordingSourceBase source;
-        ScreenRect? crop = null;
-        if (capture.Source.Kind == CaptureSourceKind.Window)
+        List<RecordingSourceBase> captured = [];
+        int width, height;
+        if (capture.Source.Kind == CaptureSourceKind.Desktop)
+        {
+            var displays = NativeRecorder.GetDisplays().Select(d => d.DeviceName).ToHashSet();
+            (width, height, var pieces) = DesktopCapturePlan.Create(capture.Source.Region!, GetMonitors());
+            foreach (var piece in pieces)
+            {
+                if (!displays.Contains(piece.Device)) throw new InvalidOperationException("Monitor unavailable");
+                var part = Display(piece.Device);
+                part.SourceRect = new ScreenRect(piece.Crop.X, piece.Crop.Y, piece.Crop.Width, piece.Crop.Height);
+                part.Position = new ScreenPoint(piece.X, piece.Y);
+                captured.Add(part);
+            }
+        }
+        else if (capture.Source.Kind == CaptureSourceKind.Window)
         {
             if (!GetWindowRect(new IntPtr(capture.Source.WindowHandle!.Value), out var rect) || rect.Right <= rect.Left || rect.Bottom <= rect.Top)
                 throw new InvalidOperationException("Window is unavailable");
-            source = new WindowRecordingSource(new IntPtr(capture.Source.WindowHandle.Value)) { IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor };
+            captured.Add(new WindowRecordingSource(new IntPtr(capture.Source.WindowHandle.Value)) { IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor });
+            (width, height) = Size();
         }
         else
         {
             if (!NativeRecorder.GetDisplays().Any(d => d.DeviceName == capture.Source.MonitorDeviceName)) throw new InvalidOperationException("Monitor unavailable");
-            source = new DisplayRecordingSource(capture.Source.MonitorDeviceName!)
-            { RecorderApi = RecorderApi.WindowsGraphicsCapture, IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor };
+            var source = Display(capture.Source.MonitorDeviceName!);
+            captured.Add(source);
             if (capture.Source.Kind == CaptureSourceKind.Region)
             {
-                NativeRect monitor = GetMonitorRect(capture.Source.MonitorDeviceName!);
+                var monitor = GetMonitors().Where(m => m.Device == capture.Source.MonitorDeviceName).Select(m => m.Bounds).FirstOrDefault()
+                    ?? throw new InvalidOperationException("Monitor geometry unavailable");
                 var r = capture.Source.Region!;
                 long right = (long)r.X + r.Width, bottom = (long)r.Y + r.Height;
-                if (r.X < monitor.Left || r.Y < monitor.Top || right > monitor.Right || bottom > monitor.Bottom)
+                if (r.X < monitor.X || r.Y < monitor.Y || right > (long)monitor.X + monitor.Width || bottom > (long)monitor.Y + monitor.Height)
                     throw new InvalidOperationException("Region must be inside the selected monitor in physical desktop pixels");
                 // ScreenRect is (left, top, WIDTH, HEIGHT) relative to the monitor; passing right/bottom recorded a larger area.
-                crop = new ScreenRect(r.X - monitor.Left, r.Y - monitor.Top, r.Width, r.Height);
                 // Crop must be set on the recording source; OutputOptions.SourceRect is ignored (verified: full screen was recorded).
-                source.SourceRect = crop;
+                source.SourceRect = new ScreenRect(r.X - monitor.X, r.Y - monitor.Y, r.Width, r.Height);
+                (width, height) = (r.Width, r.Height);
             }
+            else (width, height) = Size();
         }
-        T("source built");
-        var dimensions = NativeRecorder.GetOutputDimensionsForRecordingSources(new[] { source }).CombinedOutputSize; T("dimensions");
-        int width = crop is null ? checked((int)dimensions.Width) : capture.Source.Region!.Width;
-        int height = crop is null ? checked((int)dimensions.Height) : capture.Source.Region!.Height;
+        T("sources built");
+        DisplayRecordingSource Display(string device) => new(device)
+        { RecorderApi = RecorderApi.WindowsGraphicsCapture, IsBorderRequired = false, IsCursorCaptureEnabled = capture.IncludeCursor };
+        (int, int) Size()
+        {
+            var size = NativeRecorder.GetOutputDimensionsForRecordingSources(captured).CombinedOutputSize;
+            return (checked((int)size.Width), checked((int)size.Height));
+        }
         var fit = capture.Profile.Fit(width, height);
         var options = new RecorderOptions
         {
-            SourceOptions = new SourceOptions { RecordingSources = [source] },
+            SourceOptions = new SourceOptions { RecordingSources = captured },
             OutputOptions = new OutputOptions { RecorderMode = RecorderMode.Video, OutputFrameSize = new ScreenSize(fit.Width, fit.Height), Stretch = StretchMode.Uniform },
             VideoEncoderOptions = new VideoEncoderOptions
             {
@@ -291,17 +311,18 @@ internal sealed class ScreenRecorderBackend : IRecorderBackend
             if ((dir.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Session path cannot traverse reparse points");
         if (File.Exists(request.PartialPath) || File.Exists(request.OutputPath)) throw new IOException("Output paths must be unused");
     }
-    private static NativeRect GetMonitorRect(string deviceName)
+    private static List<(string Device, PixelRect Bounds)> GetMonitors()
     {
-        NativeRect? found = null;
+        List<(string, PixelRect)> found = [];
         MonitorEnum callback = (IntPtr monitor, IntPtr dc, ref NativeRect bounds, IntPtr data) =>
         {
             var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>(), Device = "" };
-            if (GetMonitorInfo(monitor, ref info) && info.Device == deviceName) found = info.Monitor;
+            if (GetMonitorInfo(monitor, ref info))
+                found.Add((info.Device, new(info.Monitor.Left, info.Monitor.Top, info.Monitor.Right - info.Monitor.Left, info.Monitor.Bottom - info.Monitor.Top)));
             return true;
         };
         if (!EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, callback, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        return found ?? throw new InvalidOperationException("Monitor geometry unavailable");
+        return found;
     }
     [StructLayout(LayoutKind.Sequential)] private struct NativeRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct MonitorInfo

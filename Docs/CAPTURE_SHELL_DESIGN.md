@@ -54,11 +54,14 @@ Phiên bản 1 (2026-12-02). Thay thế điều hướng 6 mục (D7). Tham chi�
   hình, kể cả hai màn hình khác DPI (máy tham chiếu: 2 màn hình 1920×1200 cạnh nhau, màn trái tọa độ âm).
 - CAP-11 Thanh chọn chế độ: viên thuốc tối bo góc ở giữa phía trên màn hình đang chứa con trỏ (cách mép trên ~120 px vật lý ở 100%),
   có tay nắm ⋮⋮ để kéo di chuyển, 4 mục: **Chụp màn hình · Chụp cuộn · Quay màn hình · Ảnh thành văn bản**; mục đang chọn nền trắng chữ đen,
-  mục khác chữ trắng. Mặc định "Chụp màn hình". Đổi chế độ được cho tới khi chế độ đó bắt đầu (chụp cuộn đã bấm Bắt đầu, quay đã bấm Quay).
+  mục khác chữ trắng. Có từ hai màn hình thì thêm nút **Tất cả màn hình** (Ctrl+A): chọn một vùng phủ mọi màn hình cho chế độ đang bật.
+  Mặc định "Chụp màn hình". Đổi chế độ được cho tới khi chế độ đó bắt đầu (chụp cuộn đã bấm Bắt đầu, quay đã bấm Quay).
 - CAP-12 **Tự nhận diện** khi chưa kéo: di chuột → tô viền xanh (#3B82F6, 2 px) quanh cửa sổ cấp cao nhất đang hiển thị dưới con trỏ
   (dùng `DWMWA_EXTENDED_FRAME_BOUNDS`, bỏ qua cửa sổ của mình, cửa sổ cloaked/minimized/vô hình/kích thước 0; cắt theo màn hình);
   con trỏ ở desktop/nền → cả màn hình. Click (nhấn-thả, di chuyển < 4 px) = lấy vùng đang nhận diện. Kéo ≥ 4 px = vùng tự do.
-  Vùng bị giới hạn trong màn hình nơi bắt đầu chọn.
+  Vùng được **tràn qua nhiều màn hình** (kéo, đổi cỡ, di chuyển, cửa sổ nằm vắt qua chỗ nối); vùng chỉ chạm một màn hình thì không vượt ra
+  khỏi màn hình đó. Kéo gần chỗ nối (16 px) thì bám vào mép. Chỗ không có màn hình nào (hai màn hình lệch cao thấp) ra màu đen.
+  Thanh công cụ và bảng chế độ nằm ở màn hình có con trỏ; viền và nhãn kích thước chỉ vẽ một lần.
 - CAP-13 Kính lúp theo con trỏ khi đang chọn/kéo/chỉnh tay nắm (lệch phải-dưới, lật khi sát mép): phóng ~8× vùng ~17×13 px có chữ thập,
   bên dưới: "Tọa độ: x,y" · ô màu + "RGB: r,g,b" (Shift đổi sang "HEX: #RRGGBB") · "Ctrl+C để sao chép màu" · "Shift để đổi RGB/HEX".
   Ctrl+C sao chép giá trị màu đang hiện.
@@ -83,6 +86,7 @@ Phiên bản 1 (2026-12-02). Thay thế điều hướng 6 mục (D7). Tham chi�
 
 ### 2.4 Chế độ Chụp cuộn (giao diện tự thiết kế; Feishu ẩn giao diện này khỏi ảnh chụp)
 - CAP-30 Có vùng → nút "Bắt đầu chụp cuộn" dưới vùng (kèm dòng gợi ý "Cuộn chuột trong vùng chọn để chụp dài thêm").
+  Chụp cuộn chỉ làm trong một màn hình: vùng nằm trên nhiều màn hình thì hiện lời nhắc thay cho nút.
 - CAP-31 Bấm Bắt đầu: bỏ lớp phủ ảnh tĩnh; hiện viền xanh quanh vùng bằng các cửa sổ mảnh click-through (không che vùng, để lăn chuột đi
   thẳng xuống ứng dụng bên dưới), `WDA_EXCLUDEFROMCAPTURE`; bảng xem trước bên phải vùng (hoặc bên trái nếu thiếu chỗ): ảnh dài thu nhỏ lớn dần,
   "Cao: N px", nút "Xong" / "Hủy". Ảnh đầu tiên = vùng lúc bấm Bắt đầu.
@@ -107,6 +111,9 @@ Phiên bản 1 (2026-12-02). Thay thế điều hướng 6 mục (D7). Tham chi�
   chứa vùng, `RecordingController`). Trong khi quay: tối ngoài vùng (click-through, không ghi vào video), viền vùng, thanh một hàng (44 DIP)
   luôn mở ở góc trên bên phải vùng làm việc của màn hình đang quay: ⋮⋮ · "00:00:23 / 01:00:00" · mức âm · nút biểu tượng Tạm dừng/Tiếp tục ·
   nút đỏ Dừng. Kéo được nhưng không ra khỏi màn hình; lần quay sau về lại góc. Đủ 1 giờ → tự dừng.
+  Vùng tràn nhiều màn hình hoặc "Tất cả màn hình": worker nhận nguồn `Desktop` + hình chữ nhật trên desktop, ghép từng màn hình thành một video.
+  Độ phân giải trong Cài đặt tính cho một màn hình, video chung lớn theo (trần 4096×2304), bitrate tăng theo diện tích (tối đa 4 lần).
+  Viền quay vẽ theo từng màn hình, không có vạch ở chỗ nối; đếm ngược hiện ở màn hình chính.
 - CAP-52 Dừng → cửa sổ "Chỉnh sửa bản quay": xem lại (mpv), dòng thời gian có 2 tay nắm cắt đầu/đuôi, nút phát, "00:00:00 / 00:00:24",
   nút "Tải về", "Sao chép vào clipboard", "Mở trong player". Có cắt → ffmpeg tạo bản mới trước khi lưu/sao chép. GIF → ffmpeg chuyển
   (palettegen, ≤ 15 fps, rộng ≤ 960) trước khi lưu/sao chép. Sao chép = clipboard file (CF_HDROP) như cơ chế chia sẻ hiện có.

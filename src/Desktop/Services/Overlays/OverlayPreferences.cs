@@ -25,6 +25,8 @@ internal sealed record OverlayPreferences(bool ShowBorder = true, RememberedRegi
     {
         var saved = Regions?.FirstOrDefault(r => r is not null && Matches(r, source));
         return saved is { Region.Width: >= 2, Region.Height: >= 2, MonitorBounds.Width: >= 2, MonitorBounds.Height: >= 2 }
+            // A region over several screens means nothing once they are arranged differently.
+            && (!source.IsAllScreens || saved.MonitorBounds == source.Bounds)
             ? RegionGeometry.Restore(source.Bounds, saved.Region) : null;
     }
 

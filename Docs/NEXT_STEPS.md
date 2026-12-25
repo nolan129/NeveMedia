@@ -3,7 +3,9 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
-- Chu du an cap nhat 1.0.13 -> 1.0.15 bang tinh nang tu cap nhat (app phai tu mo lai), khoi dong lai Windows, thu menu chuot phai cua khay va phim nong.
+- Chu du an cap nhat 1.0.15 -> 1.0.16 roi thu: keo vung bang chuot tu man nay sang man kia, bam "Tat ca man hinh", quay ca hai man hinh.
+- Do lai thoi gian bat dau quay tat ca man hinh luc may ranh (luc may ban 2-8 s, mot man hinh 1,6-5,8 s); neu van cham thi tim cach khoi tao san nguon thu.
+- Khoi dong lai Windows, thu menu chuot phai cua khay va phim nong (1.0.15 da cap nhat tu dong xong).
 - Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
 - Sau giai doan 2: xem lai co dang lam giai doan 3-5 khong (RUST_MIGRATION_PLAN muc 5).
 - Repo da chuyen sang F:\NEVE-studio\01. Dự án và phần mềm\NeveMedia (2026-12-23). Ban tren E: la ban cu, KHONG sua o do; cho chu du an dong y moi xoa.
