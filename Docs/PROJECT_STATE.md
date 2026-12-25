@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Phat hanh v1.0.16 (2026-12-26) - chup va quay tat ca man hinh, vung tran qua nhieu man hinh
+- main = cb5c09a; chi tiet tinh nang o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.15 nen khong thu lai cai de/go.
+- Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 6c40e172..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 510, --screens-only 12, mo video, quay that ca hai man hinh va vung tran bang worker trong goi (SSIM 0,991-0,994).
+- Phat hanh theo yeu cau chu du an truoc khi keo thu bang chuot that. Chua thu: tu cap nhat 1.0.15 -> 1.0.16 tren may that.
+
 ## Chup / quay tat ca man hinh, vung tran qua nhieu man hinh (2026-12-26) - XONG, nam trong 1.0.16
 - Lop phu chup: nut "Tat ca man hinh" (Ctrl+A, chi hien khi co >=2 man hinh), vung keo/doi co/di chuyen qua man hinh khac, chu thich ve vat qua cho noi. Trang Quay: nguon "Tat ca man hinh" cuoi danh sach; cua so chon vung phu moi man hinh va tu chon nguon theo vung.
 - Hinh hoc o Services/Capture/DesktopArea.cs (ham thuan); worker: DesktopCapturePlan.cs chia hinh chu nhat thanh tung manh DisplayRecordingSource; giao thuc them nguon Desktop.
