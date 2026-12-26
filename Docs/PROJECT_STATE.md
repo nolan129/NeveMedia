@@ -3,7 +3,7 @@
 ## Phat hanh v1.0.16 (2026-12-26) - chup va quay tat ca man hinh, vung tran qua nhieu man hinh
 - main = cb5c09a; chi tiet tinh nang o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.15 nen khong thu lai cai de/go.
 - Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 6c40e172..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 510, --screens-only 12, mo video, quay that ca hai man hinh va vung tran bang worker trong goi (SSIM 0,991-0,994).
-- Phat hanh theo yeu cau chu du an truoc khi keo thu bang chuot that. Chua thu: tu cap nhat 1.0.15 -> 1.0.16 tren may that.
+- May chu du an da chay 1.0.16; chu du an xac nhan keo vung bang chuot qua hai man hinh chay tot (2026-12-26).
 
 ## Chup / quay tat ca man hinh, vung tran qua nhieu man hinh (2026-12-26) - XONG, nam trong 1.0.16
 - Lop phu chup: nut "Tat ca man hinh" (Ctrl+A, chi hien khi co >=2 man hinh), vung keo/doi co/di chuyen qua man hinh khac, chu thich ve vat qua cho noi. Trang Quay: nguon "Tat ca man hinh" cuoi danh sach; cua so chon vung phu moi man hinh va tu chon nguon theo vung.
@@ -11,7 +11,7 @@
 - Test: C# 932 + 130 + 927 dat, 11 bo qua; self-test 225, render-check 510. Rust khong doi, khong chay lai.
 - Thu them: `--self-test --screens-only` mo lop phu, cua so chon vung va vien quay that tren desktop an (12 kiem tra, anh o src/Desktop/artifacts/screens-*.png). Quay that qua worker cua app tren 2 man hinh: ca hai 3456x1080, vung tran 1500x900, vung co cho trong 900x500; khung hinh khop anh chup cung luc (SSIM 0,97-0,998), tam dung/tiep tuc dat.
 - Thoi gian bat dau quay khi may tai 60-100%: mot man hinh 1,6-5,8 s (6 lan), nhieu man hinh 2,0-8,1 s (9 lan); chua do duoc luc may ranh.
-- CHUA: keo chuot that qua hai man hinh (WPF doc con tro that, khong gia lap duoc tren desktop an), hai man hinh khac DPI, 3 man hinh tro len, quay lau, rut man hinh khi dang quay ca hai.
+- CHUA: hai man hinh khac DPI, 3 man hinh tro len, quay lau, rut man hinh khi dang quay ca hai.
 
 ## Phat hanh v1.0.15 (2026-12-24) - bo go cai dat dong app va khay truoc khi xoa
 - NeveMedia.iss (CloseRunningApp, Restart Manager): go cai dat khong con sot NeveMediaPlayer.exe khi khay dang chay. main = 1f2bd0b, ma ung dung giong 1.0.14.

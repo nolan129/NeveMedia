@@ -3,7 +3,7 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## UU TIEN (2026-12-23)
-- Chu du an cap nhat 1.0.15 -> 1.0.16 roi thu: keo vung bang chuot tu man nay sang man kia, bam "Tat ca man hinh", quay ca hai man hinh.
+- Nhieu man hinh, con chua thu: hai man hinh khac DPI, 3 man hinh tro len, quay lau, rut man hinh khi dang quay ca hai.
 - Do lai thoi gian bat dau quay tat ca man hinh luc may ranh (luc may ban 2-8 s, mot man hinh 1,6-5,8 s); neu van cham thi tim cach khoi tao san nguon thu.
 - Khoi dong lai Windows, thu menu chuot phai cua khay va phim nong (1.0.15 da cap nhat tu dong xong).
 - Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
