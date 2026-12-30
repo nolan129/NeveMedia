@@ -22,6 +22,8 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private Task serviceOperation = Task.CompletedTask;
     private Task? shutdown;
     private bool closed, running, refreshing, serviceTransition, failed;
+    private Task refreshOperation = Task.CompletedTask;
+    private bool refreshed, toggling, announceListening;
     private int transitions;
     private bool Transitioning => transitions > 0 || serviceTransition;
     private int sourceKindIndex, sourceIndex, targetIndex, profileIndex;
@@ -107,6 +109,8 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public RelayCommand TranslationCommand { get; }
     public event Action<SubtitleCue>? CuePresented;
     public event Action? Stopped;
+    /// <summary>What just happened, for someone who is looking at a film and not at this application.</summary>
+    public event Action<LiveNotice>? Announced;
     public Task OnOpenedAsync()
     {
         if (viewOpen || closed) return Task.CompletedTask;
@@ -131,7 +135,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private void BeginStartupClock()
     {
         if (starting) return;
-        starting = true; startupStamp = time.GetTimestamp();
+        starting = announceListening = true; startupStamp = time.GetTimestamp();
         long generation = ++timerGeneration;
         startupTimer = time.CreateTimer(_ => dispatch(() =>
         {
@@ -140,7 +144,11 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
         UpdateStartupText();
     }
-    private void UpdateStartupText() => status = $"Đang khởi động… {StartupSeconds} s";
+    private void UpdateStartupText()
+    {
+        status = $"Đang khởi động… {StartupSeconds} s";
+        Announced?.Invoke(new($"Đang bật phụ đề trực tiếp… {StartupSeconds} s", startupStep, 3)); // Renewed every second.
+    }
     private void EndStartupClock()
     {
         starting = false; timerGeneration++;
@@ -151,9 +159,13 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         engine = id; hasKey = present; keyChecked = checkedKey;
         Changed(nameof(EngineLabel)); Changed(nameof(PrivacyWarning));
     }
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
     {
-        if (!CanEdit || refreshing) return;
+        if (!refreshOperation.IsCompleted) return refreshOperation;
+        return CanEdit ? refreshOperation = RefreshOnceAsync() : Task.CompletedTask;
+    }
+    private async Task RefreshOnceAsync()
+    {
         refreshing = true; Notify();
         try
         {
@@ -166,11 +178,12 @@ public sealed class LiveSubtitleViewModel : ObservableObject
                 preferencesLoaded = true; Changed(nameof(SourceKindIndex));
             }
             if (closed) return;
-            unavailableReason = reason ?? ""; allDevices = found; RebuildDevices();
+            unavailableReason = reason ?? ""; allDevices = found; refreshed = true; RebuildDevices();
         }
-        catch (Exception) { if (!closed) unavailableReason = "Không đọc được runtime hoặc thiết bị âm thanh. Hãy làm mới để thử lại."; throw; }
+        catch (Exception) { if (!closed) unavailableReason = Unreadable; throw; }
         finally { refreshing = false; if (!closed) Notify(); }
     }
+    private const string Unreadable = "Không đọc được runtime hoặc thiết bị âm thanh. Hãy làm mới để thử lại.";
     private void RebuildDevices()
     {
         string? selected = device?.Id;
@@ -190,7 +203,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     public async Task StartAsync()
     {
         if (!CanStart) return;
-        transitions++; failed = false; notice = startupStep = ""; BeginStartupClock(); Cues.Clear(); Stopped?.Invoke(); Notify();
+        transitions++; failed = false; notice = startupStep = ""; Cues.Clear(); Stopped?.Invoke(); BeginStartupClock(); Notify();
         startup?.Dispose(); startup = new();
         var token = startup.Token;
         var request = new LiveSubtitleRequest((LiveAudioSourceKind)sourceKindIndex, device?.Id,
@@ -203,7 +216,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
             // Listening is only established by the service, never by a timer/fake progress.
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { if (!closed) { running = false; serviceTransition = false; status = "Đã dừng"; Stopped?.Invoke(); } }
-        catch (Exception error) { if (!closed) Fail(error); }
+        catch (Exception error) { if (!closed) { Fail(error); Announced?.Invoke(new(NotStarted, error.Message, 8)); } }
         finally { EndStartupClock(); transitions--; if (!closed) Notify(); }
     }
     public async Task StopAsync()
@@ -224,15 +237,44 @@ public sealed class LiveSubtitleViewModel : ObservableObject
                 await prepareOperation.ConfigureAwait(false);
             });
             await serviceOperation;
-            if (!closed) { running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
+            if (!closed) { running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); Announced?.Invoke(TurnedOff); }
         }
-        catch (Exception error) { if (!closed) { serviceTransition = false; status = "Lỗi · " + error.Message; } }
+        catch (Exception error) { if (!closed) { serviceTransition = false; status = "Lỗi · " + error.Message; Announced?.Invoke(new("Chưa tắt được phụ đề trực tiếp", error.Message, 8)); } }
         finally { stopping = false; transitions--; if (!closed) Notify(); }
     }
-    public async Task ToggleAsync() { if (CanStop) await StopAsync(); else if (CanStart) await StartAsync(); }
+    private const string NotStarted = "Chưa bật được phụ đề trực tiếp";
+    private static readonly LiveNotice TurnedOff = new("Đã tắt phụ đề trực tiếp", Seconds: 2);
+    /// <summary>
+    /// Menu, hotkey and tray. Looks at the runtime again every time, because it may have been installed after the application
+    /// started, and always announces the outcome. Never throws.
+    /// </summary>
+    public async Task ToggleAsync()
+    {
+        if (closed || toggling || Transitioning) return;
+        if (CanStop) { await StopAsync(); return; }
+        toggling = true;
+        try
+        {
+            Announced?.Invoke(new("Đang bật phụ đề trực tiếp…", Seconds: 10));
+            try
+            {
+                if (refreshed && refreshOperation.IsCompleted) unavailableReason = await Task.Run(availability) ?? "";
+                else await RefreshAsync();
+            }
+            catch (Exception) { unavailableReason = Unreadable; }
+            if (closed) return;
+            Notify();
+            if (CanStart) await StartAsync();
+            else if (UnavailableReason.Length != 0)
+                Announced?.Invoke(new(NotStarted, unavailableReason.Length != 0 ? unavailableReason :
+                    "Mở menu Phụ đề > Bảng phụ đề trực tiếp… để chọn ứng dụng cần nghe.", 8));
+        }
+        finally { toggling = false; }
+    }
     public async Task StopForCloseAsync()
     {
         if (closed) return;
+        bool active = running || starting;
         transitions++; stopping = true; EndStartupClock();
         if (!serviceOperation.IsCompleted) startup?.Cancel();
         preparation.Cancel(); status = "Đang dừng"; Notify();
@@ -244,7 +286,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
             await service.StopAsync().ConfigureAwait(false);
             await prepareOperation.ConfigureAwait(false);
         });
-        try { await serviceOperation; running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); }
+        try { await serviceOperation; running = false; serviceTransition = false; if (!failed) status = "Đã dừng"; Stopped?.Invoke(); if (active) Announced?.Invoke(TurnedOff); }
         finally { stopping = false; transitions--; if (!closed) Notify(); }
     }
     private void CueReceived(SubtitleCue cue) => dispatch(() =>
@@ -271,6 +313,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     private void StatusReceived(LiveStatus value) => dispatch(() =>
     {
         if (closed) return;
+        bool wasStarting = starting;
         if (value.State == "starting" && !stopping) BeginStartupClock();
         else EndStartupClock();
         if (stopping && value.State == "starting") return;
@@ -292,6 +335,12 @@ public sealed class LiveSubtitleViewModel : ObservableObject
         }) + (string.IsNullOrWhiteSpace(value.Message) ? "" : " · " + value.Message);
         if (starting) UpdateStartupText();
         if (!running) Stopped?.Invoke();
+        if (failed) Announced?.Invoke(new(wasStarting ? NotStarted : "Phụ đề trực tiếp đã dừng", value.Message ?? "", 8));
+        else if (announceListening && value.State is ("listening" or "speech"))
+        {
+            announceListening = false;
+            Announced?.Invoke(new("Phụ đề trực tiếp đang nghe", notice.Length != 0 ? notice : "Phụ đề sẽ hiện ở đây khi có lời thoại."));
+        }
         Notify();
     });
     private void Fail(Exception error)
@@ -329,5 +378,7 @@ public sealed class LiveSubtitleViewModel : ObservableObject
     }
 }
 
+/// <summary>A short message in the place of the subtitles.</summary>
+public sealed record LiveNotice(string Title, string Detail = "", double Seconds = 4);
 public sealed record LiveDeviceChoice(string? Id, string Name);
 public sealed record LiveSourceChoice(string Name, bool IsEnabled = true, string Hint = "");

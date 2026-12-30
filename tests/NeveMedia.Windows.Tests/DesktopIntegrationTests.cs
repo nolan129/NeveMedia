@@ -192,6 +192,7 @@ public sealed class DesktopIntegrationTests
         Assert.Null(path);
         Assert.Equal(new ShellRequest("editor", f.SavePath, "trim", 1, 2, 9), command);
         Assert.Equal(new ShellRequest("live"), (await SingleInstance.ReadAsync(new MemoryStream(ShellFrame("{\"action\":\"live\"}")))).Command);
+        Assert.Equal(new ShellRequest("subtitles", Tab: "live"), (await SingleInstance.ReadAsync(new MemoryStream(ShellFrame("{\"action\":\"subtitles\",\"tab\":\"live\"}")))).Command);
     }
     [Theory]
     [InlineData("{}")] [InlineData("null")] [InlineData("[")] [InlineData("{\"action\":\"delete\"}")] [InlineData("{\"action\":\"settings\",\"tab\":\"x\"}")]

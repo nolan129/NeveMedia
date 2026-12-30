@@ -226,6 +226,7 @@ export component AppWindow inherits Window {
             MenuItem { title: "Xuất video có phụ đề…"; enabled: root.has-media; activated => { root.command("desktop:export-subtitled"); } }
             MenuSeparator { }
             MenuItem { title: "Phụ đề trực tiếp\u{9}Ctrl+Alt+L"; activated => { root.command("desktop:live"); } }
+            MenuItem { title: "Bảng phụ đề trực tiếp…"; activated => { root.command("desktop:live-panel"); } }
             MenuItem { title: "Tạo phụ đề cho file khác…"; activated => { root.command("desktop:other-subtitles"); } }
         }
         Menu {

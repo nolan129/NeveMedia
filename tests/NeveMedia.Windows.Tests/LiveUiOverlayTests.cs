@@ -90,6 +90,20 @@ public sealed class LiveUiOverlayTests
         Assert.Equal("— bỏ qua đoạn do quá tải —", (string)text.Primary);
     }
 
+    [Fact] public void Announcement_survives_stop_expires_and_gives_way_to_speech()
+    {
+        var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
+        dynamic Notice(string title, string detail, double seconds) => LiveUiDesktop.New("ViewModels.LiveNotice", title, detail, seconds);
+        text.Announce(Notice("Chưa bật được", "Thiếu runtime", 8d)); text.Stop();
+        Assert.True((bool)text.IsVisible); Assert.Equal("Chưa bật được", (string)text.Primary); Assert.Equal("Thiếu runtime", (string)text.Secondary);
+        Assert.Equal("", (string)text.Previous); Assert.False((bool)text.IsPartial);
+        clock.Advance(7.99); Assert.True((bool)text.IsVisible); clock.Advance(.01); Assert.False((bool)text.IsVisible);
+        text.Announce(Notice("Đang nghe", "", 4d));
+        text.Accept(new SubtitleCue("one", 0, 1_000_000, "hello", "xin chào", "en", 1, SubtitleCueStatus.Final));
+        Assert.Equal("xin chào", (string)text.Primary); Assert.Equal("hello", (string)text.Secondary);
+        text.Stop(); Assert.False((bool)text.IsVisible);
+    }
+
     [Fact] public void Follow_pauses_for_user_scroll_and_resumes_at_bottom_or_explicitly()
     {
         dynamic scroll = LiveUiDesktop.New("Services.Ai.LiveTranscriptScroll"); Assert.True((bool)scroll.Follow);

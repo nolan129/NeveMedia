@@ -40,12 +40,8 @@ public sealed partial class MainViewModel
             if (Playback.HasMedia) await Playback.EditCommand.ExecuteAsync();
             else OpenWindow("editor");
         }, ReportError);
-        ToggleLiveCommand = new(_ =>
-        {
-            var live = SubtitleGateway.For(this).Live;
-            if (live?.CanStop == true) live.StopCommand.Execute(null);
-            else if (live?.CanStart == true) live.StartCommand.Execute(null);
-        }, _ => SubtitleGateway.For(this).Live is { IsTransitioning: false } live && (live.CanStart || live.CanStop));
+        // Stays enabled when live subtitles cannot start: using it is how the user learns why.
+        ToggleLiveCommand = new(p => SubtitleGateway.For(this).Live?.ToggleAsync(), p => SubtitleGateway.For(this).Live is { IsTransitioning: false });
     }
     public void OpenSettings(string? tab = null)
     {
@@ -63,6 +59,7 @@ public sealed partial class MainViewModel
         { Editor.TabIndex = key == "editor:trim" ? 1 : 0; key = "editor"; }
         if (key == "result" && Result.Artifact is null) return;
         if (key == "subtitles") Subtitles.TabIndex = 0;
+        if (key == "live") { Subtitles.TabIndex = 1; key = "subtitles"; }
         if (key == "recording-edit" && RecordingEdit?.Artifact is null) return;
         if (key is not ("recent" or "editor" or "subtitles" or "player-subtitles" or "result" or "recording-edit" or "batch")) return;
         LastOpenedWindow = key;

@@ -12,8 +12,7 @@ public sealed class AiModelsViewModel : ObservableObject, IDisposable
         gateway = SubtitleGateway.For(shell);
         gateway.ModelsPage = this;
         this.confirm = confirm ?? (name => System.Windows.MessageBox.Show($"Xóa model {name}? Không thể dùng model này cho đến khi tải lại.", "Xóa model", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question) == System.Windows.MessageBoxResult.Yes);
-        State = new(gateway.Models, gateway.Runtime) { RuntimeInstaller = gateway.RuntimeInstaller };
-        State.PropertyChanged += StateChanged;
+        State = Connect();
         gateway.ConnectionChanged += Reconnect;
         RefreshCommand = new(() => State.RefreshAsync(), Fail, () => !State.IsBusy);
         ProbeCommand = new(() => State.ProbeAsync(), Fail);
@@ -41,10 +40,17 @@ public sealed class AiModelsViewModel : ObservableObject, IDisposable
         Changed(nameof(Selected)); Changed(nameof(SelectedRow)); Changed(nameof(Details)); System.Windows.Input.CommandManager.InvalidateRequerySuggested();
     }
     public AiModelsState State { get; private set; }
+    private AiModelsState Connect()
+    {
+        var state = new AiModelsState(gateway.Models, gateway.Runtime) { RuntimeInstaller = gateway.RuntimeInstaller };
+        state.PropertyChanged += StateChanged;
+        state.RuntimeChanged += () => gateway.Live?.RefreshCommand.Execute(null);
+        return state;
+    }
     private void Reconnect()
     {
         State.PropertyChanged -= StateChanged;
-        State = new(gateway.Models, gateway.Runtime) { RuntimeInstaller = gateway.RuntimeInstaller }; State.PropertyChanged += StateChanged;
+        State = Connect();
         Selected = null; Changed(nameof(State)); Changed(nameof(Directory));
         RefreshCommand.Execute(null); ProbeCommand.Execute(null);
     }

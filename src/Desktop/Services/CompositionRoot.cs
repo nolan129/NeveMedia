@@ -255,11 +255,9 @@ internal sealed class CompositionRoot : IDisposable
                 UpdateLiveEngine();
                 liveOverlay = new(live, liveOverlaySettings);
                 // Listing audio devices and applications takes most of a second and only the live subtitle window needs it.
-                var refreshed = new Lazy<Task>(live.RefreshAsync);
-                subtitleGateway.EnsureLiveReady = () => refreshed.Value;
                 _ = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, async () =>
                 {
-                    try { if (!disposed) await refreshed.Value; }
+                    try { if (!disposed) await live.RefreshAsync(); }
                     catch (Exception error) { if (!disposed) model.AddPlatformNotice(UiText.Format("AiUnavailable", error.Message)); }
                 });
             }

@@ -27,6 +27,9 @@ internal static class ShellVerification
         shell.WindowRequested += Requested;
         foreach (string key in new[] { "recent", "editor", "subtitles", "player-subtitles", "batch" })
         { shell.OpenWindow(key); check(window == key, "window request " + key); }
+        shell.OpenWindow("live");
+        check(window == "subtitles" && shell.Subtitles.TabIndex == 1, "live panel opens the subtitle window on its live tab");
+        shell.OpenWindow("subtitles"); check(shell.Subtitles.TabIndex == 0, "subtitles for a file open on the file tab");
         shell.OpenSettings("models");
         check(window == "settings" && selected == "models" && shell.Settings.SelectedTabIndex == 5, "models navigation selects settings tab before opening");
         shell.OpenSettings("translation");

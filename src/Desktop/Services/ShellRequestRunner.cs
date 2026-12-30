@@ -17,8 +17,7 @@ internal static class ShellRequestRunner
                 if (!model.IsRecordingActive) await model.Record.SourcesLoaded;
                 Execute(model.ToggleRecordingCommand); break;
             case "live":
-                if (SubtitleGateway.For(model).EnsureLiveReady is { } ready) await ready();
-                GlobalHotkeys.ToggleLive(model); break;
+                await GlobalHotkeys.ToggleLive(model); break;
             case "exit": model.ExitCommand.Execute(null); break;
             case "settings": model.OpenSettings(request.Tab); break;
             case "models": SubtitleGateway.For(model).OpenModels(); break;
@@ -26,7 +25,7 @@ internal static class ShellRequestRunner
             case "editor" when request.File is null: model.OpenWindow("editor"); break;
             case "editor":
                 MediaEditorGateway.Open(model, await Source(request, model), request.Tab == "trim" ? 1 : 0, request.StartUs, request.EndUs); break;
-            case "subtitles" when request.File is null: model.OpenWindow("subtitles"); break;
+            case "subtitles" when request.File is null: model.OpenWindow(request.Tab == "live" ? "live" : "subtitles"); break;
             case "subtitles": await SubtitleGateway.For(model).Open((await Source(request, model)).Artifact.Id); break;
             case "export-subtitled":
                 var source = await Source(request, model);

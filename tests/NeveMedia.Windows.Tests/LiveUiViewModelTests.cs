@@ -32,6 +32,59 @@ public sealed class LiveUiViewModelTests
         await (Task)vm.ShutdownAsync();
     });
 
+    private static List<string> Announcements(object vm)
+    {
+        var said = new List<string>();
+        vm.GetType().GetEvent("Announced")!.AddEventHandler(vm, (Action<object>)(n => { dynamic notice = n; said.Add((string)notice.Title + "|" + (string)notice.Detail); }));
+        return said;
+    }
+
+    [Fact] public Task Toggle_finds_a_runtime_installed_after_the_first_look_and_announces_every_outcome() => LiveUiDesktop.Sta(async () =>
+    {
+        string? missing = "Chưa tìm thấy Python AI."; int looks = 0;
+        var service = new LiveUiFakeService(); dynamic vm = LiveUiDesktop.New("ViewModels.LiveSubtitleViewModel", service, new LiveUiFakeDevices(),
+            LiveUiDesktop.Dispatch, (Func<Task<string?>>)(() => { looks++; return Task.FromResult<string?>(missing); }), () => { }, () => { });
+        var said = Announcements((object)vm);
+        await (Task)vm.ToggleAsync(); await LiveUiDesktop.Drain(); // Also before anything has asked for the runtime.
+        Assert.Equal(0, service.Starts); Assert.Equal("Chưa bật được phụ đề trực tiếp|Chưa tìm thấy Python AI.", said[^1]);
+        missing = null; await (Task)vm.ToggleAsync(); await LiveUiDesktop.Drain();
+        Assert.Equal(1, service.Starts); Assert.Equal(2, looks); Assert.True((bool)vm.IsRunning);
+        Assert.Contains(said, s => s.StartsWith("Đang bật phụ đề trực tiếp… 0 s"));
+        Assert.StartsWith("Phụ đề trực tiếp đang nghe|", said[^1]);
+        service.Status(new("speech", 0, null)); service.Status(new("listening", 0, null)); await LiveUiDesktop.Drain();
+        Assert.Single(said, s => s.StartsWith("Phụ đề trực tiếp đang nghe"));
+        await (Task)vm.ToggleAsync(); await LiveUiDesktop.Drain();
+        Assert.Equal(1, service.Stops); Assert.False((bool)vm.IsRunning); Assert.Equal("Đã tắt phụ đề trực tiếp|", said[^1]);
+        await (Task)vm.ShutdownAsync();
+    });
+
+    [Fact] public Task Toggle_waits_for_the_first_look_and_ignores_impatient_presses() => LiveUiDesktop.Sta(async () =>
+    {
+        var look = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var service = new LiveUiFakeService { StartGate = start.Task };
+        dynamic vm = LiveUiDesktop.New("ViewModels.LiveSubtitleViewModel", service, new LiveUiFakeDevices(),
+            LiveUiDesktop.Dispatch, (Func<Task<string?>>)(() => look.Task), () => { }, () => { });
+        Task idle = (Task)vm.RefreshAsync(), toggle = (Task)vm.ToggleAsync();
+        await (Task)vm.ToggleAsync(); Assert.Equal(0, service.Starts);
+        look.SetResult(null); await idle; await service.StartEntered.Task; await LiveUiDesktop.Drain();
+        await (Task)vm.ToggleAsync(); Assert.Equal(1, service.Starts); Assert.Equal(0, service.Stops);
+        start.SetResult(); await toggle; await LiveUiDesktop.Drain(); Assert.True((bool)vm.IsRunning);
+        await (Task)vm.ShutdownAsync();
+    });
+
+    [Fact] public Task Failures_are_announced_with_their_reason() => LiveUiDesktop.Sta(async () =>
+    {
+        var service = new LiveUiFakeService { StartError = new InvalidOperationException("Chưa cài model nhận diện phù hợp.") };
+        dynamic vm = Create(service); var said = Announcements((object)vm);
+        await (Task)vm.ToggleAsync(); await LiveUiDesktop.Drain();
+        Assert.Equal("Chưa bật được phụ đề trực tiếp|Chưa cài model nhận diện phù hợp.", said[^1]);
+        service.StartError = null; await (Task)vm.ToggleAsync(); await LiveUiDesktop.Drain();
+        service.Status(new("failed", 0, "Thiết bị âm thanh đã ngắt.")); await LiveUiDesktop.Drain();
+        Assert.Equal("Phụ đề trực tiếp đã dừng|Thiết bị âm thanh đã ngắt.", said[^1]);
+        await (Task)vm.ShutdownAsync();
+    });
+
     [Theory]
     [InlineData("speech", 0, "Có tiếng nói")]
     [InlineData("degraded", 2.5, "Chậm (backlog 2")]

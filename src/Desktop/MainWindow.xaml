@@ -46,6 +46,7 @@
         <MenuItem Header="Chỉnh sửa phụ đề…" Command="{Binding Playback.EditSubtitlesCommand}"/>
         <MenuItem Header="Xuất video có phụ đề…" Command="{Binding Playback.ExportSubtitledVideoCommand}"/>
         <Separator/><MenuItem x:Name="LiveMenu" Header="Phụ đề trực tiếp" InputGestureText="Ctrl+Alt+L" IsCheckable="True" IsChecked="{Binding LiveSubtitles.IsRunning, Mode=OneWay, FallbackValue=False, TargetNullValue=False}" Command="{Binding ToggleLiveCommand}"/>
+        <MenuItem Header="Bảng phụ đề trực tiếp…" Command="{Binding OpenWindowCommand}" CommandParameter="live"/>
         <MenuItem Header="Tạo phụ đề cho file khác…" Command="{Binding OpenWindowCommand}" CommandParameter="subtitles"/>
     </MenuItem>
     <MenuItem Header="_Công cụ">

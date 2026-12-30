@@ -150,3 +150,5 @@
 - Cau dang noi chi dich bang model tai may, khi may dich nhanh va hang doi ngan; khong gui cau do dang len dam may (ton luot goi).
 - So sanh hai lan nhan dang theo THOI DIEM het cau, khong theo chu: mot ten viet khac nhau khong duoc giu ca doan lai.
 - Khung phu de khong bao gio thay ngay cau chua doc kip; no cao len tren, canh duoi dung yen.
+- Bat/tat live (phim nong, menu, khay) luon bao ket qua ngay o cho phu de, vi nguoi dung dang nhin phim chu khong nhin app. Bam them trong luc dang khoi dong thi bo qua, khong huy.
+- Khong nho lau trang thai "thieu runtime": hoi lai moi lan bat.

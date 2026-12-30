@@ -3,8 +3,8 @@
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
 ## Phu de truc tiep (1.0.17, phat hanh 2026-12-30)
-- Chu du an cap nhat 1.0.16 -> 1.0.17. May dang KHONG co runtime AI (%LOCALAPPDATA%\NeveMedia\Runtimes\ai, kiem 2026-12-30): vao Cai dat > Model & Tai nguyen > Cai / sua runtime AI truoc, kiem tra model.
-- Roi xem thu mot phim that voi phu de truc tiep (am thanh he thong), nhat la canh thoai nhanh.
+- Chu du an xem thu mot phim that voi phu de truc tiep (am thanh he thong), nhat la canh thoai nhanh.
+- Loi bat phu de truc tiep (chu du an gap 2026-12-30): DA SUA trong ma, chua commit, chua phat hanh. Can ban moi (1.0.18) thi may chu du an moi co.
 - Chua do: engine dam may (Google: worker chi dich cau da chot, chua dich cau dang noi), tieng Nhat/Han, phim tieng Trung that, luc GPU ban (game).
 - Tuy chon sau do: engine Gemini Live Translate (gui am thanh ra ngoai; chua goi that).
 ## UU TIEN (2026-12-23)

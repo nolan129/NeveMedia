@@ -82,6 +82,11 @@ internal static class LiveUiVerification
             }
             bool Whole() => Walk(window).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0).All(t =>
                 t.TransformToAncestor(window).TransformBounds(new Rect(t.RenderSize)) is var r && r.Top >= 0 && r.Bottom <= window.ActualHeight + .5);
+            text.Announce(new("Đang bật phụ đề trực tiếp… 8 s", "Đang nạp model nhận dạng và dịch (lần đầu có thể mất ~10–20 giây)…"));
+            await Snapshot("starting"); check(Whole() && window.IsVisible, "live overlay says that live subtitles are starting");
+            text.Announce(new("Chưa bật được phụ đề trực tiếp", new NeveMedia.Infrastructure.Ai.AiRuntimeLocation(null, null).Error!));
+            await Snapshot("blocked"); check(Whole(), "live overlay says why live subtitles did not start");
+            text.Announce(new("", Seconds: 0)); window.HideImmediately();
             text.Accept(new("one", 0, 2_000_000, "Yes, sir.", "Phải, thưa ngài.", "en", 1, SubtitleCueStatus.Final));
             await Snapshot("short"); var small = Bounds();
             check(Whole(), "live overlay shows a short line");

@@ -132,8 +132,9 @@ public class AiModelsBatchTests
         var installer = new FakeInstaller(new(true, "Đã cài runtime AI tại X.")); state.RuntimeInstaller = installer;
         Assert.True((bool)state.CanInstallRuntime);
         probe.Value = new(true, "python", true, "GPU", null);                                           // what the probe sees after the install
+        int changed = 0; ((object)state).GetType().GetEvent("RuntimeChanged")!.AddEventHandler((object)state, (Action)(() => changed++));
         await state.InstallRuntimeAsync();
-        Assert.Equal(1, installer.Calls); Assert.Contains("Đã cài runtime AI", (string)state.Status);
+        Assert.Equal(1, changed); Assert.Equal(1, installer.Calls); Assert.Contains("Đã cài runtime AI", (string)state.Status);
         Assert.Contains("sẵn sàng", (string)state.Runtime); Assert.False((bool)state.IsBusy); Assert.False((bool)state.IsInstallingRuntime);
     }
 

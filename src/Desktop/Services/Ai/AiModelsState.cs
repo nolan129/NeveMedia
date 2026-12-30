@@ -51,6 +51,8 @@ public sealed class AiModelsState(IModelManager manager, IAiRuntimeProbe probe) 
     public void ClearChecks() { foreach (var row in Rows) row.IsChecked = false; Notify(); }
     /// <summary>Set by the host. Null means this build cannot set up the AI runtime itself.</summary>
     public IAiRuntimeInstaller? RuntimeInstaller { get; set; }
+    /// <summary>The installer has run, whatever the outcome: anything that asked for the runtime before should ask again.</summary>
+    public event Action? RuntimeChanged;
     public bool RuntimeInstallAvailable => RuntimeInstaller is not null;
     public bool CanInstallRuntime => RuntimeInstaller is not null && !IsBusy;
     public bool IsInstallingRuntime { get; private set; }
@@ -164,6 +166,7 @@ public sealed class AiModelsState(IModelManager manager, IAiRuntimeProbe probe) 
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { Status = "Đã hủy cài runtime AI. Bấm lại để tiếp tục."; }
         catch (Exception error) { Status = "Cài runtime AI lỗi: " + error.Message; }
         finally { IsInstallingRuntime = false; IsBusy = false; cancellation?.Dispose(); cancellation = null; Notify(); }
+        RuntimeChanged?.Invoke();
         await ProbeAsync();
     }
     public async Task RemoveAsync(string id, bool confirmed)

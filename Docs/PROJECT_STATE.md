@@ -1,9 +1,16 @@
 # PROJECT_STATE
 
+## Bat phu de truc tiep: het im lang khi khong chay (2026-12-30) - XONG trong ma, chua commit/phat hanh
+- Nguyen nhan: app chi hoi runtime AI mot lan luc mo; cai runtime xong thi Ctrl+Alt+L van bi bo qua, thong bao nam trong cua so app bi video toan man hinh che.
+- Da sua: moi lan bat deu hoi lai runtime (LiveSubtitleViewModel.ToggleAsync), cai runtime xong thi trang Truc tiep tu lam moi; khung phu de bao dang bat (so giay), dang nghe, da tat, hoac ly do khong bat duoc; menu "Bang phu de truc tiep..." o ca app C# va trinh phat Rust; bo dong chu sai "chua ket noi".
+- Kiem: C# 130 + 933 + 935 dat, Rust 23, self-test 227, render-check 512, --screens-only 19. Chay app that tren desktop an: thieu runtime -> bao ly do; runtime xuat hien khi app dang mo -> bam lai la chay, worker len, tat duoc.
+- Chua thu: khung bao de tren trinh duyet toan man hinh that.
+
 ## Phat hanh v1.0.17 (2026-12-30) - phu de truc tiep khong mat cau dich, nhanh hon
 - main = 7f66e8b; chi tiet o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.16 nen khong thu lai cai de/go.
 - Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 92ec51a4..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 510, --screens-only 17, mo video, chay that worker AI trong goi (turbo + NLLB, GPU). C# 130 + 933 + 931 dat.
-- Chua thu: tu cap nhat 1.0.16 -> 1.0.17 tren may that; phim dang phat that qua am thanh he thong.
+- May chu du an (2026-12-30): da len 1.0.17, cai lai runtime AI, model turbo + NLLB chep tu thu muc du an; chay thu worker + runtime + model da cai voi en.wav: 4/4 cau co ban dich, moi luot nhan dang <= 0,33 s.
+- Chua thu: phim dang phat that qua am thanh he thong.
 
 ## Phu de truc tiep: het mat cau dich, nhanh hon (2026-12-30) - XONG, nam trong 1.0.17
 - Worker (live.py, mt.py, asr.py): VAD co 1,5 s ngu canh + ghep 0,6 s truoc luc bat tieng; tach tung cau roi moi dich NLLB; dich ca cau dang noi; chot cau ngay khi hai lan nhan dang cung thay het cau; live khong bo ban dich vi nghi sai ten/so; gioi han thu lai cua Whisper.

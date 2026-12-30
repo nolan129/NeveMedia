@@ -391,6 +391,7 @@ impl App {
             "settings" => Request { tab: Some("general"), ..Request::new("settings") },
             "hotkeys" => Request { tab: Some("hotkeys"), ..Request::new("settings") },
             "about" => Request { tab: Some("about"), ..Request::new("settings") },
+            "live-panel" => Request { tab: Some("live"), ..Request::new("subtitles") },
             "other-subtitles" => Request::new("subtitles"),
             "subtitles" => with_file("subtitles", None),
             "export-subtitled" => with_file("export-subtitled", None),

@@ -48,7 +48,7 @@
                 <TextBlock Text="Engine khi xem trực tiếp" Style="{StaticResource Label}"/>
                 <ComboBox ItemsSource="{Binding LiveEngines}" SelectedIndex="{Binding LiveEngineIndex}" AutomationProperties.Name="Engine khi xem trực tiếp" Margin="0,0,0,8"/>
                 <TextBlock Text="{Binding LiveStatus}" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap"/>
-                <TextBlock Text="Xem trực tiếp sẽ dùng lựa chọn này khi tính năng phụ đề trực tiếp (M3b) được nối; hiện chưa kết nối." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                <TextBlock Text="Áp dụng từ lần bật phụ đề trực tiếp kế tiếp (Ctrl+Alt+L). Google và Gemini dịch khi hết câu; NLLB dịch cả khi câu đang được nói." Style="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                 <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0"/>
             </StackPanel>
         </Border>
