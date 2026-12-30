@@ -1,6 +1,11 @@
 # PROJECT_STATE
 
-## Phu de truc tiep: het mat cau dich, nhanh hon (2026-12-30) - MA XONG, chua phat hanh
+## Phat hanh v1.0.17 (2026-12-30) - phu de truc tiep khong mat cau dich, nhanh hon
+- main = 7f66e8b; chi tiet o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.16 nen khong thu lai cai de/go.
+- Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 92ec51a4..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 510, --screens-only 17, mo video, chay that worker AI trong goi (turbo + NLLB, GPU). C# 130 + 933 + 931 dat.
+- Chua thu: tu cap nhat 1.0.16 -> 1.0.17 tren may that; phim dang phat that qua am thanh he thong.
+
+## Phu de truc tiep: het mat cau dich, nhanh hon (2026-12-30) - XONG, nam trong 1.0.17
 - Worker (live.py, mt.py, asr.py): VAD co 1,5 s ngu canh + ghep 0,6 s truoc luc bat tieng; tach tung cau roi moi dich NLLB; dich ca cau dang noi; chot cau ngay khi hai lan nhan dang cung thay het cau; live khong bo ban dich vi nghi sai ten/so; gioi han thu lai cua Whisper.
 - Khung phu de: cau moi day cau truoc len (2 dong, tam 3 dong khi cau cu nhat chua kip doc), chu dai thi khung cao dan len, khong cat "…".
 - Do cung cach truoc/sau: LiveSession that + turbo + NLLB tren GPU, 3 doan phim tieng Anh, 14 phut, dung toc do that, bom PCM truc tiep (khong qua WASAPI); phan "doc kip" la mo phong khung phu de tu log:
