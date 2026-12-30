@@ -12,10 +12,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from neve_ai.asr import Segment, WhisperAsr
+from neve_ai.asr import Segment, WhisperAsr, Word
 from neve_ai.errors import WorkerError
 from neve_ai.live import (AudioBlock, EnergyGate, HEADER, LiveSession, MtaReader,
                           SileroGate, validate_start)
+from neve_ai.mt import CachedTranslator
 from neve_ai.protocol import (Controller, EngineProcess, PollingPipe, _engine_main,
                               encode, read_frames, serve)
 from test_protocol import (DuplexFixture, FakeEngine, TOKEN, command, session)
@@ -82,6 +83,20 @@ class FakeAsr:
         self.calls.append((chunk, language, beam))
         text = next(self.texts) if self.texts is not None else "hello"
         yield Segment(0, len(chunk.samples) / 16000, text)
+
+
+class SpokenAsr(FakeAsr):
+    """Recognises the scripted words that fall inside the audio it is given, with word times."""
+    def __init__(self, *words, language="en"):
+        super().__init__()
+        self.script, self.detected_language = words, language
+
+    def transcribe(self, chunk, language, beam, cancel):
+        self.calls.append((chunk, language, beam))
+        base, end = chunk.start_us / 1e6, chunk.start_us / 1e6 + len(chunk.samples) / 16000
+        words = [Word(a - base, b - base, text) for a, b, text in self.script if a >= base - .01 and b <= end + .01]
+        if words:
+            yield Segment(words[0].start, words[-1].end, "".join(w.text for w in words), words)
 
 
 def blocking_live_child(connection):
@@ -280,20 +295,115 @@ class LiveTests(unittest.TestCase):
         self.assertEqual("LanguageNotDetected", caught.exception.code)
         self.assertEqual([], self.cues(events))
 
-    def test_translation_final_only_and_context_bounded(self):
+    def test_partial_and_final_are_translated_with_bounded_context(self):
         mt = SimpleNamespace(translate=Mock(side_effect=lambda text, *args: "dịch " + text))
         live, events = self.make_live(request(targetLanguage="vi"), translator=mt)
         for i in range(4):
             self.feed(live, 1, i * 2000000)
-            self.assertEqual(i, mt.translate.call_count)
             live._finish()
-        self.assertEqual(4, mt.translate.call_count)
-        self.assertEqual([0, 1, 2, 2], [len(call.args[3]) for call in mt.translate.call_args_list])
-        self.assertTrue(all(c["translatedText"] is None for c in self.cues(events) if c["status"] == "partial"))
-        self.assertTrue(all(c["translatedText"] for c in self.cues(events) if c["status"] == "final"))
+        self.assertEqual([0, 0, 1, 1, 2, 2, 2, 2], [len(call.args[3]) for call in mt.translate.call_args_list])
+        self.assertEqual(["partial", "final"] * 4, [c["status"] for c in self.cues(events)])
+        self.assertTrue(all(c["translatedText"] for c in self.cues(events)))
+
+    def test_partial_translation_errors_stay_silent_until_the_final(self):
+        mt = SimpleNamespace(translate=Mock(side_effect=RuntimeError("private text")))
+        live, events = self.make_live(request(targetLanguage="vi"), translator=mt)
+        self.feed(live, 1)
+        self.assertIsNone(self.cues(events)[-1]["translatedText"])
+        self.assertFalse(any(k == "Warning" for k, _ in events))
+        live._finish()
+        self.assertEqual(1, sum(k == "Warning" for k, _ in events))
+
+    def test_slow_translator_translates_finals_only(self):
+        live, events = self.make_live(request(targetLanguage="vi"))
+        def slow(text, *args):
+            live.clock.now += .8
+            return "dịch"
+        live.translator = SimpleNamespace(translate=slow)
+        for i in range(3):
+            self.feed(live, 1, i * 2000000)
+            live._finish()
+        partials = [c["translatedText"] for c in self.cues(events) if c["status"] == "partial"]
+        self.assertEqual(["dịch", None, None], partials)
+        self.assertEqual(["dịch"] * 3, [c["translatedText"] for c in self.cues(events) if c["status"] == "final"])
+
+    def test_previews_give_way_when_audio_piles_up(self):
+        mt = SimpleNamespace(translate=Mock(return_value="dịch"))
+        live, events = self.make_live(request(targetLanguage="vi"), translator=mt)
+        live.queued = 2 * 16000
+        self.feed(live, .8)
+        self.assertEqual([None], [c["translatedText"] for c in self.cues(events)])
+        live.queued = 4 * 16000
+        self.feed(live, 2, 800000)
+        self.assertEqual(1, len(live.asr.calls))
+        live._finish()
+        self.assertEqual("dịch", self.cues(events)[-1]["translatedText"])
+
+    def test_settled_sentence_becomes_its_own_cue_without_waiting_for_silence(self):
+        asr = SpokenAsr((.1, .4, " Come"), (.4, .8, " in."), (1.0, 1.3, " Please"), (1.3, 1.7, " sit"), (1.7, 2.6, " down."))
+        mt = SimpleNamespace(translate=Mock(side_effect=lambda text, *args: "<" + text + ">"))
+        live, events = self.make_live(request(targetLanguage="vi"), asr=asr, translator=mt)
+        end = self.feed(live, 2.7)
+        first = next(c for c in self.cues(events) if c["status"] == "final")
+        self.assertEqual(("Come in.", "<Come in.>", 100000, 800000),
+                         (first["sourceText"], first["translatedText"], first["startUs"], first["endUs"]))
+        self.feed(live, .5, end, False)
+        finals = [c for c in self.cues(events) if c["status"] == "final"]
+        self.assertEqual(["Come in.", "Please sit down."], [c["sourceText"] for c in finals])
+        self.assertNotEqual(finals[0]["id"], finals[1]["id"])
+        self.assertLessEqual(finals[0]["endUs"], finals[1]["startUs"])
+
+    def test_one_word_heard_differently_does_not_hold_a_sentence_back(self):
+        class Wavering(SpokenAsr):
+            def transcribe(self, *args):
+                name = " Hildy" if len(self.calls) % 2 else " Hilde"
+                self.script = ((.1, .5, name), (.5, .9, " left."), (1.0, 1.4, " We"), (1.4, 2.6, " stay."))
+                return super().transcribe(*args)
+        live, events = self.make_live(asr=Wavering())
+        self.feed(live, 2.7)
+        finals = [c["sourceText"] for c in self.cues(events) if c["status"] == "final"]
+        self.assertEqual(1, len(finals))
+        self.assertRegex(finals[0], "^Hild[ye] left[.]$")
+
+    def test_speech_without_pauses_is_cut_between_words(self):
+        words = [(i * .5 + .05, i * .5 + .45, f" word{i}") for i in range(24)]
+        live, events = self.make_live(asr=SpokenAsr(*words))
+        self.feed(live, 12)
+        live._finish()
+        finals = [c for c in self.cues(events) if c["status"] == "final"]
+        self.assertEqual("".join(w[2] for w in words).split(), " ".join(c["sourceText"] for c in finals).split())
+        self.assertTrue(all(c["endUs"] - c["startUs"] < 8000000 for c in finals))
+
+    def test_audio_just_before_speech_is_recognised_too(self):
+        live, events = self.make_live()
+        end = self.feed(live, 2, speech=False)
+        self.feed(live, 1, end)
+        live._finish()
+        self.assertEqual(16000 + 9600, len(live.asr.calls[-1][0].samples))
+        self.assertEqual(end - 600000, self.cues(events)[-1]["startUs"])
+
+    def test_nothing_is_carried_across_a_break(self):
+        live, _ = self.make_live()
+        live.vad.reset = Mock()
+        live._enqueue(AudioBlock(0, 0, 16000, b"\0\0" * 16000))
+        live._enqueue(AudioBlock(1, 9000000, 16000, b"\xe8\x03" * 16000))
+        live.eof = True
+        live._run()
+        live.vad.reset.assert_called_once_with()
+        self.assertEqual(9000000, live.asr.calls[0][0].start_us)
+        self.assertEqual(16000, len(live.asr.calls[-1][0].samples))
+
+    def test_noise_phrase_is_dropped_only_when_hardly_any_voice_was_heard(self):
+        for seconds, expected in ((.3, 0), (.6, 1)):
+            with self.subTest(seconds=seconds):
+                live, events = self.make_live(asr=FakeAsr(["Thank you."]))
+                self.feed(live, seconds)
+                live._finish()
+                self.assertEqual(expected, len(self.cues(events)))
+                self.assertEqual("en" if expected else "auto", live.language)
 
     def test_translation_errors_and_validation_keep_pending(self):
-        for result in (RuntimeError("private text"), "", "invented 123"):
+        for result in (RuntimeError("private text"), ""):
             with self.subTest(result=result):
                 mt = SimpleNamespace(translate=Mock(side_effect=result if isinstance(result, Exception) else None,
                                                    return_value=result))
@@ -305,6 +415,19 @@ class LiveTests(unittest.TestCase):
                 self.assertIsNone(cue["translatedText"])
                 self.assertTrue(any(k == "Warning" for k, _ in events))
                 self.assertNotIn("private text", repr(events))
+
+    def test_live_shows_translations_the_file_checks_would_hold_back(self):
+        for source, translated, shown in (("But Hildy's not like that.", "Nhưng Hildy không phải thế.", True),
+                                          ("four o'clock.", "4 giờ.", True), ("It costs 10,000.", "Giá 10.000.", True),
+                                          ("Room 12.", "Phòng 21.", False)):
+            with self.subTest(source=source):
+                mt = CachedTranslator(SimpleNamespace(translate=Mock(return_value=translated)))
+                live, events = self.make_live(request(targetLanguage="vi"), asr=FakeAsr([source] * 2), translator=mt)
+                self.feed(live, 1)
+                live._finish()
+                cue = self.cues(events)[-1]
+                self.assertEqual(("final", translated) if shown else ("translationPending", None),
+                                 (cue["status"], cue["translatedText"]))
 
     def test_target_null_never_translates(self):
         mt = SimpleNamespace(translate=Mock())
@@ -444,6 +567,20 @@ class GateTests(unittest.TestCase):
         with patch("neve_ai.live.pcm_samples", return_value="samples"):
             self.assertTrue(gate.is_speech(b"pcm"))
         detect.assert_called_once_with("samples", options.return_value, sampling_rate=16000)
+
+    def test_silero_judges_each_slice_with_the_audio_before_it(self):
+        with patch.dict(sys.modules, {"faster_whisper.vad": None}):
+            gate = SileroGate()
+        gate.detect = Mock(side_effect=[[dict(start=0, end=1600)], [dict(start=0, end=1600)], []])
+        with patch("neve_ai.live.pcm_samples", side_effect=lambda pcm: pcm):
+            self.assertTrue(gate.is_speech(b"\1\0" * 1600))
+            self.assertFalse(gate.is_speech(b"\0\0" * 1600))  # The voice ended before this slice.
+            self.assertFalse(gate.is_speech(b"\0\0" * 40000))
+            self.assertEqual([3200, 6400, 48000], [len(call.args[0]) for call in gate.detect.call_args_list])
+            gate.reset()
+            gate.detect.side_effect = [[]]
+            gate.is_speech(b"\0\0" * 1600)
+        self.assertEqual(3200, len(gate.detect.call_args.args[0]))
 
     def test_unavailable_silero_falls_back(self):
         with patch.dict(sys.modules, {"faster_whisper.vad": None}):

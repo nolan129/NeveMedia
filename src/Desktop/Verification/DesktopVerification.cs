@@ -53,7 +53,7 @@ internal static class DesktopVerification
         }
         if (screensOnly)
         {
-            try { await SeveralScreensVerification.Show(output, Check); results.Add($"TOTAL {results.Count} passed; 0 failed"); }
+            try { await LiveUiVerification.ShowOverlayAsync(output, Check); await SeveralScreensVerification.Show(output, Check); results.Add($"TOTAL {results.Count} passed; 0 failed"); }
             catch (Exception error) { results.Add(error.ToString()); throw; }
             finally { await File.WriteAllLinesAsync(Path.Combine(output, "screens.log"), results); }
             return;

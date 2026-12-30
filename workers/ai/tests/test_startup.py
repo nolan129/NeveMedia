@@ -16,7 +16,7 @@ from unittest.mock import Mock, patch
 
 from neve_ai.errors import Cancelled, WorkerError
 from neve_ai.models import ModelStore
-from neve_ai.mt import NllbTranslator
+from neve_ai.mt import NllbTranslator, split_sentences
 from neve_ai.protocol import Controller, _engine_main, encode, read_frames, serve
 from neve_ai.warmup import MODULES, Warmup
 from test_protocol import DuplexFixture, FakeEngine, TOKEN, command, session
@@ -65,6 +65,29 @@ class NllbTokenizerTests(unittest.TestCase):
             target_prefix=[["vie_Latn"]], beam_size=1, max_input_length=512, max_decoding_length=256)
         self.assertEqual([("xin",), ("chào",), ("</s>",)], [c.args for c in self.tokenizer.token_to_id.call_args_list])
         self.tokenizer.decode.assert_called_once_with([4, 5, 2], skip_special_tokens=True)
+
+    def test_every_sentence_is_translated_in_one_batch(self):
+        # Given "How's it feel, Bruce? Feels awful good." as one input, the real model answers only the first sentence.
+        self.tokenizer.encode.side_effect = lambda text, **_: SimpleNamespace(tokens=text.split())
+        self.tokenizer.decode.side_effect = ["- Cảm giác thế nào, Bruce?", "Rất tốt."]
+        self.model.translate_batch.side_effect = lambda batch, **_: [
+            SimpleNamespace(hypotheses=[["vie_Latn", "xin", "</s>"]]) for _ in batch]
+        self.assertEqual("Cảm giác thế nào, Bruce? Rất tốt.", self.translate("How's it feel, Bruce? Feels awful good."))
+        self.model.translate_batch.assert_called_once()
+        self.assertEqual([["eng_Latn", "How's", "it", "feel,", "Bruce?", "</s>"], ["eng_Latn", "Feels", "awful", "good.", "</s>"]],
+                         self.model.translate_batch.call_args.args[0])
+        self.assertEqual([["vie_Latn"]] * 2, self.model.translate_batch.call_args.kwargs["target_prefix"])
+
+    def test_sentence_splitting(self):
+        for text, expected in (
+                ("Yes, sir. Now!  Go on?", ["Yes, sir.", "Now!", "Go on?"]),
+                ("Mr. Smith met Dr. Lee at 4 p.m. yesterday.", ["Mr. Smith met Dr. Lee at 4 p.m. yesterday."]),
+                ("The U.S. Army has No. 5. No. I mean it.", ["The U.S. Army has No. 5.", "No.", "I mean it."]),
+                ("Well... you know. He said \"Stop!\" Then he left.", ["Well... you know.", "He said \"Stop!\"", "Then he left."]),
+                ("It costs 3.50 now", ["It costs 3.50 now"]), ("So do I. You too.", ["So do I.", "You too."]),
+                ("你好。你是谁？“走吧！”他说", ["你好。", "你是谁？", "“走吧！”", "他说"]), ("...", ["..."]), ("  ", [])):
+            with self.subTest(text=text):
+                self.assertEqual(expected, split_sentences(text))
 
     def test_384_tokens_allowed_385_rejected(self):
         self.tokenizer.encode.return_value = SimpleNamespace(tokens=["word"] * 384)

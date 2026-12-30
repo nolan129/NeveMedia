@@ -18,17 +18,65 @@ def nllb_language(iso):
         raise WorkerError("UnsupportedLanguage", "Ngôn ngữ dịch chưa được hỗ trợ.") from None
 
 
+_ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "st", "prof", "sr", "jr", "vs", "capt", "lt", "sgt", "gen", "col", "maj",
+                  "rev", "hon", "gov", "sen", "rep", "inc", "ltd", "co", "mt", "ft", "e.g", "i.e", "a.m", "p.m"}
+_SENTENCE_END = re.compile(r"[.!?…]+[\"'”’)\]»]*(?=\s)|[。！？]+[」』”’）】]*")
+
+
+def split_sentences(text):
+    """Split where a new sentence clearly starts; when unsure keep the text together."""
+    parts, begin = [], 0
+    for match in _SENTENCE_END.finditer(text):
+        following = text[match.end():].lstrip()
+        if not following:
+            break
+        if text[match.start()] not in "。！？":
+            if following[0].islower():
+                continue  # "Well... you know": the same sentence goes on.
+            if match[0] == ".":
+                before = text[begin:match.start()].split()
+                word = before[-1].lstrip("\"'“‘([«").lower() if before else ""
+                if (word in _ABBREVIATIONS or word == "no" and following[0].isdigit()
+                        or re.fullmatch(r"(?:[a-z]\.)*[a-z]", word) and word != "i"):
+                    continue  # Mr. Smith, No. 5, J. K. Rowling, U.S. Army
+        parts.append(text[begin:match.end()].strip())
+        begin = match.end()
+    parts.append(text[begin:].strip())
+    return [part for part in parts if part]
+
+
+def _rejected(code, message, translated):
+    error = WorkerError(code, message)
+    # Live subtitles may still prefer this text to showing nothing. Never logged: failure() reads only code/message.
+    error.candidate = translated.strip()
+    return error
+
+
 def validate_translation(source, translated):
     if not isinstance(translated, str) or not translated.strip():
         raise WorkerError("TranslationEmpty", "Model không trả bản dịch hợp lệ.")
     numbers = lambda text: Counter(re.findall(r"\d+(?:[.,:/-]\d+)*", text))
     if numbers(source) != numbers(translated):
-        raise WorkerError("TranslationNumbersChanged", "Bản dịch thay đổi số; giữ câu gốc để kiểm tra.")
+        raise _rejected("TranslationNumbersChanged", "Bản dịch thay đổi số; giữ câu gốc để kiểm tra.", translated)
     # Conservative protection for acronyms, mixed-case identifiers and multiword names.
     names = re.findall(r"\b(?:[A-Z][a-z]+(?:[A-Z][A-Za-z]*)+|[A-Z]{2,}|[A-Z][a-z]+(?: [A-Z][a-z]+)+)\b", source)
     if any(name not in translated for name in names):
-        raise WorkerError("TranslationNamesChanged", "Bản dịch thay đổi tên riêng; giữ câu gốc để kiểm tra.")
+        raise _rejected("TranslationNamesChanged", "Bản dịch thay đổi tên riêng; giữ câu gốc để kiểm tra.", translated)
     return translated.strip()
+
+
+def usable_live_translation(source, error):
+    """A rejected translation that is still worth showing live, or None.
+
+    The strict checks suit files, which can be reviewed. Live they hid correct lines: "But Hildy" looks like a name and
+    "four o'clock" -> "4 giờ" like a changed number. Live only refuses digits that contradict digits in the source.
+    """
+    text = getattr(error, "candidate", None)
+    if not text:
+        return None
+    digits = lambda value: {re.sub(r"\D", "", n) for n in re.findall(r"\d+(?:[.,:/-]\d+)*", value)}
+    spoken = digits(source)
+    return None if spoken and not digits(text) <= spoken else text
 
 
 class CachedTranslator:
@@ -82,25 +130,33 @@ class NllbTranslator:
     def translate(self, text, source, target, context, cancel):
         check_cancel(cancel)
         src, dst = nllb_language(source), nllb_language(target)
-        current = self._tokens(text)
-        if len(current) > 384:
+        # NLLB is trained on single sentences: given several at once it silently drops some of them (measured on film
+        # dialogue: about a third of the text of multi-sentence cues was lost). Translate each and join the results.
+        sentences = split_sentences(text) or [text]
+        batch = [self._tokens(sentence) for sentence in sentences]
+        if any(len(current) > 384 for current in batch):
             raise WorkerError("TranslationTooLong", "Câu quá dài để dịch an toàn.")
         # NLLB is not an instruction model and has no real context window. Forcing the previous cues' translations as a
         # target prefix (the earlier approach) was measured on the real model to corrupt the START of later cues: dropped
         # first syllables ("Lần" -> "n"), empty outputs, and a hallucinated opening phrase copied across many cues.
         # Each cue is therefore translated on its own; `context` stays in the signature for engines that can use it.
-        tokens = [src] + current + ["</s>"]
         prefix = [dst]
-        output = self.model.translate_batch([tokens], target_prefix=[prefix], beam_size=1,
-                                            max_input_length=self.INPUT_TOKENS, max_decoding_length=256)[0]
+        outputs = self.model.translate_batch([[src] + current + ["</s>"] for current in batch],
+                                             target_prefix=[prefix] * len(batch), beam_size=1,
+                                             max_input_length=self.INPUT_TOKENS, max_decoding_length=256)
         check_cancel(cancel)
-        hypothesis = output.hypotheses[0]
-        if len(hypothesis) >= 256:
-            raise WorkerError("TranslationTruncated", "Bản dịch vượt giới hạn; giữ câu gốc để kiểm tra.")
-        if hypothesis[:len(prefix)] != prefix:
-            raise WorkerError("TranslationContextMismatch", "Model không giữ được ngữ cảnh dịch.")
-        return self.tokenizer.decode([self.tokenizer.token_to_id(token) for token in hypothesis[len(prefix):]],
-                                     skip_special_tokens=True).strip()
+        translated = []
+        for sentence, output in zip(sentences, outputs):
+            hypothesis = output.hypotheses[0]
+            if len(hypothesis) >= 256:
+                raise WorkerError("TranslationTruncated", "Bản dịch vượt giới hạn; giữ câu gốc để kiểm tra.")
+            if hypothesis[:len(prefix)] != prefix:
+                raise WorkerError("TranslationContextMismatch", "Model không giữ được ngữ cảnh dịch.")
+            value = self.tokenizer.decode([self.tokenizer.token_to_id(token) for token in hypothesis[len(prefix):]],
+                                          skip_special_tokens=True).strip()
+            # Short lines come back as subtitle dialogue ("- Phải, thưa ngài."); drop a dash the source does not have.
+            translated.append(value if sentence.startswith(("-", "–", "—")) else re.sub(r"^[-–—]\s+", "", value))
+        return " ".join(value for value in translated if value)
 
     def close(self):
         if self.model is not None:

@@ -2,13 +2,17 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
+## Phu de truc tiep (sua xong 2026-12-30, chua phat hanh)
+- Chu du an xem thu mot phim that voi phu de truc tiep (am thanh he thong), nhat la canh thoai nhanh.
+- Chua do: engine dam may (Google: worker chi dich cau da chot, chua dich cau dang noi), tieng Nhat/Han, phim tieng Trung that, luc GPU ban (game).
+- Tuy chon sau do: engine Gemini Live Translate (gui am thanh ra ngoai; chua goi that).
 ## UU TIEN (2026-12-23)
 - Nhieu man hinh, con chua thu: hai man hinh khac DPI, 3 man hinh tro len, quay lau, rut man hinh khi dang quay ca hai.
 - Do lai thoi gian bat dau quay tat ca man hinh luc may ranh (luc may ban 2-8 s, mot man hinh 1,6-5,8 s); neu van cham thi tim cach khoi tao san nguon thu.
 - Khoi dong lai Windows, thu menu chuot phai cua khay va phim nong (1.0.15 da cap nhat tu dong xong).
 - Con chua xac nhan rieng tren 1.0.12: keo tha, Unikey, man hinh 150%.
 - Sau giai doan 2: xem lai co dang lam giai doan 3-5 khong (RUST_MIGRATION_PLAN muc 5).
-- Repo da chuyen sang F:\NEVE-studio\01. Dự án và phần mềm\NeveMedia (2026-12-23). Ban tren E: la ban cu, KHONG sua o do; cho chu du an dong y moi xoa.
+- Repo va app da ve lai o E: (SSD moi, 2026-12-30): E:\02_NEVE-studio\01_Projects_and_Software\NeveMedia va E:\SOFTWARE\NeveMedia. Ban tren F: khong con.
 ## Sau v1.0.11
 - Chu du an cap nhat 1.0.10 -> 1.0.11 roi quay thu ngay trong app do bo cai mo lai (khong tu mo lai), hop thoai video phai hien va khong co canh bao 80%.
 - Chap chon khi may tai nang: SubtitleJobTests.ProgressAndCancellationKeepReceivedCues (doc Status luc con 'Dang huy...'); testhost cua bo Windows sap 1 lan (01:06, chua ro ly do). Luu y: dotnet test van in 'Passed!' khi testhost sap => phai xem tong so test va 'Aborted'.

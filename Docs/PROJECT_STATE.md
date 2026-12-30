@@ -1,5 +1,21 @@
 # PROJECT_STATE
 
+## Phu de truc tiep: het mat cau dich, nhanh hon (2026-12-30) - MA XONG, chua phat hanh
+- Worker (live.py, mt.py, asr.py): VAD co 1,5 s ngu canh + ghep 0,6 s truoc luc bat tieng; tach tung cau roi moi dich NLLB; dich ca cau dang noi; chot cau ngay khi hai lan nhan dang cung thay het cau; live khong bo ban dich vi nghi sai ten/so; gioi han thu lai cua Whisper.
+- Khung phu de: cau moi day cau truoc len (2 dong, tam 3 dong khi cau cu nhat chua kip doc), chu dai thi khung cao dan len, khong cat "…".
+- Do cung cach truoc/sau: LiveSession that + turbo + NLLB tren GPU, 3 doan phim tieng Anh, 14 phut, dung toc do that, bom PCM truc tiep (khong qua WASAPI); phan "doc kip" la mo phong khung phu de tu log:
+
+| | His Girl Friday | Charade | Tears of Steel |
+|---|---|---|---|
+| Giu duoc so tu (so voi chay ca file) | 81,0 -> 91,7% | 94,1 -> 96,9% | 83,7 -> 92,2% |
+| Cau chot thieu ban dich | 4/85 -> 0/102 | 7/93 -> 0/84 | 1/63 -> 0/40 |
+| Noi xong -> co ban dich, p50 / p90 (s) | 2,20/4,21 -> 1,16/1,98 | 2,19/4,91 -> 0,86/1,30 | 1,58/3,52 -> 1,08/1,66 |
+| Doc kip (17 ky tu/s) | 46 -> 97% | 34 -> 96% | 85 -> 100% |
+| Cau bia kieu "Thank you" | 1 -> 1 | 3 -> 2 | 21 -> 1 |
+
+- Khong rot audio, hang doi cao nhat 2,0 s. Test: Python 320; C# 130 + 933 + 931 dat, 12 bo qua, self-test 225, render-check 510, --screens-only 17; chay that host C# + worker + model (NM_AI_TESTS=1): 6 dat, gom test live moi en/zh.
+- Danh gia vuilabsai/luna-translator: khong nhung (khong co model, chi chuyen am thanh len dam may, chua co ban Windows).
+
 ## Phat hanh v1.0.16 (2026-12-26) - chup va quay tat ca man hinh, vung tran qua nhieu man hinh
 - main = cb5c09a; chi tiet tinh nang o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.15 nen khong thu lai cai de/go.
 - Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 6c40e172..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 510, --screens-only 12, mo video, quay that ca hai man hinh va vung tran bang worker trong goi (SSIM 0,991-0,994).

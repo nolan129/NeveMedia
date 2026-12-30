@@ -321,8 +321,7 @@ public sealed class LiveSubtitleService(IAiRuntimeProbe runtime, IModelManager m
                         cue.Revision < 1 || cue.Revision >= int.MaxValue - 1 || !Enum.IsDefined(cue.Status) ||
                         cue.SourceText is null || cue.SourceText.Length > 16384 || cue.TranslatedText?.Length > 16384 ||
                         string.IsNullOrWhiteSpace(cue.SourceLanguage) || cue.SourceLanguage.Length > 12 ||
-                        (cue.Status == SubtitleCueStatus.Gap ? cue.SourceText.Length != 0 || cue.TranslatedText is not null : string.IsNullOrWhiteSpace(cue.SourceText)) ||
-                        cue.Status == SubtitleCueStatus.Partial && cue.TranslatedText is not null) throw new JsonException();
+                        (cue.Status == SubtitleCueStatus.Gap ? cue.SourceText.Length != 0 || cue.TranslatedText is not null : string.IsNullOrWhiteSpace(cue.SourceText))) throw new JsonException();
                     lock (cueLock)
                     {
                         if (workerRevisions.TryGetValue(cue.Id, out int revision) && revision >= cue.Revision) return;

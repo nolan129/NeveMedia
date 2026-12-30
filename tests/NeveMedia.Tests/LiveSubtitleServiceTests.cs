@@ -219,6 +219,15 @@ public class LiveSubtitleServiceTests
         await using var f = new LiveFixture(options: new() { CueBudgetBytes = 100 }); await f.Service.StartAsync(LiveFixture.Request());
         f.Worker.Emit(LiveFixture.Cue()); var s = await f.WaitStatus(s => s.State == "failed"); Assert.Contains("bộ nhớ", s.Message);
     }
+    [Fact] public async Task Worker_may_translate_a_partial_and_the_session_goes_on()
+    {
+        await using var f = new LiveFixture(); await f.Service.StartAsync(LiveFixture.Request());
+        f.Worker.Emit(LiveFixture.Cue(status: SubtitleCueStatus.Partial) with { TranslatedText = " Bản nháp " });
+        Assert.Equal("Bản nháp", (await f.WaitCue(c => c.Status == SubtitleCueStatus.Partial)).TranslatedText);
+        f.Worker.Emit(LiveFixture.Cue(revision: 2) with { TranslatedText = "Bản dịch" });
+        Assert.Equal("Bản dịch", (await f.WaitCue(c => c.Status == SubtitleCueStatus.Final)).TranslatedText);
+        Assert.Single(f.Service.SnapshotFinalCues());
+    }
     [Fact] public async Task Duplicate_and_older_revisions_and_wrong_live_id_are_ignored()
     {
         await using var f = new LiveFixture(); await f.Service.StartAsync(LiveFixture.Request());

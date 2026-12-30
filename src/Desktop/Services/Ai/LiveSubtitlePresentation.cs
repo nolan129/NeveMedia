@@ -2,30 +2,64 @@ using NeveMedia.Application.Ai;
 
 namespace NeveMedia.Desktop.Services.Ai;
 
-/// <summary>Transient text only. Uses monotonic time; translation revisions do not prolong silence.</summary>
+/// <summary>
+/// Transient text only, on monotonic time. Shows the last two lines that have something to read, or three while nobody can
+/// have read the oldest yet: a new sentence moves the previous one up instead of replacing it, and speech that is not
+/// translated yet only appears in the small source line.
+/// </summary>
 public sealed class LiveSubtitlePresentation(TimeProvider time)
 {
-    private SubtitleCue? latest;
-    private long updated;
-    private bool active;
-    public string Primary => latest is null ? "" : latest.Status == SubtitleCueStatus.Gap ? LiveTranscriptRow.GapText :
-        string.IsNullOrWhiteSpace(latest.TranslatedText) ? latest.SourceText : latest.TranslatedText;
-    public string Secondary => latest is { TranslatedText.Length: > 0 } ? latest.SourceText : "";
-    public bool IsPartial => latest?.Status == SubtitleCueStatus.Partial;
-    public bool IsVisible => active && latest is not null && time.GetElapsedTime(updated) < TimeSpan.FromSeconds(4);
+    private const int Kept = 4;
+    private sealed class Line(SubtitleCue cue) { public SubtitleCue Cue = cue; public long Updated; }
+    private readonly List<Line> lines = [];
+    private bool active, translating;
+
+    /// <summary>What was said just before, still on screen while the next sentence is spoken; one line per sentence.</summary>
+    public string Previous => string.Join('\n', Readable().SkipLast(1).Select(Text));
+    public string Primary => Readable() is { Count: > 0 } shown ? Text(shown[^1]) : "";
+    /// <summary>Source of the newest speech, once the session has translations.</summary>
+    public string Secondary => active && translating && lines.LastOrDefault() is { } last && last.Cue.Status != SubtitleCueStatus.Gap &&
+        time.GetElapsedTime(last.Updated) < Hold(last) ? last.Cue.SourceText : "";
+    public bool IsPartial => Readable() is { Count: > 0 } shown && shown[^1].Cue.Status == SubtitleCueStatus.Partial;
+    public bool IsVisible => Readable().Count > 0 || Secondary.Length > 0;
+
     public void Accept(SubtitleCue cue)
     {
-        if (latest is { } old)
+        active = true;
+        translating |= !string.IsNullOrWhiteSpace(cue.TranslatedText);
+        var line = lines.Find(l => l.Cue.Id == cue.Id);
+        if (line is null)
         {
-            if (old.Id == cue.Id && old.Revision >= cue.Revision) return;
-            if (old.Id != cue.Id && cue.StartUs < old.StartUs) return;
+            // Older than everything still remembered: its moment has passed.
+            if (lines.Count == Kept && cue.StartUs < lines[0].Cue.StartUs) return;
+            line = new(cue) { Updated = time.GetTimestamp() };
+            int at = lines.FindLastIndex(l => l.Cue.StartUs <= cue.StartUs) + 1;
+            lines.Insert(at, line);
+            if (lines.Count > Kept) lines.RemoveAt(0);
+            return;
         }
-        if (latest is null || latest.Id != cue.Id || latest.SourceText != cue.SourceText ||
-            latest.Status == SubtitleCueStatus.Partial && cue.Status != SubtitleCueStatus.Partial)
-            updated = time.GetTimestamp();
-        latest = cue; active = true;
+        if (line.Cue.Revision >= cue.Revision) return;
+        // A preview without its translation (busy machine) must not blank a line that is being read.
+        if (string.IsNullOrWhiteSpace(cue.TranslatedText)) cue = cue with { TranslatedText = line.Cue.TranslatedText };
+        // New words restart the reading time, also when a slow translation arrives after the speech. A mere revision does not.
+        if (line.Cue.SourceText != cue.SourceText || line.Cue.TranslatedText != cue.TranslatedText ||
+            line.Cue.Status == SubtitleCueStatus.Partial && cue.Status != SubtitleCueStatus.Partial)
+            line.Updated = time.GetTimestamp();
+        line.Cue = cue;
     }
-    public void Stop() { active = false; latest = null; }
+    public void Stop() { active = translating = false; lines.Clear(); }
+
+    private List<Line> Readable()
+    {
+        if (!active) return [];
+        var shown = lines.Where(l => Text(l).Length > 0 && time.GetElapsedTime(l.Updated) < Hold(l)).ToList();
+        bool unread = shown.Count > 2 && time.GetElapsedTime(shown[^3].Updated).TotalSeconds < Math.Max(1, Text(shown[^3]).Length / 17d);
+        return shown.TakeLast(unread ? 3 : 2).ToList();
+    }
+    private string Text(Line line) => line.Cue.Status == SubtitleCueStatus.Gap ? LiveTranscriptRow.GapText :
+        !string.IsNullOrWhiteSpace(line.Cue.TranslatedText) ? line.Cue.TranslatedText : translating ? "" : line.Cue.SourceText;
+    /// <summary>At least 4 s, longer for long lines (about 15 characters per second), at most 8 s.</summary>
+    private TimeSpan Hold(Line line) => TimeSpan.FromSeconds(Math.Clamp(1 + Text(line).Length / 15d, 4, 8));
 }
 
 public sealed record LiveTranscriptRow(SubtitleCue Cue)

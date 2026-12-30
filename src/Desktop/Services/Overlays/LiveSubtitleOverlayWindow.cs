@@ -16,11 +16,13 @@ internal sealed class LiveSubtitleOverlayWindow : Window
 {
     private readonly LiveOverlaySettingsViewModel settings;
     private readonly Border box;
-    private readonly TextBlock primary, secondary;
+    private readonly TextBlock previous, primary, secondary;
+    private readonly StackPanel text;
     private readonly DockPanel controls;
     private readonly Thumb resize;
     private HwndSource? source;
     private bool fading, placing;
+    private int needed; // Pixels the text wants; a long or second line makes the window taller while it is shown.
     private NativeMethods.Point? anchor;
     private NativeMethods.Rect dragRect;
     private readonly LiveSubtitlePresentation presentation;
@@ -31,14 +33,15 @@ internal sealed class LiveSubtitleOverlayWindow : Window
         AllowsTransparency = true; Background = Brushes.Transparent; Topmost = true;
         ShowInTaskbar = false; ShowActivated = false; Focusable = false;
         Width = 800; Height = 170;
+        previous = Text(Brushes.White, FontWeights.SemiBold); previous.Opacity = .7;
         primary = Text(Brushes.White, FontWeights.SemiBold);
         secondary = Text(Brushes.LightGray, FontWeights.Normal);
         controls = new DockPanel { Margin = new(0, 0, 0, 8) };
         var done = new Button { Content = "Xong", Command = settings.DoneCommand, Focusable = false, Padding = new(14, 4, 14, 4) };
         DockPanel.SetDock(done, Dock.Right); controls.Children.Add(done);
         controls.Children.Add(new TextBlock { Text = "Kéo để di chuyển", Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center });
-        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(controls); text.Children.Add(primary); text.Children.Add(secondary);
+        text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(controls); text.Children.Add(previous); text.Children.Add(primary); text.Children.Add(secondary);
         box = new Border { CornerRadius = new(10), Padding = new(16, 10, 16, 10), Child = text };
         resize = new Thumb { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE, Opacity = .7, Focusable = false };
@@ -77,7 +80,7 @@ internal sealed class LiveSubtitleOverlayWindow : Window
     private static TextBlock Text(Brush color, FontWeight weight) => new()
     {
         Foreground = color, FontWeight = weight, TextAlignment = TextAlignment.Center,
-        TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false,
+        TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, IsHitTestVisible = false,
         Effect = new DropShadowEffect { Color = Colors.Black, BlurRadius = 4, ShadowDepth = 1, Opacity = 1 }
     };
     private nint Handle => new WindowInteropHelper(this).Handle;
@@ -93,7 +96,9 @@ internal sealed class LiveSubtitleOverlayWindow : Window
     public void Configure(bool render = true)
     {
         var p = settings.Preferences;
-        primary.FontSize = p.FontSize; secondary.FontSize = Math.Max(12, p.FontSize * .65);
+        previous.FontSize = primary.FontSize = p.FontSize; secondary.FontSize = Math.Max(12, p.FontSize * .65);
+        secondary.MaxHeight = secondary.FontSize * 1.4 * 2; // The source is an aid; two lines are enough.
+        needed = 0;
         box.Background = new SolidColorBrush(Color.FromArgb((byte)(255 * Math.Max(settings.IsMoving ? 30 : 0, p.BackgroundPercent) / 100), 0, 0, 0));
         controls.Visibility = resize.Visibility = settings.IsMoving ? Visibility.Visible : Visibility.Collapsed;
         if (Handle != 0)
@@ -122,8 +127,12 @@ internal sealed class LiveSubtitleOverlayWindow : Window
         {
             var area = Monitor.WorkingArea; var p = settings.Preferences;
             int width = (int)(area.Width * p.Width), height = Math.Min(area.Height, Math.Max(MinimumHeight, (int)(area.Height * p.Height)));
+            int top = Math.Clamp(area.Y + (int)(area.Height * p.Y), area.Y, area.Bottom - height);
+            // Grow upwards: the bottom edge stays where the user put it.
+            int taller = settings.IsMoving ? height : Math.Clamp(needed, height, Math.Max(height, (int)(area.Height * .6)));
+            top = Math.Max(area.Y, top - (taller - height));
             NativeMethods.SetWindowPos(Handle, new(-1), Math.Clamp(area.X + (int)(area.Width * p.X), area.X, area.Right - width),
-                Math.Clamp(area.Y + (int)(area.Height * p.Y), area.Y, area.Bottom - height), width, height, 0x0010);
+                top, width, taller, 0x0010);
         }
         finally { placing = false; }
     }
@@ -145,10 +154,15 @@ internal sealed class LiveSubtitleOverlayWindow : Window
         if (visible)
         {
             if (fading) { BeginAnimation(OpacityProperty, null); fading = false; }
-            Opacity = presentation.IsPartial && !settings.IsMoving ? .65 : 1;
-            primary.Text = presentation.IsVisible ? presentation.Primary : "Vị trí phụ đề trực tiếp";
-            secondary.Text = presentation.IsVisible ? presentation.Secondary : "Kéo góc dưới phải để đổi kích thước · Xong để xuyên chuột";
-            if (!IsVisible) Show();
+            Opacity = 1;
+            bool live = presentation.IsVisible;
+            // Dim only the line that may still change; dimming the window would make every line blink.
+            primary.Opacity = live && presentation.IsPartial ? .8 : 1;
+            Put(previous, live ? presentation.Previous : "");
+            Put(primary, live ? presentation.Primary : "Vị trí phụ đề trực tiếp");
+            Put(secondary, live ? presentation.Secondary : "Kéo góc dưới phải để đổi kích thước · Xong để xuyên chuột");
+            if (!IsVisible) { needed = 0; Show(); }
+            Fit();
         }
         else if (IsVisible && !fading)
         {
@@ -157,6 +171,20 @@ internal sealed class LiveSubtitleOverlayWindow : Window
             fade.Completed += (_, _) => { if (fading) { Hide(); BeginAnimation(OpacityProperty, null); fading = false; } };
             BeginAnimation(OpacityProperty, fade);
         }
+    }
+    private static void Put(TextBlock block, string value)
+    {
+        block.Text = value; block.Visibility = value.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+    /// <summary>Text must never be cut off. Only grows while shown, so the box does not jump with every sentence.</summary>
+    private void Fit()
+    {
+        if (settings.IsMoving || Handle == 0) return;
+        UpdateLayout();
+        // The panel itself is limited by the window; its children are measured with unlimited height.
+        double height = text.Children.Cast<UIElement>().Sum(child => child.DesiredSize.Height) + box.Padding.Top + box.Padding.Bottom;
+        int pixels = (int)Math.Ceiling(height * VisualTreeHelper.GetDpi(this).DpiScaleY);
+        if (pixels > needed) { needed = pixels; Place(); }
     }
     public void HideImmediately()
     {

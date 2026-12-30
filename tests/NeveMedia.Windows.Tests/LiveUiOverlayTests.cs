@@ -17,16 +17,67 @@ public sealed class LiveUiOverlayTests
         text.Stop(); Assert.False((bool)text.IsVisible); Assert.Equal("", (string)text.Primary);
     }
 
-    [Fact] public void Silence_hides_at_four_seconds_and_late_translation_does_not_revive_or_replace_newer_speech()
+    [Fact] public void Silence_hides_at_four_seconds_and_a_late_translation_gets_its_own_reading_time()
     {
         var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
         var cue = new SubtitleCue("one", 0, 1_000_000, "hello", null, "en", 1, SubtitleCueStatus.Final);
         text.Accept(cue); clock.Advance(3.99); Assert.True((bool)text.IsVisible);
-        text.Accept(cue with { Revision = 2, TranslatedText = "xin chào" }); clock.Advance(.01); Assert.False((bool)text.IsVisible);
-        text.Accept(cue with { Revision = 3, TranslatedText = "chào" }); Assert.False((bool)text.IsVisible);
-        var next = cue with { Id = "two", StartUs = 1_000_000, EndUs = 2_000_000, SourceText = "next" };
-        text.Accept(next); Assert.True((bool)text.IsVisible); Assert.Equal("next", (string)text.Primary);
-        text.Accept(cue with { Revision = 4, TranslatedText = "cũ" }); Assert.Equal("next", (string)text.Primary);
+        text.Accept(cue with { Revision = 2 }); clock.Advance(.01); Assert.False((bool)text.IsVisible); // Nothing new to read.
+        text.Accept(cue with { Revision = 3, TranslatedText = "xin chào" }); Assert.True((bool)text.IsVisible);
+        clock.Advance(3.99); Assert.Equal("xin chào", (string)text.Primary); clock.Advance(.01); Assert.False((bool)text.IsVisible);
+    }
+
+    [Fact] public void Next_sentence_moves_the_translation_up_instead_of_replacing_it()
+    {
+        var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
+        var one = new SubtitleCue("one", 0, 1_000_000, "hello", "xin chào", "en", 1, SubtitleCueStatus.Final);
+        text.Accept(one); Assert.Equal("", (string)text.Previous);
+        var two = new SubtitleCue("two", 1_000_000, 2_000_000, "how are", null, "en", 1, SubtitleCueStatus.Partial);
+        text.Accept(two);
+        Assert.Equal("xin chào", (string)text.Primary); Assert.Equal("how are", (string)text.Secondary); Assert.False((bool)text.IsPartial);
+        text.Accept(two with { Revision = 2, TranslatedText = "bạn thế" });
+        Assert.Equal("xin chào", (string)text.Previous); Assert.Equal("bạn thế", (string)text.Primary); Assert.True((bool)text.IsPartial);
+        text.Accept(two with { Revision = 3, SourceText = "how are you" }); // A busy machine skipped this preview's translation.
+        Assert.Equal("bạn thế", (string)text.Primary); Assert.Equal("how are you", (string)text.Secondary);
+        text.Accept(two with { Revision = 4, SourceText = "how are you", TranslatedText = "bạn thế nào", Status = SubtitleCueStatus.Final });
+        clock.Advance(1);
+        text.Accept(new SubtitleCue("three", 2_000_000, 3_000_000, "fine", "khỏe", "en", 1, SubtitleCueStatus.Partial));
+        Assert.Equal("bạn thế nào", (string)text.Previous); Assert.Equal("khỏe", (string)text.Primary);
+    }
+
+    [Fact] public void Slow_translation_of_the_previous_sentence_still_appears_above_the_newer_one()
+    {
+        var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
+        SubtitleCue Cue(string id, long start) => new(id, start, start + 1_000_000, "source " + id, null, "en", 1, SubtitleCueStatus.TranslationPending);
+        text.Accept(Cue("one", 0) with { TranslatedText = "một", Status = SubtitleCueStatus.Final });
+        text.Accept(Cue("two", 1_000_000)); text.Accept(Cue("three", 2_000_000) with { TranslatedText = "ba", Status = SubtitleCueStatus.Final });
+        Assert.Equal("một", (string)text.Previous); Assert.Equal("ba", (string)text.Primary); clock.Advance(1);
+        text.Accept(Cue("two", 1_000_000) with { Revision = 2, TranslatedText = "hai", Status = SubtitleCueStatus.Final });
+        Assert.Equal("hai", (string)text.Previous); Assert.Equal("ba", (string)text.Primary);
+        for (int i = 4; i < 8; i++) text.Accept(Cue("n" + i, i * 1_000_000) with { TranslatedText = "dòng " + i });
+        text.Accept(Cue("one", 0) with { Revision = 9, TranslatedText = "quá cũ" });
+        clock.Advance(1); Assert.Equal("dòng 6", (string)text.Previous); Assert.Equal("dòng 7", (string)text.Primary);
+    }
+
+    [Fact] public void Fast_dialogue_keeps_a_third_line_until_it_can_have_been_read()
+    {
+        var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
+        string first = new('a', 34); // Two seconds of reading.
+        text.Accept(new SubtitleCue("one", 0, 1_000_000, "1", first, "en", 1, SubtitleCueStatus.Final)); clock.Advance(.5);
+        text.Accept(new SubtitleCue("two", 1_000_000, 2_000_000, "2", "hai", "en", 1, SubtitleCueStatus.Final)); clock.Advance(.5);
+        text.Accept(new SubtitleCue("three", 2_000_000, 3_000_000, "3", "ba", "en", 1, SubtitleCueStatus.Final));
+        Assert.Equal(first + "\nhai", (string)text.Previous); Assert.Equal("ba", (string)text.Primary);
+        clock.Advance(.99); Assert.Equal(first + "\nhai", (string)text.Previous);
+        clock.Advance(.01); Assert.Equal("hai", (string)text.Previous); Assert.Equal("ba", (string)text.Primary);
+    }
+
+    [Fact] public void Long_lines_stay_long_enough_to_read()
+    {
+        var clock = new LiveUiClock(); dynamic text = LiveUiDesktop.New("Services.Ai.LiveSubtitlePresentation", clock);
+        text.Accept(new SubtitleCue("one", 0, 1_000_000, "long", new string('a', 90), "en", 1, SubtitleCueStatus.Final));
+        clock.Advance(6.99); Assert.True((bool)text.IsVisible); clock.Advance(.01); Assert.False((bool)text.IsVisible);
+        text.Accept(new SubtitleCue("two", 1_000_000, 2_000_000, "long", new string('b', 900), "en", 1, SubtitleCueStatus.Final));
+        clock.Advance(7.99); Assert.True((bool)text.IsVisible); clock.Advance(.01); Assert.False((bool)text.IsVisible);
     }
 
     [Fact] public void New_partial_refreshes_silence_and_gap_is_visible()

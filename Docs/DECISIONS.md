@@ -143,3 +143,10 @@
 - Do phan giai chon trong Cai dat tinh cho MOT man hinh; video nhieu man hinh lon theo, tran 4096x2304, bitrate x1-4 theo dien tich. Kich thuoc luon chan (le thi thu vien co gian lam mo chu).
 - Vung da nho cua "tat ca man hinh" bi bo khi cach sap man hinh doi. Chup cuon chi lam trong mot man hinh.
 - Kiem lop phu that ma khong chiem man hinh nguoi dung: `--self-test --screens-only` tren desktop rieng (CreateDesktop).
+
+## Phu de truc tiep (2026-12-30, chu du an yeu cau sua)
+- Live uu tien "co ban dich ngay" hon "ban dich da kiem": chi bo ban dich khi chu so trai voi cau goc. Phu de file van kiem chat nhu cu.
+- NLLB chi nhan tung cau mot; dua nhieu cau cung luc model bo bot cau ma khong bao loi (ap dung ca phu de file va dich van ban).
+- Cau dang noi chi dich bang model tai may, khi may dich nhanh va hang doi ngan; khong gui cau do dang len dam may (ton luot goi).
+- So sanh hai lan nhan dang theo THOI DIEM het cau, khong theo chu: mot ten viet khac nhau khong duoc giu ca doan lai.
+- Khung phu de khong bao gio thay ngay cau chua doc kip; no cao len tren, canh duoi dung yen.

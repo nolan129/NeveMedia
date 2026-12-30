@@ -187,7 +187,9 @@ def translate(translator, text, source, target, context, cancel, entries=None, s
         stats["retained"] = stats.get("retained", 0) + retained
         stats["fallbacks"] = stats.get("fallbacks", 0) + int(fallback)
     if retained < len(found):
-        raise WorkerError("GlossaryNotRetained", "Engine không giữ đủ thuật ngữ; giữ câu gốc để kiểm tra.")
+        error = WorkerError("GlossaryNotRetained", "Engine không giữ đủ thuật ngữ; giữ câu gốc để kiểm tra.")
+        error.candidate = output  # Only live reads this; see mt.usable_live_translation.
+        raise error
     if cache is not None:
         cache[cache_key] = output
         if len(cache) > translator.capacity:

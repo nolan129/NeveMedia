@@ -189,10 +189,15 @@ tokenizer.json tối giản chỉ xác nhận hợp đồng API và cách ghép/
   Sequence/PTS gián đoạn đóng utterance, phát gap + `AudioGap`. Audio không ghi xuống đĩa.
 - Silero VAD dùng asset đã cài của faster-whisper; thiếu runtime/asset thì dùng RMS gate.
   Live ASR không chạy lại VAD bên trong Whisper; beam 1, task `transcribe`, cố định ngôn ngữ sau lần nhận diện đầu.
+  VAD xét từng 100 ms kèm 1,5 giây trước đó; khi bắt đầu có tiếng, ghép thêm tối đa 0,6 giây âm thanh ngay trước.
   Partial chỉ khi text đổi, cách nhau ≥700 ms; cùng id/tăng revision. Im lặng ≥500 ms hoặc đủ 10 giây → final.
+  Hai lần nhận dạng liền nhau cùng thấy hết câu tại một thời điểm → chốt câu đó ngay, phần còn lại mang id mới; quá 7 giây
+  không nghỉ thì cắt ở dấu câu hoặc giữa hai từ. Câu kiểu "Thank you" khi hầu như không có tiếng nói (<0,5 giây) bị bỏ.
   Buffer utterance ≤10 giây, partial window ≤8 giây; thời gian lấy từ header, bỏ phần im lặng cuối khỏi cue.
-- Chỉ dịch final khi có target; dùng NLLB/cache/validation hiện có. Lỗi dịch hoặc thiếu translator →
-  `translationPending`, `translatedText=null`, Warning. Qwen bị từ chối cho live (`InvalidRequest`).
+- Có target thì dịch mọi final; partial kèm bản dịch xem trước nếu máy dịch nhanh (≤0,5 giây) và backlog ≤1,5 giây; backlog >3 giây
+  thì ngừng partial. NLLB dịch từng câu một (đưa nhiều câu cùng lúc model bỏ bớt câu). Live vẫn nhận bản dịch bị kiểm tra
+  tên/số của file từ chối, trừ khi chữ số trái với câu gốc. Lỗi dịch hoặc thiếu translator → `translationPending`,
+  `translatedText=null`, Warning. Qwen bị từ chối cho live (`InvalidRequest`).
 - `StopLive{liveId}` đóng pipe và hủy buffer; `LiveStopped.cueCount` đếm final/pending/gap, không đếm partial.
   EOF audio tự phát `LiveStopped`; StopLive lặp cho phiên vừa dừng trả lại kết quả. File/live và load/unload loại trừ nhau (`LiveBusy`).
   Native inference không chịu dừng sẽ bị terminate trong khoảng 1 giây; cần `LoadModels` lại sau Warning `ModelsUnloadedAfterCancel`.

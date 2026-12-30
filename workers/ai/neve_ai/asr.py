@@ -190,14 +190,17 @@ class WhisperAsr:
     def transcribe_live(self, chunk, language, beam_size, cancel):
         # LiveSession already gates audio. Reapplying Silero here would defeat
         # the RMS fallback when the optional VAD runtime/assets are unavailable.
-        yield from self._transcribe(chunk, language, beam_size, cancel, vad_filter=False)
+        # At most one retry and a token limit: up to five retries, or a repetition loop, stalled live for seconds on
+        # audio whose result is discarded anyway. 10 s of speech needs far fewer than 200 tokens.
+        yield from self._transcribe(chunk, language, beam_size, cancel, vad_filter=False,
+                                    temperature=[0.0, 0.4], max_new_tokens=200)
 
-    def _transcribe(self, chunk, language, beam_size, cancel, *, vad_filter):
+    def _transcribe(self, chunk, language, beam_size, cancel, *, vad_filter, **limits):
         check_cancel(cancel)
         segments, info = self.model.transcribe(
             chunk.samples, task="transcribe", language=None if language == "auto" else language,
             beam_size=beam_size, vad_filter=vad_filter, vad_parameters={"min_silence_duration_ms": 500},
-            condition_on_previous_text=False, word_timestamps=True)
+            condition_on_previous_text=False, word_timestamps=True, **limits)
         self.detected_language = info.language
         for segment in segments:
             check_cancel(cancel)

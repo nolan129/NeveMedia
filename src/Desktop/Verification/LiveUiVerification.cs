@@ -55,6 +55,50 @@ internal static class LiveUiVerification
         }
         File.WriteAllLines(Path.Combine(output, "live-application-checks.log"), results);
     }
+    /// <summary>Opens the real overlay window; only for --screens-only, which runs on a private desktop.</summary>
+    public static async Task ShowOverlayAsync(string output, Action<bool, string> check)
+    {
+        var settings = new LiveOverlaySettingsViewModel(() => Task.FromResult(new LiveOverlayPreferences()), _ => Task.CompletedTask,
+            [new("", "Màn hình chính")], a => a());
+        await settings.InitializeAsync();
+        var text = new LiveSubtitlePresentation(TimeProvider.System);
+        var window = new LiveSubtitleOverlayWindow(settings, text);
+        try
+        {
+            NativeMethods.Rect Bounds()
+            {
+                NativeMethods.GetWindowRect(new System.Windows.Interop.WindowInteropHelper(window).Handle, out var r); return r;
+            }
+            async Task Snapshot(string name)
+            {
+                window.Render(); await window.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                var visual = (FrameworkElement)window.Content;
+                var image = new RenderTargetBitmap((int)visual.ActualWidth, (int)visual.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                var backdrop = new System.Windows.Media.DrawingVisual();
+                using (var draw = backdrop.RenderOpen()) draw.DrawRectangle(System.Windows.Media.Brushes.SlateGray, null, new Rect(visual.RenderSize));
+                image.Render(backdrop); image.Render(visual);
+                var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));
+                using var file = File.Create(Path.Combine(output, $"live-overlay-{name}.png")); encoder.Save(file);
+            }
+            bool Whole() => Walk(window).OfType<TextBlock>().Where(t => t.IsVisible && t.Text.Length > 0).All(t =>
+                t.TransformToAncestor(window).TransformBounds(new Rect(t.RenderSize)) is var r && r.Top >= 0 && r.Bottom <= window.ActualHeight + .5);
+            text.Accept(new("one", 0, 2_000_000, "Yes, sir.", "Phải, thưa ngài.", "en", 1, SubtitleCueStatus.Final));
+            await Snapshot("short"); var small = Bounds();
+            check(Whole(), "live overlay shows a short line");
+            text.Accept(new("two", 2_000_000, 4_000_000, "Nice little town, Albany.", "Albany là một thị trấn nhỏ xinh đẹp.", "en", 1, SubtitleCueStatus.Final));
+            text.Accept(new("three", 4_000_000, 5_000_000, "They've got", null, "en", 1, SubtitleCueStatus.Partial));
+            await Snapshot("two-lines"); check(Whole(), "live overlay keeps the previous translation while the next sentence is spoken");
+            string words = string.Join(' ', Enumerable.Repeat("Cô ấy xứng đáng với tất cả hạnh phúc này", 5));
+            text.Accept(new("four", 5_000_000, 9_000_000, string.Join(' ', Enumerable.Repeat("She deserves all this happiness", 9)), words, "en", 1, SubtitleCueStatus.Final));
+            text.Accept(new("five", 9_000_000, 14_000_000, "All the things I couldn't give her.", words, "en", 1, SubtitleCueStatus.Partial));
+            await Snapshot("long"); var tall = Bounds();
+            check(Whole() && tall.Bottom - tall.Top > small.Bottom - small.Top, "live overlay grows instead of cutting long translations");
+            check(tall.Bottom == small.Bottom && tall.Left == small.Left && tall.Right == small.Right, "live overlay keeps its bottom edge and width");
+            settings.IsMoving = true; window.Configure(); text.Stop(); await Snapshot("moving"); var moving = Bounds();
+            check(moving.Top == small.Top && moving.Bottom == small.Bottom, "live overlay returns to the saved size for moving");
+        }
+        finally { window.Close(); await settings.ShutdownAsync(); }
+    }
     private static IEnumerable<DependencyObject> Walk(DependencyObject root)
     {
         int count = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);

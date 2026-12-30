@@ -322,14 +322,16 @@ Pipe này một chiều host→worker; sự kiện đi trên control pipe. Dừn
 
 - Cắt mỗi khối thành lát ≤ 1600 mẫu (100 ms), VAD theo lát. **Silero VAD** qua `faster_whisper.vad.get_speech_timestamps` (`min_speech_duration_ms=0, min_silence_duration_ms=100, speech_pad_ms=0`);
   lỗi VAD (không phải OOM) → rơi vĩnh viễn sang **cổng năng lượng RMS ≥ 300** (int16). Whisper live chạy `vad_filter=False`.
-- Bộ đệm utterance ≤ **10 s**. Kết thúc utterance khi im lặng ≥ **500 ms** (8000 frame) hoặc đủ 10 s → `final`.
-- `partial`: chỉ trong lúc có tiếng, khi đã có ≥ 0,7 s âm thanh mới **và** ≥ 0,7 s đồng hồ thực từ lần trước, chỉ nhận dạng **8 s cuối**, chỉ phát khi chữ đổi; cùng `id`, `revision+1`. Partial **không bao giờ được dịch**.
+  VAD nhìn kèm 1,5 s trước lát đang xét (Silero có trạng thái: xét riêng 100 ms thì mất đầu câu và lọt nhạc). Khi bắt đầu có tiếng, ghép thêm ≤ 0,6 s ngay trước đó. Live giới hạn `temperature=[0, 0.4]`, `max_new_tokens=200`.
+- Bộ đệm utterance ≤ **10 s**. Kết thúc utterance khi im lặng ≥ **500 ms** (8000 frame) hoặc đủ 10 s → `final`. Hai lần nhận dạng liền nhau cùng thấy hết câu tại một thời điểm (lệch ≤ 0,3 s) → chốt câu ngay, phần còn lại mang id mới; quá 7 s không nghỉ → cắt ở dấu câu hoặc giữa hai từ.
+- `partial`: chỉ trong lúc có tiếng, khi đã có ≥ 0,7 s âm thanh mới **và** ≥ 0,7 s đồng hồ thực từ lần trước, chỉ nhận dạng **8 s cuối**, chỉ phát khi chữ đổi; cùng `id`, `revision+1`. Partial kèm bản dịch xem trước khi máy dịch nhanh (≤ 0,5 s) và backlog ≤ 1,5 s; backlog > 3 s thì ngừng partial để đuổi kịp.
 - Ngôn ngữ **khóa** sau lần nhận diện đầu (nguồn `auto` mà có chữ nhưng chưa biết ngôn ngữ → `LanguageNotDetected`). Beam 1, `task=transcribe`. Segment lọc như file: `no_speech_prob ≤ 0.6`, `avg_logprob ≥ -1.0`.
   Thời gian cue lấy từ header khối; phần im lặng cuối không kéo dài cue.
-- Dịch chỉ cho `final`, bằng NLLB local (host chỉ gửi `targetLanguage:"vi"` khi dịch offline; engine đám mây thì gửi `null` và host tự dịch). Qwen bị từ chối cho live (`InvalidRequest`). Lỗi dịch → `translationPending` + `Warning`.
+- **NLLB phải dịch từng câu một** (đưa nhiều câu cùng lúc, model lặng lẽ bỏ bớt câu). Live vẫn hiện bản dịch bị kiểm tra tên/số của file từ chối, trừ khi chữ số trái với câu gốc.
+- Dịch mọi `final` bằng NLLB local (host chỉ gửi `targetLanguage:"vi"` khi dịch offline; engine đám mây thì gửi `null` và host tự dịch). Qwen bị từ chối cho live (`InvalidRequest`). Lỗi dịch → `translationPending` + `Warning`.
   Với đám mây: cue publish ngay `translationPending`, rồi publish lại `final` với `revision+1` kèm bản dịch.
 - Trạng thái worker: `listening | speech | degraded` (phát khi đổi trạng thái, hoặc ≥ 1 s và backlog đổi ≥ 0,25 s). Host thêm `starting/stopping/stopped/failed`.
-- Host kiểm cue live: văn bản ≤ 16384 ký tự, thời lượng ≤ 12 s (trừ gap), ngôn ngữ ≤ 12 ký tự, id ≤ 128 ký tự, partial không kèm bản dịch, revision cũ bị bỏ; vi phạm = phiên lỗi.
+- Host kiểm cue live: văn bản ≤ 16384 ký tự, thời lượng ≤ 12 s (trừ gap), ngôn ngữ ≤ 12 ký tự, id ≤ 128 ký tự, revision cũ bị bỏ; vi phạm = phiên lỗi.
 - Hồ sơ model live giống file (mục 7.4); NLLB live: `kind=nllb`, `int8`.
 
 ### 6.6 Lớp phủ hiển thị (overlay)
@@ -338,7 +340,7 @@ Pipe này một chiều host→worker; sự kiện đi trên control pipe. Dừn
   **click-through** (`WS_EX_TRANSPARENT`) trừ lúc người dùng đang chỉnh vị trí.
 - **Ẩn khỏi ảnh chụp/quay:** `SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE=0x11)` (Windows ≥ 10.0.19041), đọc lại để xác nhận; nếu thất bại hoặc người dùng tắt thì báo "Overlay có thể xuất hiện trong video đang quay".
 - Mặc định: chữ 32 (16–64), nền đen 50% (0–80), vị trí/kích thước theo tỉ lệ vùng làm việc màn hình `x=.15,y=.78,w=.7,h=.18`, chữ phụ = `max(12, 0.65×cỡ chữ)`.
-- Nội dung: dòng chính = bản dịch nếu có, ngược lại chữ gốc; dòng phụ = chữ gốc chỉ khi có bản dịch; gap hiện "— bỏ qua đoạn do quá tải —"; tự ẩn 4 s sau lần đổi chữ cuối (đổi revision cùng chữ không gia hạn); partial mờ 0,65.
+- Nội dung: dòng chính = bản dịch nếu có, ngược lại chữ gốc; dòng phụ = chữ gốc của câu mới nhất, chỉ khi phiên có bản dịch; gap hiện "— bỏ qua đoạn do quá tải —". Câu mới **đẩy câu trước lên trên** (2 dòng, tạm 3 dòng khi câu cũ nhất chưa kịp đọc ở 17 ký tự/s), không thay ngay. Mỗi dòng tự ẩn 4–8 s sau lần đổi chữ cuối tùy độ dài. Chữ tự xuống dòng, khung cao dần lên trên (tối đa 60% màn hình), không cắt bằng "…".
   Danh sách transcript giữ tối đa 2000 dòng, partial ở cuối, sắp theo `StartUs`.
 
 ---
@@ -558,7 +560,7 @@ Xác minh đầu ra: đúng 1 stream phụ đề (`mov_text`/`subrip`), video/au
 | Live: hàng đợi host | 320.000 byte (10 s) | `LiveSubtitleService.cs:9` |
 | Live: backlog worker | 8 s hoặc 512 khối | `live.py:26` |
 | Live: partial | ≥ 0,7 s; cửa sổ 8 s cuối | `live.py:256` |
-| Live: kết thúc utterance | im lặng ≥ 500 ms hoặc 10 s | `live.py` |
+| Live: kết thúc utterance | im lặng ≥ 500 ms, chốt sớm khi hết câu, tối đa 10 s | `live.py` |
 | Live: RMS dự phòng | ≥ 300 | `live.py:103` |
 | Ngân sách đầu ra job file | 16 MiB (cue ≤ 4 MiB, ≤ 100.000) | `SubtitleService.cs:12` |
 | Lưu giữ artifact | ≥ 24 giờ | `SubtitleService.PublishAsync`, `Policies.cs` |
