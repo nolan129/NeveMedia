@@ -1,6 +1,12 @@
 # PROJECT_STATE
 
-## Bat phu de truc tiep: het im lang khi khong chay (2026-12-30) - XONG trong ma, chua commit/phat hanh
+## Phat hanh v1.0.18 (2026-12-30) - bat phu de truc tiep ro rang
+- main = ee89c35; chi tiet o muc duoi. Bo cai (NeveMedia.iss) khong doi so voi 1.0.16 nen khong thu lai cai de/go.
+- Release da xac minh: nhap truoc, tai nguoc ve va tai cong khai, SHA-256 c6f54bff..., chu ky bang khoa cong khai trong app; dung ban phat hanh: render-check 512, --screens-only 19, mo video.
+- Chay that ban phat hanh tren desktop an (runtime + model that, NLLB): bat -> "dang nghe" sau 8-9 s, co phu de tu am thanh he thong that, tat duoc.
+- Chua thu: tu cap nhat 1.0.17 -> 1.0.18 tren may that; dich live qua Google voi phim that.
+
+## Bat phu de truc tiep: het im lang khi khong chay (2026-12-30) - XONG, nam trong 1.0.18
 - Nguyen nhan: app chi hoi runtime AI mot lan luc mo; cai runtime xong thi Ctrl+Alt+L van bi bo qua, thong bao nam trong cua so app bi video toan man hinh che.
 - Da sua: moi lan bat deu hoi lai runtime (LiveSubtitleViewModel.ToggleAsync), cai runtime xong thi trang Truc tiep tu lam moi; khung phu de bao dang bat (so giay), dang nghe, da tat, hoac ly do khong bat duoc; menu "Bang phu de truc tiep..." o ca app C# va trinh phat Rust; bo dong chu sai "chua ket noi".
 - Kiem: C# 130 + 933 + 935 dat, Rust 23, self-test 227, render-check 512, --screens-only 19. Chay app that tren desktop an: thieu runtime -> bao ly do; runtime xuat hien khi app dang mo -> bam lai la chay, worker len, tat duoc.

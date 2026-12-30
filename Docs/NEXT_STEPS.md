@@ -2,9 +2,10 @@
 
 Cap nhat: 2026-12-03 (sau M4). Lich su cac dot nam o PROJECT_STATE.md; file nay chi liet ke viec CON LAI.
 
-## Phu de truc tiep (1.0.17, phat hanh 2026-12-30)
+## Phu de truc tiep (1.0.18, phat hanh 2026-12-30)
 - Chu du an xem thu mot phim that voi phu de truc tiep (am thanh he thong), nhat la canh thoai nhanh.
-- Loi bat phu de truc tiep (chu du an gap 2026-12-30): DA SUA trong ma, chua commit, chua phat hanh. Can ban moi (1.0.18) thi may chu du an moi co.
+- Chu du an cap nhat 1.0.17 -> 1.0.18, roi bam Ctrl+Alt+L khi xem video toan man hinh tren trinh duyet: phai thay khung bao "Dang bat...", "dang nghe" de len video.
+- Co the lam: loi "Worker AI gap loi" khong noi ly do that (vi du thieu DLL CUDA); nen dua ma loi cua worker vao thong bao.
 - Chua do: engine dam may (Google: worker chi dich cau da chot, chua dich cau dang noi), tieng Nhat/Han, phim tieng Trung that, luc GPU ban (game).
 - Tuy chon sau do: engine Gemini Live Translate (gui am thanh ra ngoai; chua goi that).
 ## UU TIEN (2026-12-23)
